@@ -72,6 +72,8 @@ docs/                     Architecture, security, mock spec, conventions, ADRs
 
 ## Commands
 
+Run these inside the dev container (F-004), e.g. `docker compose -f compose.dev.yaml run --rm dev ./verify.sh`:
+
 ```
 ./verify.sh              full quality gate (run before claiming done)
 ./verify.sh --quick      fast inner loop

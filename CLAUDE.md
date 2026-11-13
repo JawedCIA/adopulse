@@ -21,7 +21,9 @@ This file is loaded at the start of every Claude Code session. The shared rules 
 
 ## Environment
 
-- Development runs natively on Windows 11 (.NET 10 SDK, Node LTS, Docker Desktop). Run `./verify.sh` from Git Bash. Docker images and CI still target Linux, so keep paths, line endings (LF, see .gitattributes), and file-name casing portable.
+- The host is Windows 11 with Docker Desktop and Git Bash; it is for editing only. Build, test, and run the gate in the dev container (F-004), which pins the .NET SDK, Node, and gitleaks: `docker compose -f compose.dev.yaml run --rm dev ./verify.sh`. Don't install or call `dotnet`/`npm` on the host. Use `bash` inside the container for anything else, e.g. `docker compose -f compose.dev.yaml run --rm dev dotnet test`.
+- The container is Linux, so keep paths, line endings (LF, see .gitattributes), and file-name casing portable. .NET build output goes to a named volume, not `bin/`/`obj/` in the working tree. An empty `web/node_modules` folder on the host is the volume's mount point.
+- `tests/devenv/smoke.sh` (run on the host) checks the dev container itself. Run it after changing `deploy/dev/Dockerfile` or `compose.dev.yaml`.
 - Brand assets (logos, icons, favicons, color tokens) live in `assets/brand/`; see its BRAND.md before any UI or branding work.
 - There is no real Azure DevOps Server in this environment. Everything talks to the mock in `src/AdoPulse.MockAdo`. Never point code, tests, or scripts at a real ADO URL.
 - The app will later be deployed inside an air-gapped network. Assume no internet at runtime: no CDNs, no external fonts, no telemetry, no calls home.

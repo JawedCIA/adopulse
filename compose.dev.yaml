@@ -1,0 +1,34 @@
+# AdoPulse dev toolchain (F-004). The host needs only Docker and git.
+#
+#   docker compose -f compose.dev.yaml run --rm dev ./verify.sh     # full quality gate
+#   docker compose -f compose.dev.yaml run --rm dev                 # interactive shell
+#   tests/devenv/smoke.sh                                          # checks this setup
+#
+# The repo is bind-mounted at /src. Build output, node_modules, and package caches
+# live in named volumes, so the working tree stays clean and later runs are fast.
+# The product stack (mock ADO, database, API, web) is separate: see F-003.
+
+name: adopulse-dev
+
+services:
+  dev:
+    build:
+      context: deploy/dev
+    image: adopulse-dev:local
+    working_dir: /src
+    user: app
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - .:/src
+      - node_modules:/src/web/node_modules
+      - nuget-packages:/home/app/.nuget/packages
+      - npm-cache:/home/app/.npm
+      - artifacts:/home/app/artifacts
+
+volumes:
+  node_modules:
+  nuget-packages:
+  npm-cache:
+  artifacts:

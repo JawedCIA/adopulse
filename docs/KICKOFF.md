@@ -4,19 +4,24 @@ This is the step-by-step guide for starting development. Follow the sessions in 
 
 ## 1. One-time setup
 
-On Windows 11, in Git Bash:
+The host needs only **Docker** (Docker Desktop on Windows) and **git**. The .NET SDK, Node, and gitleaks come pinned in the dev container (`deploy/dev/Dockerfile`, F-004); don't install them on the host.
 
 ```bash
-# Tools (install with winget if missing)
-dotnet --version          # expect 10.x   winget install Microsoft.DotNet.SDK.10
-node --version            # expect current LTS
-docker --version          # Docker Desktop
-gitleaks version          # winget install Gitleaks.Gitleaks; verify.sh falls back to a weak scan without it
+git clone https://github.com/JawedCIA/adopulse.git && cd adopulse
 
-# Repo
-git clone https://github.com/<you>/AdoPulse.git && cd AdoPulse
-./verify.sh               # should pass: docs and ledger only, no code yet
+# First run builds the image (needs internet once); later runs reuse it and its caches.
+docker compose -f compose.dev.yaml run --rm dev ./verify.sh
+
+# Interactive shell with dotnet, node, npm, gitleaks
+docker compose -f compose.dev.yaml run --rm dev
+
+# Check the dev container itself (run on the host, e.g. Git Bash)
+tests/devenv/smoke.sh
 ```
+
+Tip: `alias dev='docker compose -f compose.dev.yaml run --rm dev'` turns these into `dev ./verify.sh` and `dev dotnet test`.
+
+Build output and `web/node_modules` live in named volumes, not in your working tree. To start from scratch, run `docker compose -f compose.dev.yaml down -v`. For the air-gapped network, build the image once outside, then move it in with `docker save adopulse-dev:local` and `docker load`.
 
 The exec bit on verify.sh is stored in git (`git update-index --chmod=+x verify.sh`), so it stays executable on Linux checkouts and in containers.
 

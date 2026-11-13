@@ -94,14 +94,23 @@ The detailed acceptance criteria are in [FEATURES.md](FEATURES.md).
 
 ## Getting started
 
-A one-command local environment is coming in F-003. Until then, contributors can start with [docs/KICKOFF.md](docs/KICKOFF.md).
+A one-command local environment for running the product is coming in F-003.
+
+To build from source, you need only Docker and git. The .NET SDK, Node, and gitleaks are pinned in a dev container:
+
+```bash
+git clone https://github.com/JawedCIA/adopulse.git && cd adopulse
+docker compose -f compose.dev.yaml run --rm dev ./verify.sh
+```
+
+See [docs/KICKOFF.md](docs/KICKOFF.md) for the full contributor workflow.
 
 ## Contributing
 
 Every change maps to a feature in [FEATURES.md](FEATURES.md) and must pass the quality gate:
 
 ```bash
-./verify.sh
+docker compose -f compose.dev.yaml run --rm dev ./verify.sh
 ```
 
 Start with [AGENTS.md](AGENTS.md) for the working rules, then [docs/CONVENTIONS.md](docs/CONVENTIONS.md) for code style and testing.
