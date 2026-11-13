@@ -1,14 +1,115 @@
-# AdoPulse
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/svg/adopulse-logo-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/brand/svg/adopulse-logo-light.svg">
+    <img alt="AdoPulse" src="assets/brand/svg/adopulse-logo-light.svg" width="420">
+  </picture>
+</p>
 
-A self-hosted analytics and monitoring dashboard for Azure DevOps Server 2022, with Azure DevOps Services support planned. Agent health across pools, queue wait times, running pipelines with stage progress, failures, work item and test statistics, usage, and platform health in one place.
+<p align="center">
+  <strong>Self-hosted monitoring and analytics for Azure DevOps Server and Services.</strong><br>
+  Agent health, queues, pipelines, failures, work items, and platform health in one place.
+</p>
 
-Runs on IIS, in a container, or behind nginx/Apache. Works fully offline at runtime.
+<p align="center">
+  <a href="#capabilities">Capabilities</a> ·
+  <a href="#deployment">Deployment</a> ·
+  <a href="#security">Security</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="#license">License</a>
+</p>
 
-> Status: early development against a simulated Azure DevOps Server. See FEATURES.md for progress.
+---
 
-## Repository guide
+> **Status:** early development. AdoPulse is being built against a simulated Azure DevOps Server; nothing below is released yet. Progress is tracked feature by feature in [FEATURES.md](FEATURES.md).
 
-| File | Purpose |
+## Why AdoPulse
+
+Azure DevOps Server shows you one pipeline, one pool, or one project at a time. Platform teams need the whole picture: which agents are down, how long jobs wait in the queue, which runs are stuck, and what failed overnight. AdoPulse collects that data from the Azure DevOps REST APIs and presents it on one live dashboard, inside your own network.
+
+- **Self-hosted.** Your data stays on your infrastructure.
+- **Air-gap ready.** No CDNs, external fonts, telemetry, or calls home. It works fully offline at runtime.
+- **Read-only.** It needs only a read-only identity on Azure DevOps.
+- **Built for Azure DevOps Server 2022**, with Azure DevOps Services support planned.
+
+## Capabilities
+
+All of these are planned and not yet available. The roadmap below shows when each one is due.
+
+| Area | What you get |
+|---|---|
+| **Agents and pools** | Online, offline, busy, idle, and disabled agents per pool; current job; time offline; version drift |
+| **Queue** | Live queue depth per pool, with wait-time percentiles (p50, p95) over time |
+| **Running pipelines** | Each run's stage progress, elapsed time against typical duration, and stuck runs flagged |
+| **Failures** | Failed runs in the last 24 hours and 7 days, with the failing stage and task and a link to the run |
+| **Work items and tests** | Counts by type and state, recently attached items, test pass rate, flaky tests |
+| **Usage and platform** | Active users, server platform health, trends, DORA metrics, alerting |
+| **Data freshness** | Every widget shows when its data was collected and warns when collection falls behind |
+
+## Deployment
+
+Runs on Windows or Linux in any of these ways:
+
+| Option | Notes |
+|---|---|
+| **IIS** | Self-contained publish with web.config and Windows Integrated authentication |
+| **Container** | Non-root Linux image with a read-only filesystem, configured through environment variables |
+| **Reverse proxy** | Behind nginx or Apache |
+
+The API serves the web app itself, so there is a single artifact to deploy. The collector runs in the same process by default, or as a standalone worker for larger installs.
+
+**Databases:** SQL Server and SQLite, with PostgreSQL planned.
+
+## Security
+
+Security is designed in from the start ([docs/SECURITY.md](docs/SECURITY.md)):
+
+- Secrets are encrypted at rest and never returned by any API
+- Every endpoint requires authentication and an explicit role (Viewer, Operator, Admin)
+- TLS validation is never disabled; internal certificate authorities are trusted through configuration
+- Outbound calls go only to configured Azure DevOps hosts
+- A strict Content Security Policy and security headers, with no inline scripts
+- Every dependency is pinned, scanned, and license-checked
+
+## Technology
+
+| Layer | Stack |
+|---|---|
+| Backend | .NET 10 (LTS), ASP.NET Core minimal APIs, EF Core, SignalR |
+| Frontend | React 19, TypeScript, Vite, Tailwind CSS, TanStack Query, Apache ECharts |
+| Testing | xUnit, WebApplicationFactory, Vitest, Testing Library, and a simulated Azure DevOps Server |
+
+## Roadmap
+
+| Phase | Scope |
+|---|---|
+| 0 Foundation | Solution skeleton, app shell, local environment, containerized toolchain |
+| 1 Mock Azure DevOps | Simulated server with realistic agents, builds, work items, and failure injection |
+| 2 Core platform | Connection profiles, resilient ADO client, storage, collector, API, auth, live updates |
+| 3 Ops board | Agents, queue, running and failed pipelines, data freshness |
+| 4+ | Work items, tests, pull requests, usage, platform health, trends, alerting, packaging |
+
+The detailed acceptance criteria are in [FEATURES.md](FEATURES.md).
+
+## Getting started
+
+A one-command local environment is coming in F-003. Until then, contributors can start with [docs/KICKOFF.md](docs/KICKOFF.md).
+
+## Contributing
+
+Every change maps to a feature in [FEATURES.md](FEATURES.md) and must pass the quality gate:
+
+```bash
+./verify.sh
+```
+
+Start with [AGENTS.md](AGENTS.md) for the working rules, then [docs/CONVENTIONS.md](docs/CONVENTIONS.md) for code style and testing.
+
+<details>
+<summary><strong>Repository guide</strong></summary>
+
+| Path | Purpose |
 |---|---|
 | AGENTS.md | Rules for anyone (human or AI) working here |
 | CLAUDE.md | Claude Code entry point |
@@ -16,16 +117,16 @@ Runs on IIS, in a container, or behind nginx/Apache. Works fully offline at runt
 | verify.sh | The quality gate. Nothing is done until it passes |
 | docs/ARCHITECTURE.md | How the system fits together |
 | docs/SECURITY.md | Threat model and security controls |
-| docs/MOCK-ADO.md | The fake Azure DevOps Server and its simulation engine |
+| docs/MOCK-ADO.md | The simulated Azure DevOps Server |
 | docs/CONVENTIONS.md | Code style, testing, and UI patterns |
 | docs/KICKOFF.md | How to start building with Claude Code |
 | docs/adr/ | Architecture decisions |
-| assets/brand/ | Logo, icons, favicons, color tokens (see assets/brand/BRAND.md) |
+| assets/brand/ | Logo, icons, favicons, and color tokens ([BRAND.md](assets/brand/BRAND.md)) |
 
-## Quick start
-
-Available after F-003. Until then, see docs/KICKOFF.md.
+</details>
 
 ## License
 
-[MIT](LICENSE)
+AdoPulse is released under the [MIT License](LICENSE).
+
+<sub>Azure DevOps is a trademark of Microsoft Corporation. AdoPulse is an independent project and is not affiliated with or endorsed by Microsoft.</sub>
