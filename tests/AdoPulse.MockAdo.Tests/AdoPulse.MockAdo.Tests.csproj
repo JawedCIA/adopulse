@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/AdoPulse.MockAdo/AdoPulse.MockAdo.csproj" />
+  </ItemGroup>
+</Project>

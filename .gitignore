@@ -43,5 +43,5 @@ Thumbs.db
 # Brand generator output (run gen.py from assets/brand)
 assets/brand/out/
 
-# Dev toolchain smoke test scratch space
-tests/devenv/.tmp/
+# Scratch space (dev toolchain smoke test)
+.tmp/

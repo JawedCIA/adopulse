@@ -1,0 +1,5 @@
+# Test-only analyzer settings (F-001).
+
+[*.cs]
+# Test names read as sentences with underscores (docs/CONVENTIONS.md): Returns_401_when_pat_is_missing
+dotnet_diagnostic.CA1707.severity = none

@@ -1,0 +1,19 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AdoPulse.Api/AdoPulse.Api.csproj" />
+    <Project Path="src/AdoPulse.AzureDevOps/AdoPulse.AzureDevOps.csproj" />
+    <Project Path="src/AdoPulse.Collector/AdoPulse.Collector.csproj" />
+    <Project Path="src/AdoPulse.Core/AdoPulse.Core.csproj" />
+    <Project Path="src/AdoPulse.Data/AdoPulse.Data.csproj" />
+    <Project Path="src/AdoPulse.MockAdo/AdoPulse.MockAdo.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AdoPulse.Api.Tests/AdoPulse.Api.Tests.csproj" />
+    <Project Path="tests/AdoPulse.Architecture.Tests/AdoPulse.Architecture.Tests.csproj" />
+    <Project Path="tests/AdoPulse.AzureDevOps.Tests/AdoPulse.AzureDevOps.Tests.csproj" />
+    <Project Path="tests/AdoPulse.Collector.Tests/AdoPulse.Collector.Tests.csproj" />
+    <Project Path="tests/AdoPulse.Core.Tests/AdoPulse.Core.Tests.csproj" />
+    <Project Path="tests/AdoPulse.Data.Tests/AdoPulse.Data.Tests.csproj" />
+    <Project Path="tests/AdoPulse.MockAdo.Tests/AdoPulse.MockAdo.Tests.csproj" />
+  </Folder>
+</Solution>

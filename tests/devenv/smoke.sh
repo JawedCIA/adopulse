@@ -15,7 +15,7 @@ cd "$ROOT" || exit 1
 
 DOCKERFILE="deploy/dev/Dockerfile"
 IMAGE="adopulse-dev:local"
-TMP_REL="tests/devenv/.tmp"
+TMP_REL=".tmp/devenv-smoke"   # outside src/ and tests/, so the architecture tests never see it
 COMPOSE=(docker compose -f compose.dev.yaml)
 
 dev() { "${COMPOSE[@]}" run --rm -T dev "$@"; }
@@ -89,6 +89,9 @@ test_caches_and_node_modules_are_volumes() {
 
 test_build_output_stays_out_of_working_tree() {
   rm -rf "$TMP_REL"; mkdir -p "$TMP_REL"
+  # Stop the throwaway project from inheriting the repo's build and package settings.
+  echo '<Project />' > "$TMP_REL/Directory.Build.props"
+  echo '<Project />' > "$TMP_REL/Directory.Packages.props"
   local log
   log="$(dev bash -c "cd /src/$TMP_REL && dotnet new console -n SmokeApp -o SmokeApp --force >/dev/null \
                       && dotnet build SmokeApp -v q --nologo" 2>&1)" \

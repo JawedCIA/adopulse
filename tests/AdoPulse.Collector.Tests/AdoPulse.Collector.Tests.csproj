@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/AdoPulse.Collector/AdoPulse.Collector.csproj" />
+  </ItemGroup>
+</Project>

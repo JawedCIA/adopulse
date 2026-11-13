@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- EF Core DbContext and migrations per provider. -->
+  <ItemGroup>
+    <ProjectReference Include="../AdoPulse.Core/AdoPulse.Core.csproj" />
+  </ItemGroup>
+</Project>

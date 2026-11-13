@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../../src/AdoPulse.AzureDevOps/AdoPulse.AzureDevOps.csproj" />
+  </ItemGroup>
+</Project>

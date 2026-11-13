@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain models and interfaces, no I/O. References nothing (docs/ARCHITECTURE.md). -->
+</Project>

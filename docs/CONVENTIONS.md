@@ -41,7 +41,9 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 
 ### Tests
 
-- xUnit. Test names read as sentences: `Returns_401_when_pat_is_missing`.
+- xUnit v3. Test names read as sentences: `Returns_401_when_pat_is_missing` (CA1707 is off for `tests/` only, in `tests/.editorconfig`).
+- Test packages come from `tests/Directory.Build.props`; test projects don't add their own. We use `xunit.v3.mtp-off` with `xunit.runner.visualstudio` (VSTest), not the default `xunit.v3`, because the default pulls in Microsoft.Testing.Platform's telemetry extension and Application Insights.
+- Repository rules (solution layout, build settings, packages, project dependencies) live in `tests/AdoPulse.Architecture.Tests`.
 - Arrange, Act, Assert with blank lines between, no comments needed.
 - Assertions with plain xUnit `Assert` or Shouldly. Do not use FluentAssertions 8 or later (commercial license).
 - Integration tests use `WebApplicationFactory` against the mock ADO host and are marked `[Trait("Category", "Integration")]` so quick mode can skip them.

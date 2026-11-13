@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Typed Azure DevOps REST client, DTOs, capability probe. -->
+  <ItemGroup>
+    <ProjectReference Include="../AdoPulse.Core/AdoPulse.Core.csproj" />
+  </ItemGroup>
+</Project>

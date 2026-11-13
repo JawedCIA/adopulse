@@ -38,6 +38,8 @@ The browser never calls Azure DevOps and never sees credentials.
 | AdoPulse.Api | Host, endpoints, hubs, auth, security headers, static SPA hosting | all of the above |
 | AdoPulse.MockAdo | Fake ADO server and simulation engine; standalone host | nothing in src (it must not share DTOs with the client, so the two can't hide each other's mistakes) |
 
+These rules are enforced by `tests/AdoPulse.Architecture.Tests` (the table is mirrored in `DependencyRules.cs`; change both together). A new src project fails the build gate until it has a rule.
+
 The rule about MockAdo is deliberate. If the mock and the client shared DTO classes, a wrong field name would be wrong in both places and every test would pass. They are written separately, each from the spec, and contract tests catch disagreements.
 
 ## Connection profiles

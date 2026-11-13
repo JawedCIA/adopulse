@@ -89,6 +89,7 @@ If a UI library needs inline styles, solve it with a nonce or a hash, never by a
 ### Supply chain
 
 - Central package management with NuGet lock files and `npm ci` with a committed lockfile. Restores run in locked mode.
+- `nuget.config` clears inherited sources, lists exactly one source, and maps every package to it (`packageSourceMapping`), which blocks dependency confusion. Inside an air-gapped network, point that one source at the internal mirror.
 - Every new dependency needs approval: name, version, license, reason. Allowed licenses: MIT, Apache-2.0, BSD-2/3-Clause, ISC. Anything else needs an ADR.
 - Avoid packages with recent license changes to commercial terms (for example FluentAssertions 8 and later).
 - NuGet audit and `npm audit` run in verify.sh when online.

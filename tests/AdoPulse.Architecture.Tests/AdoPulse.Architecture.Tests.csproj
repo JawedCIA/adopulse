@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Repository-wide rules: solution layout, build settings, packages, and project dependencies.
+       It reads project files as XML and references no src project. -->
+</Project>

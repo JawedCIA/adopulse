@@ -34,15 +34,37 @@ Each feature uses exactly this format:
 # Phase 0: Foundation
 
 ## F-001: Backend solution skeleton and build gate
-- Status: planned
+- Status: done
 - Phase: 0
 - Acceptance:
-  - [ ] Solution contains the six src projects and matching test projects from the repository map in AGENTS.md
-  - [ ] Directory.Build.props sets net10.0, nullable, implicit usings, TreatWarningsAsErrors, AnalysisLevel latest-recommended, deterministic builds
-  - [ ] Directory.Packages.props enables central package management; NuGet lock files are enabled and committed
-  - [ ] Project references follow the dependency rules in docs/ARCHITECTURE.md, and an architecture test fails if Core references any other project
-  - [ ] `./verify.sh` passes on the empty skeleton
+  - [x] AdoPulse.slnx contains the six src projects from the repository map in AGENTS.md, one test project per src project (tests/AdoPulse.<Name>.Tests), and tests/AdoPulse.Architecture.Tests
+  - [x] Directory.Build.props sets net10.0, nullable, implicit usings, TreatWarningsAsErrors, AnalysisLevel latest-recommended, and deterministic builds, and no project file overrides them
+  - [x] Directory.Packages.props enables central package management and no project file sets a package version; every project has a committed packages.lock.json and restore succeeds in locked mode
+  - [x] nuget.config clears inherited package sources, lists a single source, and maps every package to it with packageSourceMapping
+  - [x] Architecture tests enforce the full dependency table in docs/ARCHITECTURE.md: each src project references only the projects it may, MockAdo references nothing in src, and test projects never reference other test projects; a violation fails with a message naming both projects
+  - [x] The reference checker is itself tested against a fixture with a forbidden reference, proving it reports violations
+  - [x] `./verify.sh` passes in the dev container on the skeleton
 - Evidence:
+  - test: tests/AdoPulse.Architecture.Tests/SolutionTests.cs::Solution_contains_exactly_the_expected_projects
+  - test: tests/AdoPulse.Architecture.Tests/SolutionTests.cs::Every_project_file_on_disk_is_in_the_solution
+  - test: tests/AdoPulse.Architecture.Tests/BuildSettingsTests.cs::Directory_build_props_sets_required_properties
+  - test: tests/AdoPulse.Architecture.Tests/BuildSettingsTests.cs::No_project_overrides_shared_build_properties
+  - test: tests/AdoPulse.Architecture.Tests/PackageManagementTests.cs::Directory_packages_props_enables_central_package_management
+  - test: tests/AdoPulse.Architecture.Tests/PackageManagementTests.cs::No_project_sets_a_package_version
+  - test: tests/AdoPulse.Architecture.Tests/PackageManagementTests.cs::Every_project_has_a_lock_file
+  - test: verify.sh::restore (locked mode)
+  - test: tests/AdoPulse.Architecture.Tests/NugetConfigTests.cs::Nuget_config_clears_sources_and_maps_every_package_to_one_source
+  - test: tests/AdoPulse.Architecture.Tests/DependencyRuleTests.cs::Src_projects_reference_only_allowed_projects
+  - test: tests/AdoPulse.Architecture.Tests/DependencyRuleTests.cs::Every_src_project_has_a_dependency_rule
+  - test: tests/AdoPulse.Architecture.Tests/DependencyRuleTests.cs::MockAdo_references_nothing_in_src
+  - test: tests/AdoPulse.Architecture.Tests/DependencyRuleTests.cs::Test_projects_never_reference_test_projects
+  - test: tests/AdoPulse.Architecture.Tests/ReferenceCheckerTests.cs::Checker_reports_forbidden_reference_with_both_project_names
+  - test: tests/AdoPulse.Architecture.Tests/ReferenceCheckerTests.cs::Checker_reports_mock_referencing_the_client
+  - test: tests/AdoPulse.Architecture.Tests/ReferenceCheckerTests.cs::Checker_reports_project_without_a_dependency_rule
+  - test: tests/AdoPulse.Architecture.Tests/ReferenceCheckerTests.cs::Checker_reports_test_project_referencing_another_test_project
+  - test: tests/AdoPulse.Architecture.Tests/ReferenceCheckerTests.cs::Checker_reports_nothing_for_allowed_references
+  - test: tests/devenv/smoke.sh::test_verify_passes_in_container
+- Notes: Test packages: xunit.v3.mtp-off 4.0.3 (Apache-2.0, chosen over xunit.v3 to keep Microsoft.Testing.Platform telemetry and Application Insights out of the tree), xunit.runner.visualstudio 4.0.1 (Apache-2.0), Microsoft.NET.Test.Sdk 18.12.0 (MIT). Collector is a class library; a standalone worker host is F-023. The six per-project test projects are empty until their features add tests.
 
 ## F-002: Frontend skeleton and app shell
 - Status: planned

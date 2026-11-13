@@ -1,0 +1,14 @@
+<Project>
+  <!-- Central package management (F-001). Every version lives here; project files never set one.
+       Each package needs approval first (AGENTS.md rule 7). -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup Label="Tests">
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.1" />
+    <!-- The mtp-off variant: same xUnit release without Microsoft.Testing.Platform, whose telemetry
+         extension pulls in Application Insights. Tests run through VSTest (xunit.runner.visualstudio). -->
+    <PackageVersion Include="xunit.v3.mtp-off" Version="4.0.3" />
+  </ItemGroup>
+</Project>
