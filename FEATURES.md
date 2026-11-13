@@ -65,6 +65,19 @@ Each feature uses exactly this format:
   - [ ] README quick start works from a clean clone
 - Evidence:
 
+## F-004: Containerized dev toolchain
+- Status: in-progress
+- Phase: 0
+- Acceptance:
+  - [ ] `docker compose -f compose.dev.yaml run --rm dev ./verify.sh` runs the full gate inside a container; the host needs only Docker and git
+  - [ ] Dev image provides the .NET 10 SDK, Node LTS, and gitleaks, each pinned to an exact version declared once in the Dockerfile; verify.sh inside the container reports no "not installed" warning for gitleaks
+  - [ ] Source is bind-mounted; bin/, obj/, web/node_modules, and the NuGet and npm caches live in named volumes so a second run reuses them and the Windows working tree gets no build output
+  - [ ] Container runs as a non-root user; the image contains no repo files and no secrets (.dockerignore excludes everything except the Dockerfile's inputs)
+  - [ ] A smoke test checks tool versions, the non-root user, and that verify.sh passes in the container
+  - [ ] CLAUDE.md, docs/KICKOFF.md, and README document the container workflow as the default way to build
+- Evidence:
+- Notes: Dev-only. The product stack (mock-ado, db, api, web) stays in F-003, in a separate compose.yaml, after the mock exists.
+
 # Phase 1: Mock Azure DevOps Server
 
 ## F-010: Mock ADO host and protocol conventions
