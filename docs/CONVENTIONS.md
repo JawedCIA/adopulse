@@ -1,0 +1,95 @@
+# Conventions
+
+The goal is code that a new contributor can read once and follow. When in doubt, choose the boring, obvious option.
+
+## General
+
+- Names say what things are. No abbreviations except well-known ones (`Ado`, `Id`, `Url`).
+- Small functions with one job. If a comment explains *what* a block does, extract it into a named function instead. Comments explain *why*.
+- Handle the edge cases in the code, not in a comment: nulls, empty lists, timeouts, cancellation, partial failures.
+- No dead code, no commented-out code.
+- Commit messages: `type(F-xxx): summary`, where type is feat, fix, test, docs, refactor, chore.
+
+## Backend (.NET 10, C#)
+
+### Project setup
+
+- `Directory.Build.props`: `net10.0`, `Nullable=enable`, `ImplicitUsings=enable`, `TreatWarningsAsErrors=true`, `AnalysisLevel=latest-recommended`, `Deterministic=true`, `RestorePackagesWithLockFile=true`.
+- `Directory.Packages.props`: central package versions. No version numbers in individual project files.
+- `.editorconfig` is the style authority; `dotnet format` enforces it.
+
+### Code style
+
+- File-scoped namespaces. One public type per file.
+- Classes are `sealed` unless designed for inheritance.
+- DTOs and value objects are `record` types with `init` properties or positional parameters.
+- `async` all the way, with a `CancellationToken` parameter on every async method that does I/O. Pass it down; never `CancellationToken.None` in app code.
+- Time comes from `TimeProvider`, injected. Never `DateTime.Now` or `DateTime.UtcNow` directly.
+- Use `DateTimeOffset` for timestamps.
+- Logging through `ILogger<T>` with source-generated `[LoggerMessage]` methods. Structured properties, no string interpolation in log messages, no secrets.
+- Configuration through options classes with validation and `ValidateOnStart()`.
+- Expected failures (not found, ADO unavailable, validation) are results, not exceptions. Exceptions are for bugs and truly unexpected states.
+- HTTP calls only through typed clients registered with `IHttpClientFactory` and the standard resilience handler.
+
+### API design
+
+- Minimal APIs grouped by feature: `app.MapGroup("/api/agents").MapAgentEndpoints()`.
+- Every endpoint: explicit `RequireAuthorization(policy)`, typed results (`Results<Ok<T>, NotFound, ProblemHttpResult>`), OpenAPI metadata.
+- Routes are lowercase, plural nouns: `/api/pools/{poolId}/agents`.
+- Lists are paged with `limit` (max enforced) and a cursor; never return unbounded lists.
+- Errors are ProblemDetails.
+
+### Tests
+
+- xUnit. Test names read as sentences: `Returns_401_when_pat_is_missing`.
+- Arrange, Act, Assert with blank lines between, no comments needed.
+- Assertions with plain xUnit `Assert` or Shouldly. Do not use FluentAssertions 8 or later (commercial license).
+- Integration tests use `WebApplicationFactory` against the mock ADO host and are marked `[Trait("Category", "Integration")]` so quick mode can skip them.
+- No sleeping in tests. Use the fake `TimeProvider` and the mock's `/_mock/advance`.
+- Test the failure paths: 401, 403, 404, 429, timeouts, empty data, malformed data.
+
+## Frontend (React, TypeScript)
+
+### Setup
+
+- TypeScript `strict: true`, plus `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`.
+- npm scripts that verify.sh expects: `lint`, `typecheck`, `test` (runs `vitest run`), `build`.
+- ESLint flat config with typescript-eslint, react-hooks, jsx-a11y. Prettier for formatting.
+- Path alias `@/` for `src/`.
+
+### Structure and patterns
+
+- Feature folders under `src/features/<name>/` holding components, hooks, API calls, and tests together.
+- Server state only through TanStack Query hooks (`useAgents`, `usePipelineRuns`). No fetching in components or effects.
+- Local UI state with `useState`/`useReducer`. No global state library unless an ADR says so.
+- API types come from the generated OpenAPI types; responses are parsed with zod schemas at the boundary.
+- Function components only. Props typed with a `type`, not `interface`, unless extending.
+- Charts go through a small wrapper in `src/lib/charts/` that imports only the ECharts modules used and applies the theme. Components never import `echarts` directly.
+- Browser storage only via `src/lib/preferences.ts`, and only for UI preferences.
+
+### Every data widget handles five states
+
+1. Loading: skeleton matching the final layout, no spinners that shift content.
+2. Empty: a short sentence saying what would appear here and why it might be empty.
+3. Error: what failed in plain language and a retry action.
+4. Stale: data older than its freshness threshold shows "as of" time with a warning style.
+5. Data: the real thing.
+
+A component test covers each of these states.
+
+### UI and UX
+
+- Clean and calm. The dashboard should be readable on a wall screen and on a laptop.
+- Status is never shown by color alone: pair color with an icon and text (accessibility, and it works in grayscale).
+- Light and dark themes from the OS setting, with a manual toggle. Charts follow the theme.
+- Numbers and dates through `Intl` formatters; relative time for recent events ("3 min ago") with the exact time on hover.
+- Keyboard navigable, visible focus, semantic HTML, labels on every control. Respect `prefers-reduced-motion`.
+- Tables: sortable, filterable, virtualized past a few hundred rows, sticky headers.
+- Deep links: filters and selected ranges live in the URL so a view can be shared.
+
+### Tests
+
+- Vitest with Testing Library. Query by role and label, as a user would.
+- MSW mocks the dashboard API in component tests.
+- Each widget: one test per state from the list above, plus interaction tests for filters and sorting.
+- An axe accessibility check on each page.

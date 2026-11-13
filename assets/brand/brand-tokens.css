@@ -1,0 +1,34 @@
+/* AdoPulse brand tokens. Import once in web/src/app/theme.css.
+   Brand colors are for the logo, accents, and charts. For text and small
+   UI on light backgrounds use --ap-teal-text: bright teal on white fails contrast. */
+:root {
+  --ap-navy: #0A0540;        /* primary brand, dark surfaces, text on light */
+  --ap-teal: #2EF5C8;        /* accent, logo, highlights on dark (13.5:1 on navy) */
+  --ap-teal-text: #0A6E5A;   /* teal for text and icons on white (6.2:1, passes AA) */
+  --ap-white: #FFFFFF;
+
+  /* Light theme defaults */
+  --ap-bg: #FFFFFF;
+  --ap-surface: #F5F5FA;
+  --ap-fg: var(--ap-navy);
+  --ap-accent: var(--ap-teal-text);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ap-bg: #08032E;
+    --ap-surface: #120C45;
+    --ap-fg: #FFFFFF;
+    --ap-accent: var(--ap-teal);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ap-bg: #08032E;
+  --ap-surface: #120C45;
+  --ap-fg: #FFFFFF;
+  --ap-accent: var(--ap-teal);
+  color-scheme: dark;
+}

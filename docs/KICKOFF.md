@@ -1,0 +1,88 @@
+# Kickoff: building AdoPulse with Claude Code
+
+This is the step-by-step guide for starting development. Follow the sessions in order. Each session is one feature, one branch, one commit (or a few small ones).
+
+## 1. One-time setup
+
+On Windows 11, in Git Bash:
+
+```bash
+# Tools (install with winget if missing)
+dotnet --version          # expect 10.x   winget install Microsoft.DotNet.SDK.10
+node --version            # expect current LTS
+docker --version          # Docker Desktop
+gitleaks version          # winget install Gitleaks.Gitleaks; verify.sh falls back to a weak scan without it
+
+# Repo
+git clone https://github.com/<you>/AdoPulse.git && cd AdoPulse
+./verify.sh               # should pass: docs and ledger only, no code yet
+```
+
+The exec bit on verify.sh is stored in git (`git update-index --chmod=+x verify.sh`), so it stays executable on Linux checkouts and in containers.
+
+Optional but useful: download the 7.0 spec files for `build`, `distributedTask`, `core`, `wit`, `test`, `git`, and `hooks` from the `MicrosoftDocs/vsts-rest-api-specs` repository into `specs/` (gitignored). Claude Code can then read the exact definitions instead of relying on memory.
+
+## 2. How each session works
+
+```
+git switch -c feat/F-001-solution-skeleton
+claude
+> /feature-start F-001
+  ... review criteria and plan, approve ...
+  ... Claude builds, runs ./verify.sh --quick along the way ...
+> /feature-done F-001
+  ... review summary ...
+git add -A && git commit -m "feat(F-001): solution skeleton and build gate"
+git switch main && git merge --ff-only feat/F-001-solution-skeleton
+```
+
+Habits that keep quality high:
+
+- **Read the plan before approving.** That's where wrong assumptions are cheapest to fix.
+- **Run `./verify.sh` yourself** before merging. Trust the gate, not the summary.
+- **Start a fresh session per feature** (`/clear` or a new `claude`). Long sessions drift.
+- **Push back on vague criteria.** If Claude proposes "works correctly", ask for the test.
+- **Approve dependencies deliberately.** Every package has to come into the air-gapped network later.
+
+## 3. Session order and starter prompts
+
+Paste these after `/feature-start`. They add context the ledger can't hold.
+
+### Session 1: F-001 backend skeleton
+
+> Create the solution as described in AGENTS.md and docs/ARCHITECTURE.md. Use a .slnx solution if the .NET 10 SDK supports it, otherwise .sln. Add an architecture test that enforces the project dependency rules in ARCHITECTURE.md, including that MockAdo references nothing in src. Keep each project minimal: no placeholder classes beyond what the tests need.
+
+### Session 2: F-002 frontend skeleton
+
+> Set up web/ per docs/CONVENTIONS.md. Before installing anything, list every package with version and license for my approval. Keep it lean: React, React Router, TanStack Query, Tailwind, the shadcn/ui pieces we need for the shell, lucide icons, zod, and the test stack. ECharts and TanStack Table can wait until the first feature that uses them. The shell should look finished even when empty: sidebar, header, theme toggle, and a calm empty state on each page.
+
+### Session 3: F-010 mock host conventions
+
+> Build the AdoPulse.MockAdo host with only the cross-cutting behavior from docs/MOCK-ADO.md: collection routing, api-version handling, list envelope, continuation tokens, PAT auth, JSON conventions, and ADO-style errors. Add one trivial route (projects returning an empty list) to prove the plumbing. Record anything the docs don't settle under Open questions.
+
+### Session 4: F-011 simulation engine
+
+> Build the engine with TimeProvider and a seeded random source as described in docs/MOCK-ADO.md. Focus on determinism and thread safety; prove both with tests (same seed equals same state; concurrent reads during ticks never see partial state). Scenarios load from JSON with validation errors that name the field.
+
+### Sessions 5 to 8: F-012 to F-015
+
+> Use /mock-endpoint for each route. Spec first, fixture and contract test second, code third.
+
+### Session 9: F-003 local environment
+
+> Now that the mock exists, add docker compose for mock-ado, database, api, and web as in the F-003 criteria. Non-root containers, health checks, depends_on with conditions.
+
+### Then Phase 2 and the Ops board
+
+Continue with F-020 through F-026, then F-030 through F-034. By the end of F-034 you have a working live Ops board against the simulated server, which is the right moment to schedule the validation sprint inside the real network.
+
+## 4. Validation sprint (inside the real network)
+
+1. Import the built artifacts and the dependency list through your normal approval path.
+2. Configure a profile pointing at the real Azure DevOps Server with a read-only identity.
+3. Record a handful of real responses per endpoint, sanitize them with the provided script, and run the contract tests against them.
+4. Fix the differences in the mock and the client, resolve the Open questions in docs/MOCK-ADO.md, and mark them done.
+
+## 5. If you already have an AI kit template
+
+If your own AGENTS.md, FEATURES.md, or verify.sh template differs from these, put your versions next to these and ask Claude Code to merge them, keeping the stricter rule wherever the two disagree.

@@ -1,0 +1,131 @@
+# Architecture
+
+## Goals
+
+- One self-hosted app that monitors Azure DevOps Server 2022 and, later, Azure DevOps Services.
+- Installable by anyone: configure a connection, done. No code changes per environment.
+- Runs on IIS, in a container, or behind nginx/Apache, on Windows or Linux.
+- Fast: the browser never waits on Azure DevOps.
+- Works fully offline at runtime (air-gapped networks).
+
+## The big picture
+
+```
+                    ┌──────────────────────────── AdoPulse ───────────────────────────┐
+ Azure DevOps       │                                                                  │
+ (real or mock)     │  Collector ──► Data (EF Core) ──► Dashboard API ──► React SPA    │
+  REST / OData ◄────┤     ▲                                  │                        │
+  Service hooks ───►│     │                                  └─► SignalR hub ──► SPA  │
+                    │  Webhook receiver                                                │
+                    └──────────────────────────────────────────────────────────────────┘
+```
+
+1. The **collector** polls Azure DevOps on a schedule and also accepts service hook events. It normalizes responses into snapshots and writes them to the database.
+2. The **dashboard API** reads only from the database. It returns small, pre-shaped JSON for each widget.
+3. After each collector cycle, the **SignalR hub** pushes deltas to connected browsers.
+4. The **SPA** renders from cached data instantly (TanStack Query), then applies live updates.
+
+The browser never calls Azure DevOps and never sees credentials.
+
+## Projects and dependency rules
+
+| Project | Responsibility | May reference |
+|---|---|---|
+| AdoPulse.Core | Domain models, interfaces (`IAgentSource`, `IClock` via TimeProvider, etc.), pure logic such as wait time percentiles | nothing |
+| AdoPulse.AzureDevOps | Typed REST client, ADO DTOs (from the 7.0 spec), mapping to Core models, capability probe, auth handlers | Core |
+| AdoPulse.Data | DbContext, entity configuration, migrations for SQL Server and SQLite | Core |
+| AdoPulse.Collector | Scheduled jobs, webhook processing, retention | Core, AzureDevOps, Data |
+| AdoPulse.Api | Host, endpoints, hubs, auth, security headers, static SPA hosting | all of the above |
+| AdoPulse.MockAdo | Fake ADO server and simulation engine; standalone host | nothing in src (it must not share DTOs with the client, so the two can't hide each other's mistakes) |
+
+The rule about MockAdo is deliberate. If the mock and the client shared DTO classes, a wrong field name would be wrong in both places and every test would pass. They are written separately, each from the spec, and contract tests catch disagreements.
+
+## Connection profiles
+
+A profile describes one Azure DevOps target:
+
+| Field | Example | Notes |
+|---|---|---|
+| Name | `Prod ADO` | Shown in the connection selector |
+| Kind | `Server` or `Services` | Drives defaults |
+| BaseUrl | `https://ado.example.local` | https required outside the mock |
+| Collections | `["DefaultCollection"]` | Organization name for Services |
+| ApiVersion | `7.0` | `7.1` for Services |
+| Auth | `Integrated`, `Pat`, `EntraClientCredentials` | Secrets stored encrypted, write-only |
+| TrustedCaBundle | path to a PEM file | For internal CAs, optional |
+| Capabilities | detected | Set by the probe, can be overridden by Admin |
+
+Profiles live in the database and can be seeded from configuration for unattended installs.
+
+### Capability detection
+
+On save and then daily, the probe calls a few cheap endpoints and records what works: build, distributed task, work items, Analytics OData, test, git, and for on-prem the optional activity log SQL connection. Features that need a missing capability are hidden in the UI with a short explanation, never shown as broken.
+
+## Collector
+
+- One scheduler, many jobs. Each job type has its own interval (agents and running builds 15 to 30 seconds, queue 30 seconds, definitions and projects 15 minutes).
+- A job never overlaps with itself. If a run takes longer than the interval, the next one is skipped and logged.
+- Each run writes a `CollectorRun` record: profile, collection, job, start, end, item count, error. The API exposes lag per job so the UI can show freshness.
+- One failing profile, collection, or project never stops the others.
+- Service hooks give near real time updates. Polling stays on as the reconciliation loop, because webhooks can be lost.
+
+### Hosting the collector
+
+By default the collector runs inside the API process (one deployable). That has one important catch on IIS: app pools stop idle sites, which stops the collector. The install guide sets `startMode=AlwaysRunning`, `preloadEnabled=true`, and idle timeout 0. For larger installs, the collector runs as its own worker (Windows service, systemd unit, or container) via `Collector:Mode = Standalone`, and the API runs with `Collector:Mode = Disabled`.
+
+## Data
+
+- Snapshots, not just current state. Agent status, queue depth, and run results are stored over time so trends and percentiles come from our own data.
+- Times are stored in UTC. The UI shows local time with relative labels.
+- Retention is configurable per table (default 90 days for snapshots, 30 days for any user activity data).
+- Migrations run through an explicit command (`AdoPulse.Api migrate`) or an opt-in setting. Never silently at startup in production.
+
+## Live updates
+
+The hub groups clients by profile and collection. After each collector cycle it sends compact deltas (changed agents, new or updated runs). The client applies them to the TanStack Query cache. If the connection drops, the client reconnects with backoff and falls back to polling, and the header shows the connection state.
+
+## Frontend structure
+
+```
+web/src/
+  app/            routing, layout, providers, theme
+  features/
+    agents/       components, hooks, api, tests for one feature
+    pipelines/
+    ...
+  components/ui/  shadcn components (owned by us)
+  lib/            api client, generated types, formatting, charts wrapper, preferences
+```
+
+API types are generated from the backend OpenAPI document. Responses are also validated with zod at the boundary, so a bad payload shows a clear error instead of a broken chart.
+
+## Hosting modes
+
+| Mode | How |
+|---|---|
+| IIS | Self-contained publish, ASP.NET Core Module in-process, WebSocket feature enabled, Windows auth on the site, AlwaysRunning settings above |
+| Container | Linux image on the chiseled ASP.NET runtime, non-root, read-only filesystem, config through environment variables |
+| nginx / Apache | Kestrel as a service, reverse proxy with WebSocket upgrade headers, ForwardedHeaders configured with explicit known proxies |
+
+In every mode the API serves the built SPA from `wwwroot`, so there is one artifact to deploy.
+
+## Azure DevOps endpoints used (Server 2022, api-version 7.0)
+
+| Data | Endpoint |
+|---|---|
+| Projects | `GET {collection}/_apis/projects` |
+| Pools | `GET {collection}/_apis/distributedtask/pools` |
+| Agents | `GET {collection}/_apis/distributedtask/pools/{poolId}/agents?includeAssignedRequest=true&includeLastCompletedRequest=true` |
+| Job requests (queue) | `GET {collection}/_apis/distributedtask/pools/{poolId}/jobrequests` |
+| Builds | `GET {collection}/{project}/_apis/build/builds` with statusFilter, resultFilter, minTime |
+| Timeline | `GET {collection}/{project}/_apis/build/builds/{buildId}/timeline` |
+| Definitions | `GET {collection}/{project}/_apis/build/definitions` |
+| Work items | `POST {collection}/{project}/_apis/wit/wiql`, `GET {collection}/_apis/wit/workitems?ids=` |
+| Analytics | `{collection}/{project}/_odata/v4.0-preview/` (behind an interface) |
+| Activity (on-prem) | Read-only SQL on the configuration database, optional and Admin-configured |
+
+Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md.
+
+## Configuration
+
+Standard ASP.NET Core configuration (appsettings, environment variables, command line). Every options class is validated at startup (`ValidateDataAnnotations` plus custom validators, `ValidateOnStart`), so a bad config fails fast with a clear message instead of failing later at 3 a.m.

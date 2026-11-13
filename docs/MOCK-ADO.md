@@ -1,0 +1,172 @@
+# Mock Azure DevOps Server
+
+`src/AdoPulse.MockAdo` is a fake Azure DevOps Server 2022 that behaves like the real one closely enough that the rest of the app can't tell the difference. It lets us build and test everything without access to a real server, then switch by changing a base URL.
+
+It is not a static JSON server. A simulation engine keeps agents, queues, builds, and work items moving over time, so live views, charts, and edge cases get exercised.
+
+## Source of truth for shapes
+
+Response shapes come from Microsoft's published REST API specs, not from memory:
+
+1. **OpenAPI specs:** the `MicrosoftDocs/vsts-rest-api-specs` repository on GitHub, under `specification/<area>/7.0/`. Areas we need: `build`, `distributedTask`, `core`, `wit`, `test`, `git`, `hooks`. Check the license before committing copies; otherwise keep them in a local, gitignored `specs/` folder and reference file and definition names in code comments.
+2. **REST reference on Microsoft Learn** with the version selector set to Azure DevOps Server 2022 (api-version 7.0), for sample responses and parameter behavior.
+3. **Service hooks event reference** on Microsoft Learn for webhook payloads.
+
+Every mock DTO and every client DTO carries a comment naming its source, for example:
+
+```csharp
+// Source: vsts-rest-api-specs specification/distributedTask/7.0/taskAgent.json, definition TaskAgent
+```
+
+If the spec and the docs disagree, or neither covers a case, do not guess. Note it in the "Open questions" section at the end of this file and ask.
+
+## Protocol conventions (all endpoints)
+
+| Behavior | Rule |
+|---|---|
+| Routing | `/{collection}/_apis/...` and `/{collection}/{project}/_apis/...`; project may be name or GUID |
+| api-version | Required on every request. Accept `7.0` (and `7.0-preview.N` where the spec marks the route preview). Anything else gets a 400 with an ADO-style error |
+| List envelope | `{ "count": <n>, "value": [ ... ] }` |
+| Paging | Server returns header `x-ms-continuationtoken` when more data exists; client passes `continuationToken=` on the next call. `$top` caps page size |
+| Auth | 401 without credentials. Basic auth where the password is a configured PAT (username ignored, like ADO). Optional Negotiate in Development |
+| JSON | camelCase properties, enums as camelCase strings (`inProgress`, `succeeded`), dates ISO 8601 UTC |
+| Nulls | Optional fields are present with `null` or omitted exactly as the spec shows; follow the spec per field |
+| Errors | JSON body with `$id`, `innerException`, `message`, `typeName`, `typeKey`, `errorCode`, `eventId`, and the matching HTTP status |
+| URLs in responses | `url` and `_links` fields point back at the mock's own base URL |
+
+The exact `typeKey` and message for each error case (missing api-version, unknown project, WIQL over limit) should be taken from the docs where shown. Where docs don't show them, use a clear placeholder message and list the case under Open questions so it gets checked during the validation sprint inside the real network.
+
+## Endpoints, phase 1
+
+### Core
+
+- `GET {collection}/_apis/projects` with `$top`, `continuationToken`, `stateFilter`
+
+### Distributed task (agents and queues)
+
+- `GET {collection}/_apis/distributedtask/pools`
+- `GET {collection}/_apis/distributedtask/pools/{poolId}/agents`
+  with `includeCapabilities`, `includeAssignedRequest`, `includeLastCompletedRequest`, `agentName`
+- `GET {collection}/_apis/distributedtask/pools/{poolId}/jobrequests`
+
+Key agent fields: `id`, `name`, `version`, `osDescription`, `enabled`, `status` (`online`, `offline`), `provisioningState`, `createdOn`, `statusChangedOn`, `assignedRequest`, `lastCompletedRequest`. Key job request fields: `requestId`, `queueTime`, `assignTime`, `receiveTime`, `finishTime`, `result`, `planType`, `definition`, `owner`, `reservedAgent`, `poolId`. The spec is authoritative for the full list.
+
+### Build
+
+- `GET {collection}/{project}/_apis/build/definitions`
+- `GET {collection}/{project}/_apis/build/builds`
+  with `definitions`, `statusFilter`, `resultFilter`, `minTime`, `maxTime`, `$top`, `continuationToken`, `queryOrder`
+- `GET {collection}/{project}/_apis/build/builds/{buildId}`
+- `GET {collection}/{project}/_apis/build/builds/{buildId}/timeline`
+
+Build `status`: `notStarted`, `inProgress`, `cancelling`, `postponed`, `completed`.
+Build `result`: `succeeded`, `partiallySucceeded`, `failed`, `canceled` (null until completed).
+Timeline record `type`: `Stage`, `Phase`, `Job`, `Task`, linked through `parentId`.
+Timeline record `state`: `pending`, `inProgress`, `completed`.
+
+### Work items
+
+- `POST {collection}/{project}/_apis/wit/wiql`
+- `GET {collection}/_apis/wit/workitems?ids=...&fields=...&$expand=relations` (max 200 IDs)
+- `GET {collection}/_apis/wit/workitems/{id}/updates`
+
+Supported WIQL subset (anything else returns a clear 400):
+
+```
+SELECT [System.Id] FROM WorkItems
+WHERE <condition> [AND <condition> ...]
+[ORDER BY <field> [ASC|DESC]]
+```
+
+Conditions on `System.TeamProject`, `System.WorkItemType`, `System.State`, `System.CreatedDate`, `System.ChangedDate`, `System.AttachedFileCount`, with operators `=`, `<>`, `>`, `>=`, `<`, `<=`, `IN`, and the macros `@project`, `@today`, `@today - N`. Results over 20,000 return the ADO-style error.
+
+Attachments appear as relations with `rel: "AttachedFile"` and `attributes.resourceCreatedDate`, and as relation additions in work item updates.
+
+## Simulation engine
+
+### Principles
+
+- Uses `TimeProvider` everywhere. Tests use a fake time provider and advance time explicitly. No `DateTime.UtcNow` or `Task.Delay` in engine logic.
+- Seeded random source. Same scenario plus same seed gives identical results.
+- State changes happen in ticks. API reads take a consistent snapshot; they never see half-updated state.
+
+### Lifecycle
+
+```
+Build queued      → job request created (queueTime), status notStarted
+Agent available   → assignTime set, agent.assignedRequest set, status inProgress
+Timeline          → stages, then jobs, then tasks move pending → inProgress → completed
+Outcome           → per scenario rates: succeeded, partiallySucceeded, failed, canceled
+Completed         → finishTime, result, agent.lastCompletedRequest, agent freed
+```
+
+Agents can go offline mid-job (job fails after a timeout), get disabled, come back, and run different versions.
+
+### Scenarios
+
+JSON files in `src/AdoPulse.MockAdo/Scenarios/`, validated on load:
+
+```json
+{
+  "name": "default",
+  "seed": 42,
+  "collections": [
+    {
+      "name": "DefaultCollection",
+      "projects": ["Platform", "Payments", "Portal"],
+      "pools": [
+        { "name": "Windows", "agents": 12, "versions": ["3.248.0", "3.246.0"] },
+        { "name": "Linux", "agents": 6, "versions": ["3.248.0"] }
+      ],
+      "definitionsPerProject": 8,
+      "buildsPerHour": 40,
+      "outcomes": { "succeeded": 0.8, "partiallySucceeded": 0.05, "failed": 0.12, "canceled": 0.03 },
+      "agentOfflineChancePerHour": 0.02,
+      "workItems": { "count": 3000, "attachmentRate": 0.1 }
+    }
+  ],
+  "chaos": { "latencyMs": [0, 50], "errorRate": 0, "rateLimitRate": 0 }
+}
+```
+
+Provide at least `default`, `large` (200 agents, 50,000 historical builds), and `chaos` (latency, 429, 503, drops).
+
+### Control endpoints (mock only)
+
+Under `/_mock/`, protected by a mock admin key header, never present in the real app:
+
+- `POST /_mock/reset` reload the current scenario
+- `POST /_mock/advance?seconds=N` move simulated time forward
+- `POST /_mock/scenario` switch scenario
+- `GET  /_mock/state` summary for debugging
+
+### Failure injection
+
+Per route pattern: added latency range, chance of 429 with `Retry-After`, chance of 503, chance of dropped connection. Off in `default`, on in `chaos`.
+
+### Service hooks
+
+The emitter posts events to configured URLs: `build.complete`, the pipeline stage state changed event, `workitem.created`, `workitem.updated`. Payloads follow the service hooks event reference. Delivery runs in the background with retry and backoff and never blocks the simulation.
+
+## Contract tests and the validation sprint
+
+- Each endpoint has a contract test that checks the mock response against a fixture derived from the spec: property names, types, enum values, nullability.
+- The same tests can run against a folder of recorded real responses. Inside the target network, record a handful of real responses, sanitize them with the provided script (names, emails, hostnames, tokens), and run the suite. Differences show exactly what to fix in the mock and the client.
+- Fixtures never contain real data or secrets. Use obviously fake values like `agent-win-01` and `<redacted>`.
+
+## Adding a new endpoint
+
+Use `/mock-endpoint`. In short:
+
+1. Add it to the endpoint table in docs/ARCHITECTURE.md and to this file.
+2. Find the definition in the spec and note the source.
+3. Write the fixture and contract test first.
+4. Implement the route and wire it to the engine state.
+5. Add paging, auth, and error cases.
+6. Run `./verify.sh`.
+
+## Open questions
+
+Record anything the spec and docs don't settle. Each item gets resolved during the validation sprint.
+
+- (none yet)

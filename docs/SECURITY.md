@@ -1,0 +1,124 @@
+# Security
+
+AdoPulse holds credentials to Azure DevOps and shows data about pipelines, people, and infrastructure. It will run inside sensitive, air-gapped networks. Security is a design input, not a review step at the end.
+
+## What we protect
+
+| Asset | Why it matters |
+|---|---|
+| ADO credentials (PATs, service principal secrets, SQL connection strings) | Read access to source, pipelines, and work items across collections |
+| User activity data | Personal data; who did what and when |
+| Infrastructure details (agent names, hosts, versions) | Useful reconnaissance for an attacker |
+| Dashboard integrity | People make operational decisions from it |
+
+## Threats we design against
+
+- A dashboard user trying to reach data or actions beyond their role.
+- Stolen or leaked credentials through logs, API responses, the browser, or the repo.
+- The app being used as a pivot to call arbitrary internal hosts (SSRF through a profile URL).
+- Malicious content coming back from Azure DevOps (a work item title with script in it) and executing in the browser.
+- Injection into SQL, WIQL, or OData.
+- A compromised or malicious dependency.
+- Tampering with the deployment (writable app folder, running as admin).
+
+## Controls
+
+### Authentication
+
+- **On-prem:** Negotiate (Kerberos, NTLM fallback) on IIS or Kestrel.
+- **Cloud and container:** OpenID Connect (Entra ID or any OIDC provider), later phase.
+- **Development only:** a local mode with a fixed dev user. The app refuses to start in this mode when the environment is not Development.
+- Health probes (`/health/live`, `/health/ready`) are the only anonymous endpoints and return no internal details.
+
+### Authorization
+
+| Role | Can |
+|---|---|
+| Viewer | See dashboards, aggregated usage |
+| Operator | Viewer, plus acknowledge alerts and trigger a manual refresh |
+| Admin | Everything, plus manage connection profiles, settings, and see named user activity |
+
+Roles map from AD or OIDC groups in configuration. Every endpoint and hub method has an explicit policy. A fallback policy requires an authenticated user, so a forgotten attribute fails closed.
+
+### Secrets
+
+- Stored encrypted with ASP.NET Data Protection. Keys are persisted to the database or a protected folder and encrypted at rest (DPAPI on Windows, a certificate on Linux).
+- Write-only through the API: responses return `"hasSecret": true`, never the value.
+- Never logged. A logging enricher redacts `Authorization` headers, query strings named like tokens, and known secret fields.
+- No secrets in appsettings committed to the repo. Use environment variables, user secrets in development, or the encrypted store.
+- Prefer credential-free options: Windows Integrated auth with a gMSA on-prem, managed identity or federated credentials in the cloud.
+
+### Outbound calls
+
+- Only to hosts in configured connection profiles (allowlist enforced in the HTTP handler, not just in validation).
+- `https` required, except the mock in Development.
+- Redirects to a different host are not followed.
+- TLS validation is always on. Internal CAs are trusted by loading a configured PEM bundle in `AdoPulse.AzureDevOps/Http/TlsValidation.cs`, the only place allowed to customize validation.
+- Timeouts on every call; no unbounded reads (response size limits).
+
+### Input and output handling
+
+- All SQL goes through EF Core LINQ or `FromSql`/`ExecuteSql` with interpolation, which parameterizes. Raw SQL APIs are banned by verify.sh.
+- WIQL and OData filters are built with helper methods that escape literals. User input is never concatenated into a query.
+- Data from Azure DevOps is untrusted. React escapes by default; `dangerouslySetInnerHTML` is banned. Links to ADO are built from the configured base URL plus IDs, never taken raw from a response.
+- Request DTOs are validated; unknown query parameters are ignored, not echoed.
+
+### HTTP hardening
+
+| Header | Value |
+|---|---|
+| Content-Security-Policy | `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` |
+| Strict-Transport-Security | `max-age=31536000; includeSubDomains` (outside Development) |
+| X-Content-Type-Options | `nosniff` |
+| Referrer-Policy | `no-referrer` |
+| Permissions-Policy | `camera=(), microphone=(), geolocation=()` |
+
+If a UI library needs inline styles, solve it with a nonce or a hash, never by adding `'unsafe-inline'` to script-src.
+
+- Rate limiting on API and hub endpoints (built-in middleware).
+- State-changing endpoints require an antiforgery token or a custom header that a cross-site form can't send.
+- CORS is off by default (same origin). If enabled, origins are listed explicitly.
+- Errors use ProblemDetails. Stack traces and exception messages are shown only in Development.
+
+### Privacy
+
+- User activity is aggregated by default. Named detail is Admin-only.
+- Retention for activity data defaults to 30 days and is configurable.
+- Test fixtures and recorded responses are sanitized: no real names, emails, hostnames, or tokens.
+
+### Supply chain
+
+- Central package management with NuGet lock files and `npm ci` with a committed lockfile. Restores run in locked mode.
+- Every new dependency needs approval: name, version, license, reason. Allowed licenses: MIT, Apache-2.0, BSD-2/3-Clause, ISC. Anything else needs an ADR.
+- Avoid packages with recent license changes to commercial terms (for example FluentAssertions 8 and later).
+- NuGet audit and `npm audit` run in verify.sh when online.
+- An SBOM (CycloneDX) is produced for every release build (packaging phase).
+- No postinstall scripts from npm packages unless reviewed.
+
+### Deployment
+
+- Run as a dedicated low-privilege identity (gMSA or app pool identity on IIS, non-root user in containers).
+- App folder is read-only for the runtime identity; only the data protection key folder and logs are writable.
+- Containers: chiseled or distroless base, read-only root filesystem, no shell needed.
+- Database login has only the rights it needs (no `db_owner` at runtime; migrations use a separate identity).
+
+### Auditing
+
+Admin actions (profile created, changed, deleted, secret rotated, role mapping changed) are written to an audit table with who, what, when, and from where. Audit entries are append-only through the app.
+
+## Security review checklist
+
+Run `/security-review` before finishing any feature that touches auth, secrets, outbound calls, queries, or rendering of ADO data. It checks the diff against this list:
+
+- [ ] Every new endpoint or hub method has an explicit authorization policy
+- [ ] No secret can reach a log, response, exception message, or the frontend
+- [ ] Outbound calls go through the typed client with the host allowlist
+- [ ] Queries are parameterized or built with escaping helpers
+- [ ] ADO-sourced text is rendered as text, links are built from the base URL
+- [ ] Errors don't leak internals outside Development
+- [ ] New dependencies were approved and are recorded
+- [ ] Tests cover the denied path (wrong role, missing auth, bad input), not just the happy path
+
+## Reporting a vulnerability
+
+Report privately to the maintainer. Do not open a public issue for security problems.

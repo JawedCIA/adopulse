@@ -1,0 +1,44 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+coverage*/
+
+# Node / web
+node_modules/
+web/dist/
+src/AdoPulse.Api/wwwroot/
+*.tsbuildinfo
+
+# Secrets and local config
+.env
+.env.*
+!.env.example
+secrets/
+*.pfx
+*.key
+appsettings.*.local.json
+.claude/settings.local.json
+
+# Local Microsoft API specs (check license before committing)
+specs/
+
+# Data and logs
+*.db
+*.db-shm
+*.db-wal
+logs/
+dataprotection-keys/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+
+# Brand generator output (run gen.py from assets/brand)
+assets/brand/out/
