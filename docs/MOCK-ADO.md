@@ -36,6 +36,15 @@ If the spec and the docs disagree, or neither covers a case, do not guess. Note 
 
 The exact `typeKey` and message for each error case (missing api-version, unknown project, WIQL over limit) should be taken from the docs where shown. Where docs don't show them, use a clear placeholder message and list the case under Open questions so it gets checked during the validation sprint inside the real network.
 
+## Running the mock (F-010)
+
+| Setting | Meaning |
+|---|---|
+| `MockAdo:Pat` | Required. The PAT clients send as the Basic auth password (username ignored). At least 16 characters. Never committed: set it with the `MockAdo__Pat` environment variable. The mock refuses to start without it. |
+| `MockAdo:Collections` | Collection names served, matched case-insensitively. Default `["DefaultCollection"]` in appsettings.json. |
+
+`GET /healthz` is the only anonymous route, for container health checks. Every other route needs the PAT.
+
 ## Endpoints, phase 1
 
 ### Core
@@ -169,4 +178,14 @@ Use `/mock-endpoint`. In short:
 
 Record anything the spec and docs don't settle. Each item gets resolved during the validation sprint.
 
-- (none yet)
+Error bodies (F-010). Every case below returns the documented field set, `$id` `"1"`, `errorCode` `0`, and `eventId` `3000`, but the message and typeKey are placeholders; typeKeys start with `Placeholder` so they can't be mistaken for real ones. All live in `src/AdoPulse.MockAdo/Protocol/AdoErrors.cs`.
+
+- Missing api-version: real status code, message, and typeKey (placeholder: 400, `PlaceholderApiVersionMissing`). Does ADO Server 2022 really reject a GET without api-version, or default it?
+- Unsupported api-version (for example `6.0`, `7.1`, `7.0-preview.1` on a non-preview route): status, message, and typeKey (placeholder: 400, `PlaceholderApiVersionUnsupported`).
+- Unknown collection: does the server answer with a JSON error, an HTML page, or a redirect, and with which status (placeholder: 404 JSON, `PlaceholderCollectionNotFound`)?
+- Unknown `_apis` route: status and body (placeholder: 404 JSON, `PlaceholderApiRouteNotFound`).
+- Invalid `$top` (`0`, negative, not a number) and malformed `continuationToken`: status and body (placeholder: 400, `PlaceholderInvalidPagingParameter`). Is `$top=0` really an error?
+- Unexpected server error: body shape for a 500 (placeholder: 500, `PlaceholderUnexpectedError`, generic message).
+- 401 responses: real body (the mock sends none) and the full `WWW-Authenticate` list. ADO Server typically offers Negotiate, NTLM, and Basic; the mock offers only `Basic realm="AdoPulse.MockAdo"`.
+- Check order: the mock checks authentication, then the collection, then the route, then the api-version. Confirm which error wins when several apply, for example an unknown route without api-version.
+- Continuation tokens: the mock's token is an opaque base64url string. Real tokens differ per endpoint (some are dates or IDs); the client must treat them as opaque either way.

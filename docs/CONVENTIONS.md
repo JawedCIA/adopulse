@@ -21,6 +21,7 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 ### Code style
 
 - File-scoped namespaces. One public type per file.
+- Private fields are `_camelCase`; constants are `PascalCase` at any accessibility (.editorconfig).
 - Classes are `sealed` unless designed for inheritance.
 - DTOs and value objects are `record` types with `init` properties or positional parameters.
 - `async` all the way, with a `CancellationToken` parameter on every async method that does I/O. Pass it down; never `CancellationToken.None` in app code.

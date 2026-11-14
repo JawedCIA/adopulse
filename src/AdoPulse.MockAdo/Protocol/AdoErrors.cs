@@ -1,0 +1,42 @@
+namespace AdoPulse.MockAdo.Protocol;
+
+/// <summary>
+/// Every error the mock returns, in one place. The real messages and typeKeys for these cases
+/// are not confirmed by Microsoft docs, so each one is a clearly marked placeholder listed under
+/// "Open questions" in docs/MOCK-ADO.md, to be checked in the validation sprint.
+/// </summary>
+public static class AdoErrors
+{
+    public static IResult CollectionNotFound(string collection) => Result(
+        StatusCodes.Status404NotFound,
+        $"The collection '{collection}' was not found.",
+        "PlaceholderCollectionNotFound");
+
+    public static IResult RouteNotFound() => Result(
+        StatusCodes.Status404NotFound,
+        "The requested API resource was not found.",
+        "PlaceholderApiRouteNotFound");
+
+    public static IResult ApiVersionMissing() => Result(
+        StatusCodes.Status400BadRequest,
+        "No api-version was supplied. Pass api-version=7.0 in the query string or the Accept header.",
+        "PlaceholderApiVersionMissing");
+
+    public static IResult ApiVersionUnsupported(string version) => Result(
+        StatusCodes.Status400BadRequest,
+        $"The requested REST API version '{version}' is not supported. This server supports 7.0.",
+        "PlaceholderApiVersionUnsupported");
+
+    public static IResult InvalidPaging(string message) => Result(
+        StatusCodes.Status400BadRequest,
+        message,
+        "PlaceholderInvalidPagingParameter");
+
+    /// <summary>Body for unexpected failures. Deliberately says nothing about the cause.</summary>
+    public static AdoError Unexpected { get; } = AdoError.Create(
+        "The mock Azure DevOps Server could not process the request.",
+        "PlaceholderUnexpectedError");
+
+    private static IResult Result(int statusCode, string message, string typeKey) =>
+        Results.Json(AdoError.Create(message, typeKey), statusCode: statusCode);
+}

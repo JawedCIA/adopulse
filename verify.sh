@@ -249,8 +249,8 @@ check_security() {
   rule src '\.cs$' '\bProcess\.Start\(' \
        "the app must not start processes"
   rule src '\.cs$' '\[AllowAnonymous\]|\.AllowAnonymous\(\)' \
-       "anonymous endpoints only for health probes in AdoPulse.Api/Health/" \
-       'src/AdoPulse\.Api/Health/'
+       "anonymous endpoints only for health probes in AdoPulse.Api/Health/ or AdoPulse.MockAdo/Health/" \
+       'src/AdoPulse\.(Api|MockAdo)/Health/'
 
   # Frontend
   rule web/src '\.(ts|tsx|js|jsx)$' 'dangerouslySetInnerHTML|\.innerHTML[[:space:]]*=|\beval\(|new Function\(' \

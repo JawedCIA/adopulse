@@ -1,0 +1,25 @@
+using AdoPulse.MockAdo.Protocol;
+
+namespace AdoPulse.MockAdo.Routes;
+
+/// <summary>
+/// The ADO REST surface. Requests pass, in order: authentication (fallback policy), the collection
+/// check, route matching, then the api-version check. That order is an open question in docs/MOCK-ADO.md.
+/// </summary>
+public static class AdoRoutes
+{
+    public static IEndpointRouteBuilder MapAdoRoutes(this IEndpointRouteBuilder app)
+    {
+        var collectionScope = app.MapGroup("/{collection}/_apis").AddEndpointFilter<CollectionFilter>();
+        var projectScope = app.MapGroup("/{collection}/{project}/_apis").AddEndpointFilter<CollectionFilter>();
+
+        var collectionApis = collectionScope.MapGroup("").AddEndpointFilter<ApiVersionFilter>();
+        collectionApis.MapGet("/projects", (HttpContext context) => ListResult.Page(context, Array.Empty<object>()));
+
+        // Anything else under _apis is an unknown route. Catch-alls have the lowest routing precedence.
+        collectionScope.Map("/{**rest}", AdoErrors.RouteNotFound);
+        projectScope.Map("/{**rest}", AdoErrors.RouteNotFound);
+
+        return app;
+    }
+}

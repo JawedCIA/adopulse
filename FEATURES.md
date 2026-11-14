@@ -158,15 +158,50 @@ Each feature uses exactly this format:
 # Phase 1: Mock Azure DevOps Server
 
 ## F-010: Mock ADO host and protocol conventions
-- Status: planned
+- Status: done
 - Phase: 1
 - Acceptance:
-  - [ ] Routes are collection-scoped (`/{collection}/_apis/...` and `/{collection}/{project}/_apis/...`) exactly like ADO Server
-  - [ ] Missing or unsupported api-version returns an ADO-style error body and status code as described in docs/MOCK-ADO.md
-  - [ ] List responses use the `{ "count", "value" }` envelope; paging uses the `x-ms-continuationtoken` response header and `continuationToken` query parameter
-  - [ ] Requests without valid credentials get 401; Basic auth with a configured PAT succeeds
-  - [ ] Enums serialize as camelCase strings and dates as ISO 8601 UTC, matching the 7.0 spec
+  - [x] Routes are collection-scoped (`/{collection}/_apis/...` and `/{collection}/{project}/_apis/...`) like ADO Server; collections come from configuration and match case-insensitively; an unknown collection returns the ADO-style 404
+  - [x] Every `_apis` request needs an api-version, as the `api-version` query parameter or in the `Accept` header; `7.0` is accepted; a missing or unsupported version returns 400 with the ADO-style error; unknown `_apis` routes return the ADO-style 404
+  - [x] Error bodies contain `$id`, `innerException`, `message`, `typeName`, `typeKey`, `errorCode`, and `eventId`, never stack traces or exception details; every typeKey or message not confirmed by Microsoft docs is listed under Open questions in docs/MOCK-ADO.md
+  - [x] List responses use the `{ "count", "value" }` envelope; a shared paging helper caps pages with `$top`, returns `x-ms-continuationtoken` only when more items exist, resumes from `continuationToken`, and rejects a malformed token with 400
+  - [x] Requests without credentials or with a wrong PAT get 401 with a `WWW-Authenticate` header; Basic auth with the configured PAT succeeds whatever the username; the PAT comes only from configuration (no default in committed files), the mock refuses to start without one, and the comparison is constant-time
+  - [x] Enums serialize as camelCase strings and dates as ISO 8601 UTC with a `Z` suffix, matching the 7.0 spec
+  - [x] `GET {collection}/_apis/projects` returns an empty list envelope through the full pipeline, and an anonymous `GET /healthz` returns 200 for container health checks
 - Evidence:
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/RoutingTests.cs::Collection_names_match_case_insensitively
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/RoutingTests.cs::Unknown_collection_returns_ado_404
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/RoutingTests.cs::Project_scoped_route_in_unknown_collection_returns_ado_404
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/RoutingTests.cs::Unknown_api_route_returns_ado_404
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ApiVersionTests.cs::Api_version_in_the_query_string_is_accepted
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ApiVersionTests.cs::Api_version_in_the_accept_header_is_accepted
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ApiVersionTests.cs::Missing_api_version_returns_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ApiVersionTests.cs::Unsupported_api_version_returns_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ApiVersionTests.cs::Unsupported_api_version_in_the_accept_header_returns_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ErrorBodyTests.cs::Error_bodies_have_exactly_the_ado_fields
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ErrorBodyTests.cs::Unexpected_exception_returns_ado_500_without_details
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ErrorBodyTests.cs::Every_placeholder_type_key_is_listed_under_open_questions
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/PagingTests.cs::Top_caps_the_page_size
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/PagingTests.cs::Resumes_from_the_continuation_token_until_the_last_page
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/PagingTests.cs::Returns_no_token_when_everything_fits
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/PagingTests.cs::Rejects_a_malformed_continuation_token
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ListResultTests.cs::Writes_the_envelope_and_continuation_header_when_more_items_exist
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ListResultTests.cs::Follows_the_token_to_the_last_page_which_has_no_header
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ListResultTests.cs::Invalid_paging_parameters_return_ado_400_over_http
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/AuthenticationTests.cs::Request_without_credentials_gets_401_with_www_authenticate
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/AuthenticationTests.cs::Wrong_pat_gets_401
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/AuthenticationTests.cs::Malformed_or_unsupported_authorization_gets_401
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/AuthenticationTests.cs::Configured_pat_succeeds_whatever_the_username
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/AuthenticationTests.cs::Mock_refuses_to_start_without_a_pat
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/AuthenticationTests.cs::Committed_configuration_contains_no_pat
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/PatValidatorTests.cs::Rejects_any_other_value
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/PatValidatorTests.cs::Compares_with_fixed_time_equality_over_hashes
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/JsonConventionTests.cs::Properties_and_enums_serialize_as_camel_case
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/JsonConventionTests.cs::Dates_serialize_as_iso_8601_utc_with_z
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/JsonConventionTests.cs::Fractional_seconds_are_kept_without_trailing_zeros
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/RoutingTests.cs::Projects_returns_an_empty_list_envelope
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/RoutingTests.cs::Health_endpoint_is_anonymous
+- Notes: Test package Microsoft.AspNetCore.Mvc.Testing 10.0.15 (MIT). All error messages and typeKeys are placeholders (typeKeys start with "Placeholder") listed under Open questions in docs/MOCK-ADO.md, as is the check order. Constant-time PAT comparison is pinned by a source check, since timing cannot be measured reliably in a unit test. verify.sh now also allows anonymous endpoints in src/AdoPulse.MockAdo/Health/. .editorconfig gained a PascalCase rule for constants.
 
 ## F-011: Simulation engine core
 - Status: planned
