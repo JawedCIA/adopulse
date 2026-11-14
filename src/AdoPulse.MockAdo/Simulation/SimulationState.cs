@@ -13,4 +13,6 @@ public sealed record SimulationState(
     DateTimeOffset Now,
     long Step,
     TimeSpan StepDuration,
-    ImmutableArray<CollectionState> Collections);
+    ImmutableArray<CollectionState> Collections,
+    long NextRequestId = 1,
+    int NextBuildId = 1);

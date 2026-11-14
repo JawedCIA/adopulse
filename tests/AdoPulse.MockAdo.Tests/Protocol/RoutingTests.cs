@@ -8,10 +8,11 @@ public sealed class RoutingTests(MockAdoFactory factory) : IClassFixture<MockAdo
     [Fact]
     public async Task Projects_returns_an_empty_list_envelope()
     {
+        // Since F-012 the projects are real; filtering on a state no project has still gives the empty envelope.
         using var client = factory.CreateAuthenticatedClient();
 
         using var response = await client.GetAsync(
-            "/DefaultCollection/_apis/projects?api-version=7.0", TestContext.Current.CancellationToken);
+            "/DefaultCollection/_apis/projects?stateFilter=deleted&api-version=7.0", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);

@@ -1,0 +1,15 @@
+{
+  "definition": "TaskAgentReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/agents/list?view=azure-devops-server-rest-7.0#taskagentreference",
+  "properties": {
+    "_links": "object",
+    "accessPoint": "string",
+    "enabled": "boolean",
+    "id": "integer",
+    "name": "string",
+    "osDescription": "string",
+    "provisioningState": "string",
+    "status": "TaskAgentStatus",
+    "version": "string"
+  }
+}

@@ -38,6 +38,8 @@ builder.Services.AddHostedService(services => services.GetRequiredService<Simula
 
 builder.Services.AddSingleton<PatValidator>();
 builder.Services.AddSingleton<CollectionFilter>();
+builder.Services.AddSingleton<ProjectFilter>();
+builder.Services.AddSingleton<ISimulationStep, AgentJobStep>();
 builder.Services.AddAuthentication(PatAuthenticationHandler.SchemeName)
     .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(PatAuthenticationHandler.SchemeName, configureOptions: null)
     .AddScheme<AuthenticationSchemeOptions, MockAdminAuthenticationHandler>(MockAdminAuthenticationHandler.SchemeName, configureOptions: null);

@@ -1,0 +1,79 @@
+using AdoPulse.MockAdo.Simulation;
+
+namespace AdoPulse.MockAdo.Rest;
+
+/// <summary>
+/// Turns engine state into the REST shapes. Values the docs don't pin down (provisioningState,
+/// planType, jobName, capability keys, URL formats) are listed under Open questions in docs/MOCK-ADO.md.
+/// </summary>
+public static class AdoMapper
+{
+    public const string ProvisioningState = "Provisioned";
+    public const string PlanType = "Build";
+    public const string JobName = "Build";
+
+    public static TeamProjectReference Project(ProjectState project, string baseUrl, string collection)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        return new(project.Id, project.Name, Description: null,
+            $"{baseUrl}/{Uri.EscapeDataString(collection)}/_apis/projects/{project.Id}", "wellFormed",
+            project.Revision, "private", project.CreatedOn);
+    }
+
+    public static TaskAgentPool Pool(PoolState pool)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        return new(pool.Id, pool.Name, pool.Agents.Length, IsHosted: false, IsLegacy: false, "automation",
+            AutoProvision: false, AutoUpdate: true, pool.CreatedOn, pool.Scope, "none");
+    }
+
+    public static TaskAgent Agent(PoolState pool, AgentState agent, bool includeAssigned, bool includeLastCompleted, bool includeCapabilities)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        ArgumentNullException.ThrowIfNull(agent);
+
+        var assigned = includeAssigned && agent.AssignedRequestId is long id
+            ? pool.Jobs.FirstOrDefault(job => job.RequestId == id)
+            : null;
+        var lastCompleted = includeLastCompleted ? agent.LastCompletedRequest : null;
+
+        return new(agent.Id, agent.Name, agent.Version, agent.OsDescription, agent.Enabled, Status(agent.Status),
+            ProvisioningState, MaxParallelism: 1, agent.CreatedOn, agent.StatusChangedOn,
+            assigned is null ? null : JobRequest(pool, assigned),
+            lastCompleted is null ? null : JobRequest(pool, lastCompleted),
+            includeCapabilities ? Capabilities(agent) : null);
+    }
+
+    public static TaskAgentJobRequest JobRequest(PoolState pool, JobRequestState job)
+    {
+        ArgumentNullException.ThrowIfNull(pool);
+        ArgumentNullException.ThrowIfNull(job);
+
+        var agent = job.AgentId is int agentId ? pool.Agents.FirstOrDefault(candidate => candidate.Id == agentId) : null;
+        return new(job.RequestId, job.QueueTime, job.AssignTime, job.AssignTime, job.FinishTime,
+            job.Result is { } result ? Result(result) : null, PlanType, job.PlanId, job.JobId, JobName,
+            job.ProjectId, job.PoolId, new TaskOrchestrationOwner(job.DefinitionId, job.DefinitionName),
+            new TaskOrchestrationOwner(job.BuildId, job.BuildNumber),
+            agent is null ? null : new TaskAgentReference(agent.Id, agent.Name, agent.Version, agent.Enabled,
+                Status(agent.Status), agent.OsDescription, ProvisioningState));
+    }
+
+    public static string Status(AgentStatus status) => status == AgentStatus.Online ? "online" : "offline";
+
+    public static string Result(JobOutcome outcome) => outcome switch
+    {
+        JobOutcome.Succeeded => "succeeded",
+        JobOutcome.SucceededWithIssues => "succeededWithIssues",
+        JobOutcome.Failed => "failed",
+        JobOutcome.Canceled => "canceled",
+        _ => "abandoned",
+    };
+
+    private static Dictionary<string, string> Capabilities(AgentState agent) => new(StringComparer.Ordinal)
+    {
+        ["Agent.Name"] = agent.Name,
+        ["Agent.Version"] = agent.Version,
+        ["Agent.OS"] = agent.OsDescription.StartsWith("Microsoft Windows", StringComparison.Ordinal) ? "Windows_NT"
+            : agent.OsDescription.StartsWith("Darwin", StringComparison.Ordinal) ? "Darwin" : "Linux",
+    };
+}

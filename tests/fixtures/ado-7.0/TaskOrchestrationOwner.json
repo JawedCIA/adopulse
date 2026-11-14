@@ -1,0 +1,9 @@
+{
+  "definition": "TaskOrchestrationOwner",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/agents/list?view=azure-devops-server-rest-7.0#taskorchestrationowner",
+  "properties": {
+    "_links": "object",
+    "id": "integer",
+    "name": "string"
+  }
+}

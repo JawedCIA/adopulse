@@ -310,16 +310,52 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: No new dependencies (tests use a hand-written ManualTimeProvider with manual timers). Randomness is a SplitMix64 generator in code, pinned by a test, so seeds stay stable across .NET versions. Scenarios are embedded and loaded by name only. Security review: no high or medium findings; the low finding "admin key may equal the PAT" was fixed with a startup check. Scenario format additions (stepSeconds, historicalBuilds, chaos.dropRate) are documented in docs/MOCK-ADO.md. Constant-time comparison is pinned by a source check, as in F-010.
 
 ## F-012: Mock projects, pools, and agents
-- Status: planned
+- Status: done
 - Phase: 1
 - Acceptance:
-  - [ ] `GET _apis/projects` with paging
-  - [ ] `GET _apis/distributedtask/pools` and `GET _apis/distributedtask/pools/{id}/agents` honoring includeAssignedRequest and includeLastCompletedRequest
-  - [ ] `GET _apis/distributedtask/pools/{id}/jobrequests` reflecting queued and running jobs from the simulation
-  - [ ] Agents go offline and online, get disabled, and pick up jobs according to the scenario
-  - [ ] Unknown pool or project returns the ADO-style 404 error
+  - [x] `GET {collection}/_apis/projects` returns TeamProjectReference items for the scenario's projects (id, name, url, state, revision, visibility, lastUpdateTime; description omitted when empty, as in the Learn sample) and honors $top, $skip, continuationToken, and stateFilter
+  - [x] `GET {collection}/_apis/distributedtask/pools` returns TaskAgentPool items with size equal to the agent count and honors poolName and poolType
+  - [x] `GET .../pools/{poolId}/agents` returns TaskAgent items; assignedRequest and lastCompletedRequest appear only when includeAssignedRequest or includeLastCompletedRequest is true; agentName filters by name; includeCapabilities adds systemCapabilities
+  - [x] `GET .../pools/{poolId}/jobrequests` returns TaskAgentJobRequest items for the pool's queued, running, and recently finished jobs; the route is undocumented for 7.0 and listed under Open questions
+  - [x] Simulation: jobs arrive at buildsPerHour over generated build definitions tied to pools, wait first-in first-out, go to an idle, enabled, online agent in their pool, run for a duration in the scenario's range, and finish with a result from the outcome rates; agents go offline and come back (agentOfflineChancePerHour) and get disabled and re-enabled (new agentDisableChancePerHour); a disabled agent finishes its current job but takes no new one; an agent going offline mid-job ends that job as abandoned
+  - [x] The simulation stays deterministic (same seed, same jobs and agent states), and advancing the large scenario by a full week takes under 60 seconds in the dev container (carried over from the F-011 security review)
+  - [x] An unknown pool id or project returns the ADO-style 404, and a non-numeric pool id is treated as unknown; every new error message is a listed placeholder
+  - [x] Collections now come from the loaded scenario instead of MockAdo:Collections, so there is one source of truth
+  - [x] Contract tests check property names, types, and enum values against fixtures derived from the Learn 7.0 definitions; every documented field the mock leaves out, and every value it has to choose (provisioningState, osDescription, URL formats, capability keys), is listed under Open questions
 - Evidence:
-- Notes: Carried from the F-011 security review: add a timing test for the large scenario at the maximum /_mock/advance (one week, 120,960 steps under the engine lock) once agent and job steps exist, and lower the cap if it is too slow. Also confirm whether pools are server-level on ADO Server (open question in docs/MOCK-ADO.md).
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Returns_the_scenario_projects_as_team_project_references
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Top_skip_and_continuation_token_page_through_projects
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::State_filter_selects_projects_by_state
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Invalid_parameters_return_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Pools_list_the_scenario_pools_with_their_size
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Pools_honor_pool_name_and_type
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Invalid_pool_type_returns_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Agents_list_the_pool_agents
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Requests_appear_only_when_asked_for
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Agent_name_filters_and_capabilities_are_optional
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Job_requests_show_queued_running_and_finished_jobs
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Agent_state_changes_show_through_the_api
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Unknown_or_non_numeric_pool_returns_ado_404
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Generates_build_definitions_tied_to_pools
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Jobs_arrive_at_the_scenario_rate
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Queued_jobs_are_assigned_first_in_first_out
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Jobs_only_run_on_an_agent_of_their_own_pool_one_at_a_time
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Jobs_run_for_a_duration_in_the_scenario_range
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Results_follow_the_outcome_rates
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Agents_go_offline_and_come_back
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Agents_get_disabled_and_re_enabled
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::A_disabled_agent_finishes_its_job_but_takes_no_new_one
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::An_agent_going_offline_mid_job_abandons_it
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Finished_jobs_are_trimmed_to_the_most_recent_per_pool
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Same_seed_gives_the_same_jobs_and_agent_states
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Large_scenario_advances_a_full_week_within_60_seconds
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Unknown_project_in_a_project_route_returns_ado_404
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Projects_resolve_by_name_or_id_in_project_routes
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Collections_come_from_the_loaded_scenario
+  - test: tests/AdoPulse.MockAdo.Tests/Protocol/ErrorBodyTests.cs::Every_placeholder_type_key_is_listed_under_open_questions
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ContractTests.cs::Responses_match_the_learn_definitions
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ContractTests.cs::Fields_the_mock_leaves_out_are_listed_as_open_questions
+- Notes: Carried from the F-011 security review: add a timing test for the large scenario at the maximum /_mock/advance (one week, 120,960 steps under the engine lock) once agent and job steps exist, and lower the cap if it is too slow. Also confirm whether pools are server-level on ADO Server (open question in docs/MOCK-ADO.md). Decided at start: implement the undocumented pools/{poolId}/jobrequests route (option A), with no query parameters beyond api-version. Built: the 7.0 spec repository named in docs/MOCK-ADO.md no longer exists, so shapes come from Microsoft Learn, transcribed into tests/fixtures/ado-7.0 for contract tests. The large scenario advances a full week in about 3 s. F-010's empty-envelope test now filters on stateFilter=deleted, since projects are real; its intent is unchanged. No new dependencies.
 
 ## F-013: Mock builds, definitions, and timelines
 - Status: planned

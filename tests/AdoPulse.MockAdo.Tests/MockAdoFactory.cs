@@ -43,7 +43,6 @@ public class MockAdoFactory : WebApplicationFactory<Program>
         builder.UseEnvironment("Production");
         builder.UseSetting("MockAdo:Pat", Pat ?? "");
         builder.UseSetting("MockAdo:AdminKey", AdminKey ?? "");
-        builder.UseSetting("MockAdo:Collections:0", Collection);
         builder.UseSetting("MockAdo:Scenario", "default");
         builder.ConfigureServices(services =>
         {

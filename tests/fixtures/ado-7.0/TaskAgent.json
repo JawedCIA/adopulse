@@ -1,0 +1,26 @@
+{
+  "definition": "TaskAgent",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/agents/list?view=azure-devops-server-rest-7.0#taskagent",
+  "properties": {
+    "_links": "object",
+    "accessPoint": "string",
+    "assignedAgentCloudRequest": "object",
+    "assignedRequest": "TaskAgentJobRequest",
+    "authorization": "object",
+    "createdOn": "date-time",
+    "enabled": "boolean",
+    "id": "integer",
+    "lastCompletedRequest": "TaskAgentJobRequest",
+    "maxParallelism": "integer",
+    "name": "string",
+    "osDescription": "string",
+    "pendingUpdate": "object",
+    "properties": "object",
+    "provisioningState": "string",
+    "status": "TaskAgentStatus",
+    "statusChangedOn": "date-time",
+    "systemCapabilities": "object",
+    "userCapabilities": "object",
+    "version": "string"
+  }
+}

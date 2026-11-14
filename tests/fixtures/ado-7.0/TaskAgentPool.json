@@ -1,0 +1,23 @@
+{
+  "definition": "TaskAgentPool",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/pools/get-agent-pools?view=azure-devops-server-rest-7.0#taskagentpool",
+  "properties": {
+    "agentCloudId": "integer",
+    "autoProvision": "boolean",
+    "autoSize": "boolean",
+    "autoUpdate": "boolean",
+    "createdBy": "object",
+    "createdOn": "date-time",
+    "id": "integer",
+    "isHosted": "boolean",
+    "isLegacy": "boolean",
+    "name": "string",
+    "options": "TaskAgentPoolOptions",
+    "owner": "object",
+    "poolType": "TaskAgentPoolType",
+    "properties": "object",
+    "scope": "uuid",
+    "size": "integer",
+    "targetSize": "integer"
+  }
+}

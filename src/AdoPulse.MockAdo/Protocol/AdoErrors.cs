@@ -27,6 +27,21 @@ public static class AdoErrors
         $"The requested REST API version '{version}' is not supported. This server supports 7.0.",
         "PlaceholderApiVersionUnsupported");
 
+    public static IResult ProjectNotFound(string project) => Result(
+        StatusCodes.Status404NotFound,
+        $"The project '{project}' was not found.",
+        "PlaceholderProjectNotFound");
+
+    public static IResult PoolNotFound(string poolId) => Result(
+        StatusCodes.Status404NotFound,
+        $"The agent pool '{poolId}' was not found.",
+        "PlaceholderPoolNotFound");
+
+    public static IResult InvalidParameter(string message) => Result(
+        StatusCodes.Status400BadRequest,
+        message,
+        "PlaceholderInvalidParameter");
+
     public static IResult InvalidPaging(string message) => Result(
         StatusCodes.Status400BadRequest,
         message,

@@ -27,8 +27,4 @@ public sealed class MockAdoOptions
 
     /// <summary>Scenario loaded at startup, by name from the shipped list (default, large, chaos).</summary>
     public string Scenario { get; set; } = "default";
-
-    /// <summary>Collection names served by the mock, matched case-insensitively like ADO Server.</summary>
-    [MinLength(1, ErrorMessage = "MockAdo:Collections must list at least one collection.")]
-    public IList<string> Collections { get; } = [];
 }

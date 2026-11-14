@@ -1,0 +1,40 @@
+{
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/agents/list?view=azure-devops-server-rest-7.0 and https://learn.microsoft.com/en-us/rest/api/azure/devops/core/projects/list?view=azure-devops-server-rest-7.0",
+  "enums": {
+    "ProjectState": [
+      "deleting",
+      "new",
+      "wellFormed",
+      "createPending",
+      "all",
+      "unchanged",
+      "deleted"
+    ],
+    "ProjectVisibility": [
+      "private",
+      "public"
+    ],
+    "TaskAgentPoolType": [
+      "automation",
+      "deployment"
+    ],
+    "TaskAgentPoolOptions": [
+      "none",
+      "elasticPool",
+      "singleUseAgents",
+      "preserveAgentOnJobFailure"
+    ],
+    "TaskAgentStatus": [
+      "offline",
+      "online"
+    ],
+    "TaskResult": [
+      "succeeded",
+      "succeededWithIssues",
+      "failed",
+      "canceled",
+      "skipped",
+      "abandoned"
+    ]
+  }
+}

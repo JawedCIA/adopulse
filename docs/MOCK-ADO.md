@@ -6,16 +6,19 @@ It is not a static JSON server. A simulation engine keeps agents, queues, builds
 
 ## Source of truth for shapes
 
-Response shapes come from Microsoft's published REST API specs, not from memory:
+Response shapes come from Microsoft's published REST reference, not from memory:
 
-1. **OpenAPI specs:** the `MicrosoftDocs/vsts-rest-api-specs` repository on GitHub, under `specification/<area>/7.0/`. Areas we need: `build`, `distributedTask`, `core`, `wit`, `test`, `git`, `hooks`. Check the license before committing copies; otherwise keep them in a local, gitignored `specs/` folder and reference file and definition names in code comments.
-2. **REST reference on Microsoft Learn** with the version selector set to Azure DevOps Server 2022 (api-version 7.0), for sample responses and parameter behavior.
+1. **REST reference on Microsoft Learn** with the version selector set to Azure DevOps Server 2022 (`?view=azure-devops-server-rest-7.0`): endpoints, parameters, definitions, enum values, and sample responses. This is the primary source.
+2. **Contract fixtures** in `tests/fixtures/ado-7.0/`: each Learn definition the mock serves, transcribed as property names, JSON types, and enum values, with its source page. Contract tests check every response against them.
 3. **Service hooks event reference** on Microsoft Learn for webhook payloads.
+
+The `MicrosoftDocs/vsts-rest-api-specs` OpenAPI repository this file used to name no longer exists on GitHub (checked 2026-11-14). Pages used while building can be saved to the gitignored `specs/` folder for reference.
 
 Every mock DTO and every client DTO carries a comment naming its source, for example:
 
 ```csharp
-// Source: vsts-rest-api-specs specification/distributedTask/7.0/taskAgent.json, definition TaskAgent
+// Source: Microsoft Learn, Agents - List, api-version 7.0, definition TaskAgent
+// https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/agents/list?view=azure-devops-server-rest-7.0
 ```
 
 If the spec and the docs disagree, or neither covers a case, do not guess. Note it in the "Open questions" section at the end of this file and ask.
@@ -41,11 +44,12 @@ The exact `typeKey` and message for each error case (missing api-version, unknow
 | Setting | Meaning |
 |---|---|
 | `MockAdo:Pat` | Required. The PAT clients send as the Basic auth password (username ignored). At least 16 characters. Never committed: set it with the `MockAdo__Pat` environment variable. The mock refuses to start without it. |
-| `MockAdo:Collections` | Collection names served, matched case-insensitively. Default `["DefaultCollection"]` in appsettings.json. |
 | `MockAdo:AdminKey` | Required. Key for the `/_mock` control endpoints, sent in the `X-Mock-Admin-Key` header. At least 16 characters, never committed (`MockAdo__AdminKey`). A PAT never opens control endpoints, and the admin key never opens ADO routes. It must differ from the PAT, or the mock refuses to start. |
 | `MockAdo:Scenario` | Scenario loaded at startup, by name: `default` (the default), `large`, or `chaos`. |
 
 `GET /healthz` is the only anonymous route, for container health checks. Every other route needs the PAT.
+
+Collections come from the loaded scenario (since F-012), matched case-insensitively; switching scenarios switches them. Project-scoped routes resolve `{project}` by name (case-insensitive) or id.
 
 ## Endpoints, phase 1
 
@@ -58,7 +62,9 @@ The exact `typeKey` and message for each error case (missing api-version, unknow
 - `GET {collection}/_apis/distributedtask/pools`
 - `GET {collection}/_apis/distributedtask/pools/{poolId}/agents`
   with `includeCapabilities`, `includeAssignedRequest`, `includeLastCompletedRequest`, `agentName`
-- `GET {collection}/_apis/distributedtask/pools/{poolId}/jobrequests`
+- `GET {collection}/_apis/distributedtask/pools/{poolId}/jobrequests` (not documented on Learn for 7.0; implemented by decision in F-012 with no parameters beyond api-version; see Open questions)
+
+F-012 implements these. The pool list honors `poolName` (case-insensitive) and `poolType`; `actionFilter` and `properties` are accepted and ignored. Agents honor `agentName` and the three `include...` flags (only `true` turns one on); `demands` and `propertyFilters` are ignored. Pools, agents, and job requests are not paged. Job requests list the pool's queued, running, and 100 most recent finished jobs, in request-id order. Properties without a value are omitted, never written as null.
 
 Key agent fields: `id`, `name`, `version`, `osDescription`, `enabled`, `status` (`online`, `offline`), `provisioningState`, `createdOn`, `statusChangedOn`, `assignedRequest`, `lastCompletedRequest`. Key job request fields: `requestId`, `queueTime`, `assignTime`, `receiveTime`, `finishTime`, `result`, `planType`, `definition`, `owner`, `reservedAgent`, `poolId`. The spec is authoritative for the full list.
 
@@ -119,11 +125,11 @@ Outcome           → per scenario rates: succeeded, partiallySucceeded, failed,
 Completed         → finishTime, result, agent.lastCompletedRequest, agent freed
 ```
 
-Agents can go offline mid-job (job fails after a timeout), get disabled, come back, and run different versions.
+Agents can go offline mid-job, get disabled, come back, and run different versions. In F-012 (`AgentJobStep`), each step: agents go offline (for 5 to 60 minutes) at `agentOfflineChancePerHour` and are disabled (for 30 to 240 minutes) at `agentDisableChancePerHour`; an agent going offline mid-job ends that job as `abandoned`; a disabled agent finishes its current job but takes no new one. Jobs arrive at `buildsPerHour` (Poisson) across the collection's build definitions, each tied to a pool (every pool gets at least one, the rest weighted by agent count), run for a time within `jobMinutes`, and finish with a result drawn from `outcomes` (`partiallySucceeded` maps to TaskResult `succeededWithIssues`). Queued jobs go first-in first-out to idle, enabled, online agents of their pool.
 
 ### Scenarios
 
-JSON files in `src/AdoPulse.MockAdo/Scenarios/`, embedded in the mock and loaded by name only (never by path). They are validated on load: unknown properties, missing fields, negative counts, rates outside 0 to 1, outcome rates that do not sum to 1, duplicate names, and bad latency ranges are all reported together, each with its field path (for example `collections[0].pools[1].agents`). Beyond the example below, `stepSeconds` (1 to 3600, default 5), `historicalBuilds` per collection (default 0), and `chaos.dropRate` (default 0) are optional.
+JSON files in `src/AdoPulse.MockAdo/Scenarios/`, embedded in the mock and loaded by name only (never by path). They are validated on load: unknown properties, missing fields, negative counts, rates outside 0 to 1, outcome rates that do not sum to 1, duplicate names, and bad latency ranges are all reported together, each with its field path (for example `collections[0].pools[1].agents`). Beyond the example below, these are optional: `stepSeconds` (1 to 3600, default 5), per collection `historicalBuilds` (default 0), `jobMinutes` ([minimum, maximum] from 1 to 1440, default [3, 15]) and `agentDisableChancePerHour` (default 0), per pool `osDescription` (default `Linux`), and `chaos.dropRate` (default 0).
 
 ```json
 {
@@ -200,5 +206,14 @@ Error bodies (F-010). Every case below returns the documented field set, `$id` `
 - Unexpected server error: body shape for a 500 (placeholder: 500, `PlaceholderUnexpectedError`, generic message).
 - 401 responses: real body (the mock sends none) and the full `WWW-Authenticate` list. ADO Server typically offers Negotiate, NTLM, and Basic; the mock offers only `Basic realm="AdoPulse.MockAdo"`.
 - Check order: the mock checks authentication, then the collection, then the route, then the api-version. Confirm which error wins when several apply, for example an unknown route without api-version.
-- Agent pools: on Azure DevOps Server, pools may be defined for the whole server rather than per collection. The mock's scenario format declares pools per collection and gives them ids unique across the server. Confirm the scoping in the validation sprint (F-012).
+- Agent pools: Learn describes TaskAgentPool as "a collection-level grouping of agents", which matches the mock's per-collection pools. Confirm on a real server that pool ids are unique across collections, as the mock assumes.
+
+Endpoints and values (F-012):
+
+- `pools/{poolId}/jobrequests` is not documented on Learn for 7.0 (only `agentclouds/{id}/requests` is). Confirm the route, its query parameters, the order of items, and how long finished requests stay listed.
+- Unknown project in a project route: placeholder 404, `PlaceholderProjectNotFound`. Unknown or non-numeric pool id: placeholder 404, `PlaceholderPoolNotFound`. Invalid `poolType`, `stateFilter`, or `$skip`: placeholder 400, `PlaceholderInvalidParameter`.
+- Null handling: the mock omits properties without a value (assignTime of a queued request, result before finishing, description of a project). Confirm whether the real server omits them or writes null.
+- Values the mock chooses: agent `provisioningState` `Provisioned`; `maxParallelism` 1; job request `planType` `Build` and `jobName` `Build`; `receiveTime` equal to `assignTime`; owner name `yyyyMMdd.{buildId}`; project `url` `{base}/{collection}/_apis/projects/{id}`, visibility `private`, lastUpdateTime equal to creation time; pool `autoProvision` false, `autoUpdate` true, `options` `none`; osDescription strings in the scenarios; `systemCapabilities` limited to `Agent.Name`, `Agent.Version`, and `Agent.OS` (`Windows_NT`, `Linux`, `Darwin`); filters on names match case-insensitively.
+- The result of a job whose agent goes offline: the mock uses `abandoned`. Confirm what the real server records and after what timeout.
+- Documented fields the mock never sends (no simulated value yet): `TeamProjectReference.abbreviation`, `TeamProjectReference.defaultTeamImageUrl`, `TeamProjectReference.description` (sent only when a project has one; simulated projects have none); `TaskAgentPool.agentCloudId`, `TaskAgentPool.autoSize`, `TaskAgentPool.createdBy`, `TaskAgentPool.owner`, `TaskAgentPool.properties`, `TaskAgentPool.targetSize`; `TaskAgent._links`, `TaskAgent.accessPoint`, `TaskAgent.assignedAgentCloudRequest`, `TaskAgent.authorization`, `TaskAgent.pendingUpdate`, `TaskAgent.properties`, `TaskAgent.userCapabilities`; `TaskAgentJobRequest.agentSpecification`, `TaskAgentJobRequest.data`, `TaskAgentJobRequest.demands`, `TaskAgentJobRequest.hostId`, `TaskAgentJobRequest.lockedUntil`, `TaskAgentJobRequest.matchedAgents`, `TaskAgentJobRequest.matchesAllAgentsInPool`, `TaskAgentJobRequest.orchestrationId`, `TaskAgentJobRequest.planGroup`, `TaskAgentJobRequest.priority`, `TaskAgentJobRequest.queueId`, `TaskAgentJobRequest.serviceOwner`, `TaskAgentJobRequest.statusMessage`, `TaskAgentJobRequest.userDelayed`; `TaskAgentReference._links`, `TaskAgentReference.accessPoint`; `TaskOrchestrationOwner._links`. A contract test fails if a field is neither sent nor listed here.
 - Continuation tokens: the mock's token is an opaque base64url string. Real tokens differ per endpoint (some are dates or IDs); the client must treat them as opaque either way.

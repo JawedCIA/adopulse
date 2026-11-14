@@ -118,7 +118,7 @@ In every mode the API serves the built SPA from `wwwroot`, so there is one artif
 | Projects | `GET {collection}/_apis/projects` |
 | Pools | `GET {collection}/_apis/distributedtask/pools` |
 | Agents | `GET {collection}/_apis/distributedtask/pools/{poolId}/agents?includeAssignedRequest=true&includeLastCompletedRequest=true` |
-| Job requests (queue) | `GET {collection}/_apis/distributedtask/pools/{poolId}/jobrequests` |
+| Job requests (queue) | `GET {collection}/_apis/distributedtask/pools/{poolId}/jobrequests` (not documented on Learn for 7.0; see docs/MOCK-ADO.md Open questions) |
 | Builds | `GET {collection}/{project}/_apis/build/builds` with statusFilter, resultFilter, minTime |
 | Timeline | `GET {collection}/{project}/_apis/build/builds/{buildId}/timeline` |
 | Definitions | `GET {collection}/{project}/_apis/build/definitions` |

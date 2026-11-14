@@ -10,6 +10,7 @@ public static class ScenarioLoader
     private const double RateTolerance = 1e-6;
     private const int MaxStepSeconds = 3600;
     private const int MaxLatencyMs = 60_000;
+    private const int MaxJobMinutes = 24 * 60;
 
     private static readonly JsonSerializerOptions _options = new()
     {
@@ -94,6 +95,15 @@ public static class ScenarioLoader
         AtLeastZero(errors, $"{path}.buildsPerHour", collection.BuildsPerHour);
         AtLeastZero(errors, $"{path}.historicalBuilds", collection.HistoricalBuilds);
         Rate(errors, $"{path}.agentOfflineChancePerHour", collection.AgentOfflineChancePerHour);
+        Rate(errors, $"{path}.agentDisableChancePerHour", collection.AgentDisableChancePerHour);
+        if (collection.JobMinutes is not { Count: 2 })
+        {
+            errors.Add($"{path}.jobMinutes: must be [minimum, maximum]");
+        }
+        else if (collection.JobMinutes[0] < 1 || collection.JobMinutes[0] > collection.JobMinutes[1] || collection.JobMinutes[1] > MaxJobMinutes)
+        {
+            errors.Add($"{path}.jobMinutes: must satisfy 1 <= minimum <= maximum <= {MaxJobMinutes.ToString(CultureInfo.InvariantCulture)}");
+        }
         ValidateOutcomes(errors, $"{path}.outcomes", collection.Outcomes);
         if (collection.WorkItems is null)
         {
@@ -115,6 +125,7 @@ public static class ScenarioLoader
         }
 
         NotBlank(errors, $"{path}.name", pool.Name);
+        NotBlank(errors, $"{path}.osDescription", pool.OsDescription);
         AtLeastZero(errors, $"{path}.agents", pool.Agents);
         if (NotEmpty(errors, $"{path}.versions", pool.Versions))
         {

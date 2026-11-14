@@ -20,4 +20,10 @@ public sealed record CollectionScenario
     public required double AgentOfflineChancePerHour { get; init; }
 
     public required WorkItemScenario WorkItems { get; init; }
+
+    /// <summary>Job run time range in minutes: [minimum, maximum]. Default 3 to 15.</summary>
+    public IReadOnlyList<int> JobMinutes { get; init; } = [3, 15];
+
+    /// <summary>Chance per agent per hour of being disabled for a while. Default 0.</summary>
+    public double AgentDisableChancePerHour { get; init; }
 }

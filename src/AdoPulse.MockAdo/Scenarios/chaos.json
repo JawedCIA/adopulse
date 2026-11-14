@@ -7,16 +7,41 @@
       "name": "DefaultCollection",
       "projects": ["Platform", "Payments", "Portal"],
       "pools": [
-        { "name": "Windows", "agents": 12, "versions": ["3.248.0", "3.246.0", "3.232.0"] },
-        { "name": "Linux", "agents": 6, "versions": ["3.248.0", "3.240.1"] }
+        {
+          "name": "Windows",
+          "agents": 12,
+          "versions": ["3.248.0", "3.246.0", "3.232.0"],
+          "osDescription": "Microsoft Windows 10.0.20348"
+        },
+        {
+          "name": "Linux",
+          "agents": 6,
+          "versions": ["3.248.0", "3.240.1"],
+          "osDescription": "Linux 6.8.0-1017-azure"
+        }
       ],
       "definitionsPerProject": 8,
       "buildsPerHour": 60,
       "historicalBuilds": 500,
-      "outcomes": { "succeeded": 0.6, "partiallySucceeded": 0.1, "failed": 0.25, "canceled": 0.05 },
+      "outcomes": {
+        "succeeded": 0.6,
+        "partiallySucceeded": 0.1,
+        "failed": 0.25,
+        "canceled": 0.05
+      },
       "agentOfflineChancePerHour": 0.2,
-      "workItems": { "count": 3000, "attachmentRate": 0.1 }
+      "workItems": {
+        "count": 3000,
+        "attachmentRate": 0.1
+      },
+      "jobMinutes": [2, 25],
+      "agentDisableChancePerHour": 0.05
     }
   ],
-  "chaos": { "latencyMs": [50, 2000], "errorRate": 0.05, "rateLimitRate": 0.05, "dropRate": 0.02 }
+  "chaos": {
+    "latencyMs": [50, 2000],
+    "errorRate": 0.05,
+    "rateLimitRate": 0.05,
+    "dropRate": 0.02
+  }
 }

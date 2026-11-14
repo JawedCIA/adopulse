@@ -1,0 +1,16 @@
+{
+  "definition": "TeamProjectReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/core/projects/list?view=azure-devops-server-rest-7.0#teamprojectreference",
+  "properties": {
+    "abbreviation": "string",
+    "defaultTeamImageUrl": "string",
+    "description": "string",
+    "id": "uuid",
+    "lastUpdateTime": "date-time",
+    "name": "string",
+    "revision": "integer",
+    "state": "ProjectState",
+    "url": "string",
+    "visibility": "ProjectVisibility"
+  }
+}
