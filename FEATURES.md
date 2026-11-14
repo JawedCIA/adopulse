@@ -29,6 +29,22 @@ Each feature uses exactly this format:
 
 **Rules for agents:** criteria are refined and approved at `/feature-start`, before any code. Criteria are never rewritten afterwards to match what was built. Entries marked "refine at start" are placeholders for scope, not a spec.
 
+## Delivery order
+
+Agreed on 2026-11-14: the shortest path to a live, visible Ops board, so the UI can be reviewed early. Work goes in this order; ID numbers are not the order.
+
+1. F-011 simulation engine core
+2. F-012 mock projects, pools, and agents
+3. F-022 storage and migrations
+4. F-025 authentication, authorization, and security headers
+5. F-020 connection profiles and secret protection (UI checkpoint: connection selector and Settings against the mock)
+6. F-021 typed ADO client with resilience and capability probe
+7. F-023 collector scheduler
+8. F-024 dashboard API and typed frontend contract
+9. F-030 agents and pools board
+
+After that: F-003 (local environment), the remaining mock features (F-013 to F-017), and the rest of the Ops board, ordered when F-030 is done.
+
 ---
 
 # Phase 0: Foundation

@@ -45,3 +45,6 @@ assets/brand/out/
 
 # Scratch space (dev toolchain smoke test)
 .tmp/
+
+# Local design references (not committed)
+Ref/
