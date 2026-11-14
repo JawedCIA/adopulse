@@ -1,0 +1,164 @@
+using System.Text.Json.Nodes;
+using AdoPulse.MockAdo.Simulation;
+
+namespace AdoPulse.MockAdo.Tests.Simulation;
+
+public sealed class ScenarioValidationTests
+{
+    [Theory]
+    [InlineData("default")]
+    [InlineData("large")]
+    [InlineData("chaos")]
+    public void Shipped_scenarios_load(string name)
+    {
+        Assert.True(ScenarioCatalog.TryLoad(name, out _));
+
+        Assert.Equal(name, ScenarioCatalog.Load(name).Name);
+    }
+
+    [Fact]
+    public void Catalog_lists_exactly_the_shipped_scenarios()
+    {
+        Assert.Equal(["chaos", "default", "large"], ScenarioCatalog.Names.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void Large_scenario_has_200_agents_and_50000_historical_builds()
+    {
+        var large = ScenarioCatalog.Load("large");
+
+        Assert.Equal(200, large.Collections.Sum(collection => collection.Pools.Sum(pool => pool.Agents)));
+        Assert.Equal(50_000, large.Collections.Sum(collection => collection.HistoricalBuilds));
+    }
+
+    [Fact]
+    public void Chaos_scenario_turns_every_failure_on()
+    {
+        var chaos = ScenarioCatalog.Load("chaos");
+
+        Assert.True(chaos.Chaos.ErrorRate > 0);
+        Assert.True(chaos.Chaos.RateLimitRate > 0);
+        Assert.True(chaos.Chaos.DropRate > 0);
+        Assert.True(chaos.Chaos.LatencyMs[1] > 0);
+    }
+
+    [Fact]
+    public void Default_scenario_has_failures_off()
+    {
+        var scenario = ScenarioCatalog.Load("default");
+
+        Assert.Equal(0, scenario.Chaos.ErrorRate + scenario.Chaos.RateLimitRate + scenario.Chaos.DropRate);
+    }
+
+    [Theory]
+    [InlineData("../appsettings")]
+    [InlineData("default.json")]
+    [InlineData("/etc/passwd")]
+    [InlineData("Scenarios/default")]
+    [InlineData("")]
+    public void Catalog_never_resolves_paths_or_unknown_names(string name)
+    {
+        Assert.False(ScenarioCatalog.TryLoad(name, out _));
+    }
+
+    [Fact]
+    public void Missing_field_is_reported_with_its_path()
+    {
+        var json = TestScenarios.With(s => s["collections"]![0]!["pools"]![1]!.AsObject().Remove("agents"));
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.Contains("collections[0].pools[1]", StringComparison.Ordinal) && e.Contains("agents", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Negative_count_is_reported_with_its_path()
+    {
+        var json = TestScenarios.With(s => s["collections"]![0]!["pools"]![1]!["agents"] = -1);
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.StartsWith("collections[0].pools[1].agents", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Outcome_rates_must_sum_to_one()
+    {
+        var json = TestScenarios.With(s => s["collections"]![0]!["outcomes"]!["failed"] = 0.5);
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.StartsWith("collections[0].outcomes", StringComparison.Ordinal) && e.Contains("sum to 1", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("projects")]
+    [InlineData("pools")]
+    [InlineData("collections")]
+    public void Duplicate_names_are_reported(string list)
+    {
+        var json = TestScenarios.With(s =>
+        {
+            var target = list == "collections" ? s["collections"]!.AsArray() : s["collections"]![0]![list]!.AsArray();
+            target.Add(target[0]!.DeepClone());
+        });
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.Contains("duplicate", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public void Unknown_property_is_reported_with_its_path()
+    {
+        var json = TestScenarios.With(s => s["collections"]![0]!["pools"]![0]!["agentz"] = 3);
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.Contains("collections[0].pools[0]", StringComparison.Ordinal) && e.Contains("agentz", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("versions")]
+    [InlineData("rates")]
+    [InlineData("latency")]
+    [InlineData("step")]
+    public void Out_of_range_values_are_reported(string field)
+    {
+        var json = TestScenarios.With(s =>
+        {
+            switch (field)
+            {
+                case "versions": s["collections"]![0]!["pools"]![0]!["versions"] = new JsonArray(); break;
+                case "rates": s["chaos"]!["errorRate"] = 1.5; break;
+                case "latency": s["chaos"]!["latencyMs"] = new JsonArray(50, 10); break;
+                default: s["stepSeconds"] = 0; break;
+            }
+        });
+
+        Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+    }
+
+    [Fact]
+    public void Every_problem_is_reported_at_once()
+    {
+        var json = TestScenarios.With(s =>
+        {
+            s["collections"]![0]!["pools"]![0]!["agents"] = -1;
+            s["collections"]![0]!["buildsPerHour"] = -5;
+        });
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.True(error.Errors.Count >= 2);
+        Assert.Contains("collections[0].pools[0].agents", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Malformed_json_is_reported()
+    {
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse("{ not json"));
+
+        Assert.NotEmpty(error.Errors);
+    }
+}

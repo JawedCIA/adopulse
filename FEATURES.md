@@ -257,14 +257,57 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Test package Microsoft.AspNetCore.Mvc.Testing 10.0.15 (MIT). All error messages and typeKeys are placeholders (typeKeys start with "Placeholder") listed under Open questions in docs/MOCK-ADO.md, as is the check order. Constant-time PAT comparison is pinned by a source check, since timing cannot be measured reliably in a unit test. verify.sh now also allows anonymous endpoints in src/AdoPulse.MockAdo/Health/. .editorconfig gained a PascalCase rule for constants.
 
 ## F-011: Simulation engine core
-- Status: planned
+- Status: done
 - Phase: 1
 - Acceptance:
-  - [ ] Engine uses TimeProvider and a seeded random source so a scenario with the same seed produces identical state
-  - [ ] Scenarios load from JSON files (default, large, chaos) and are validated on load with clear errors
-  - [ ] `/_mock/reset`, `/_mock/advance?seconds=N`, and `/_mock/scenario` control endpoints exist only in the mock and require the mock admin key
-  - [ ] Engine state is thread-safe under concurrent API reads during ticks
+  - [x] Simulated time comes only from an injected TimeProvider plus time advanced through the engine, in fixed steps, so state depends only on scenario, seed, start time, and elapsed simulated time: advancing one hour at once equals advancing 30 minutes twice, the same inputs give identical state, and a different seed gives a different world
+  - [x] Scenario files default, large, and chaos ship with the mock and load through a validator; invalid scenarios fail with messages naming the field path (for example `collections[0].pools[1].agents`) for missing fields, negative counts, outcome rates not summing to 1, duplicate names, and unknown properties
+  - [x] Loading a scenario builds the initial world from the seed: collections, projects, pools, and agents with names, versions, and creation times
+  - [x] `POST /_mock/reset`, `POST /_mock/advance?seconds=N`, `POST /_mock/scenario`, and `GET /_mock/state` require the mock admin key header (configured, never committed, compared in constant time; a PAT is not enough); `seconds` must be a whole number from 1 to 604800; scenarios are chosen by name from the shipped list only, never by path
+  - [x] Readers get an immutable snapshot swapped atomically after each step; a test with concurrent readers during ticks never observes a partially applied step
+  - [x] In normal running the engine advances in real time on a background timer; in tests, time moves only when the test advances it
 - Evidence:
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/DeterminismTests.cs::Same_scenario_seed_and_start_give_identical_state
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/DeterminismTests.cs::Advancing_one_hour_at_once_equals_advancing_30_minutes_twice
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/DeterminismTests.cs::Real_time_and_advanced_time_produce_the_same_state
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/DeterminismTests.cs::A_different_seed_gives_a_different_world
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/DeterminismTests.cs::State_advances_in_fixed_steps
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/DeterminismTests.cs::Random_sequence_is_fixed_for_a_seed
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Shipped_scenarios_load
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Catalog_lists_exactly_the_shipped_scenarios
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Large_scenario_has_200_agents_and_50000_historical_builds
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Chaos_scenario_turns_every_failure_on
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Missing_field_is_reported_with_its_path
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Negative_count_is_reported_with_its_path
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Outcome_rates_must_sum_to_one
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Duplicate_names_are_reported
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Unknown_property_is_reported_with_its_path
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Every_problem_is_reported_at_once
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorldGenerationTests.cs::Builds_collections_projects_pools_and_agents_from_the_scenario
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorldGenerationTests.cs::Agents_have_names_versions_and_creation_times
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorldGenerationTests.cs::Ids_are_unique_across_the_world
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Control_endpoints_require_the_admin_key
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::A_pat_does_not_open_control_endpoints
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::The_admin_key_does_not_open_ado_routes
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Advance_moves_simulated_time
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Advance_rejects_seconds_outside_1_to_604800
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Reset_restores_the_initial_world
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Scenario_is_switched_by_name
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Scenario_switch_rejects_paths_and_unknown_names
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::State_reports_the_world_summary
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Mock_refuses_to_start_without_an_admin_key
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Mock_refuses_to_start_when_the_admin_key_equals_the_pat
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::Admin_key_is_compared_in_constant_time
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Catalog_never_resolves_paths_or_unknown_names
+  - test: tests/AdoPulse.MockAdo.Tests/Auth/AuthenticationTests.cs::Committed_configuration_contains_no_pat
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ConcurrencyTests.cs::Readers_never_see_a_partially_applied_step
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ConcurrencyTests.cs::Concurrent_advances_are_serialized
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/TickerTests.cs::Ticker_advances_the_engine_with_real_time
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/TickerTests.cs::Ticker_stops_its_timer_on_shutdown
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/TickerTests.cs::Mock_host_runs_the_ticker_and_loads_the_configured_scenario
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/TickerTests.cs::Mock_host_time_moves_only_when_a_test_advances_it
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/DeterminismTests.cs::Time_does_not_move_unless_the_clock_or_an_advance_moves_it
+- Notes: No new dependencies (tests use a hand-written ManualTimeProvider with manual timers). Randomness is a SplitMix64 generator in code, pinned by a test, so seeds stay stable across .NET versions. Scenarios are embedded and loaded by name only. Security review: no high or medium findings; the low finding "admin key may equal the PAT" was fixed with a startup check. Scenario format additions (stepSeconds, historicalBuilds, chaos.dropRate) are documented in docs/MOCK-ADO.md. Constant-time comparison is pinned by a source check, as in F-010.
 
 ## F-012: Mock projects, pools, and agents
 - Status: planned
@@ -276,6 +319,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] Agents go offline and online, get disabled, and pick up jobs according to the scenario
   - [ ] Unknown pool or project returns the ADO-style 404 error
 - Evidence:
+- Notes: Carried from the F-011 security review: add a timing test for the large scenario at the maximum /_mock/advance (one week, 120,960 steps under the engine lock) once agent and job steps exist, and lower the cap if it is too slow. Also confirm whether pools are server-level on ADO Server (open question in docs/MOCK-ADO.md).
 
 ## F-013: Mock builds, definitions, and timelines
 - Status: planned

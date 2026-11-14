@@ -82,7 +82,11 @@ public sealed class AuthenticationTests(MockAdoFactory factory) : IClassFixture<
         var settings = Directory.EnumerateFiles(Path.Combine(root, "src/AdoPulse.MockAdo"), "appsettings*.json");
 
         Assert.All(settings, file =>
-            Assert.DoesNotContain("\"Pat\"", File.ReadAllText(file, Encoding.UTF8), StringComparison.OrdinalIgnoreCase));
+        {
+            var text = File.ReadAllText(file, Encoding.UTF8);
+            Assert.DoesNotContain("\"Pat\"", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("\"AdminKey\"", text, StringComparison.OrdinalIgnoreCase);
+        });
     }
 
     [Fact]

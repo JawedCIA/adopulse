@@ -1,0 +1,23 @@
+{
+  "name": "large",
+  "seed": 7,
+  "stepSeconds": 5,
+  "collections": [
+    {
+      "name": "DefaultCollection",
+      "projects": ["Platform", "Payments", "Portal", "Mobile", "Data", "Identity", "Search", "Billing", "Support", "Tooling"],
+      "pools": [
+        { "name": "Windows", "agents": 120, "versions": ["3.248.0", "3.246.0", "3.240.1"] },
+        { "name": "Linux", "agents": 60, "versions": ["3.248.0", "3.246.0"] },
+        { "name": "macOS", "agents": 20, "versions": ["3.248.0"] }
+      ],
+      "definitionsPerProject": 20,
+      "buildsPerHour": 400,
+      "historicalBuilds": 50000,
+      "outcomes": { "succeeded": 0.78, "partiallySucceeded": 0.06, "failed": 0.13, "canceled": 0.03 },
+      "agentOfflineChancePerHour": 0.03,
+      "workItems": { "count": 50000, "attachmentRate": 0.12 }
+    }
+  ],
+  "chaos": { "latencyMs": [0, 80], "errorRate": 0, "rateLimitRate": 0, "dropRate": 0 }
+}

@@ -42,6 +42,8 @@ The exact `typeKey` and message for each error case (missing api-version, unknow
 |---|---|
 | `MockAdo:Pat` | Required. The PAT clients send as the Basic auth password (username ignored). At least 16 characters. Never committed: set it with the `MockAdo__Pat` environment variable. The mock refuses to start without it. |
 | `MockAdo:Collections` | Collection names served, matched case-insensitively. Default `["DefaultCollection"]` in appsettings.json. |
+| `MockAdo:AdminKey` | Required. Key for the `/_mock` control endpoints, sent in the `X-Mock-Admin-Key` header. At least 16 characters, never committed (`MockAdo__AdminKey`). A PAT never opens control endpoints, and the admin key never opens ADO routes. It must differ from the PAT, or the mock refuses to start. |
+| `MockAdo:Scenario` | Scenario loaded at startup, by name: `default` (the default), `large`, or `chaos`. |
 
 `GET /healthz` is the only anonymous route, for container health checks. Every other route needs the PAT.
 
@@ -99,6 +101,14 @@ Attachments appear as relations with `rel: "AttachedFile"` and `attributes.resou
 - Seeded random source. Same scenario plus same seed gives identical results.
 - State changes happen in ticks. API reads take a consistent snapshot; they never see half-updated state.
 
+How F-011 implements this (`src/AdoPulse.MockAdo/Simulation/`):
+
+- The world moves in fixed steps of `stepSeconds` (default 5). Simulated now is the start time plus elapsed real time plus anything added with `/_mock/advance`, and every whole step that is due gets applied. The state therefore depends only on scenario, seed, start time, and elapsed simulated time: advancing one hour at once equals advancing 30 minutes twice.
+- Randomness comes from `SimulationRandom`, a SplitMix64 generator written out in the code, so a seed gives the same sequence on every .NET version.
+- Each step is a chain of `ISimulationStep` implementations, pure functions of the state and the random source (F-012 adds agents and jobs, F-013 builds).
+- `SimulationEngine.Current` is an immutable `SimulationState`, replaced atomically after each step. Writers are serialized by a lock.
+- `SimulationTicker` applies due steps every second on a `TimeProvider` timer. Tests inject their own `TimeProvider`, so time moves only when a test moves it.
+
 ### Lifecycle
 
 ```
@@ -113,7 +123,7 @@ Agents can go offline mid-job (job fails after a timeout), get disabled, come ba
 
 ### Scenarios
 
-JSON files in `src/AdoPulse.MockAdo/Scenarios/`, validated on load:
+JSON files in `src/AdoPulse.MockAdo/Scenarios/`, embedded in the mock and loaded by name only (never by path). They are validated on load: unknown properties, missing fields, negative counts, rates outside 0 to 1, outcome rates that do not sum to 1, duplicate names, and bad latency ranges are all reported together, each with its field path (for example `collections[0].pools[1].agents`). Beyond the example below, `stepSeconds` (1 to 3600, default 5), `historicalBuilds` per collection (default 0), and `chaos.dropRate` (default 0) are optional.
 
 ```json
 {
@@ -148,6 +158,8 @@ Under `/_mock/`, protected by a mock admin key header, never present in the real
 - `POST /_mock/advance?seconds=N` move simulated time forward
 - `POST /_mock/scenario` switch scenario
 - `GET  /_mock/state` summary for debugging
+
+All four need the `X-Mock-Admin-Key` header and return the state summary. `seconds` must be a whole number from 1 to 604800 (one week). `/_mock/scenario` takes `{ "name": "chaos" }` and accepts only the shipped scenario names.
 
 ### Failure injection
 
@@ -188,4 +200,5 @@ Error bodies (F-010). Every case below returns the documented field set, `$id` `
 - Unexpected server error: body shape for a 500 (placeholder: 500, `PlaceholderUnexpectedError`, generic message).
 - 401 responses: real body (the mock sends none) and the full `WWW-Authenticate` list. ADO Server typically offers Negotiate, NTLM, and Basic; the mock offers only `Basic realm="AdoPulse.MockAdo"`.
 - Check order: the mock checks authentication, then the collection, then the route, then the api-version. Confirm which error wins when several apply, for example an unknown route without api-version.
+- Agent pools: on Azure DevOps Server, pools may be defined for the whole server rather than per collection. The mock's scenario format declares pools per collection and gives them ids unique across the server. Confirm the scoping in the validation sprint (F-012).
 - Continuation tokens: the mock's token is an opaque base64url string. Real tokens differ per endpoint (some are dates or IDs); the client must treat them as opaque either way.
