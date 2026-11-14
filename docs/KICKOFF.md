@@ -17,6 +17,10 @@ docker compose -f compose.dev.yaml run --rm dev
 
 # Check the dev container itself (run on the host, e.g. Git Bash)
 tests/devenv/smoke.sh
+
+# Install web dependencies, then run the web app at http://localhost:5173
+docker compose -f compose.dev.yaml run --rm dev npm --prefix web ci
+docker compose -f compose.dev.yaml run --rm --service-ports dev npm --prefix web run dev
 ```
 
 Tip: `alias dev='docker compose -f compose.dev.yaml run --rm dev'` turns these into `dev ./verify.sh` and `dev dotnet test`.

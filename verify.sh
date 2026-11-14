@@ -352,7 +352,8 @@ check_frontend() {
   fi
   if ! have npm; then fail "npm not found"; return; fi
   if [[ ! -f web/package-lock.json ]]; then fail "web/package-lock.json is missing: commit the lockfile"; return; fi
-  if [[ ! -d web/node_modules ]]; then fail "web/node_modules missing. Run: npm --prefix web ci"; return; fi
+  # Check for an actual install: in the dev container web/node_modules always exists as a volume mount point.
+  if [[ ! -f web/node_modules/.package-lock.json ]]; then fail "web/node_modules is not installed. Run: npm --prefix web ci"; return; fi
 
   run "lint" npm --prefix web run --silent lint || true
   run "typecheck" npm --prefix web run --silent typecheck || true

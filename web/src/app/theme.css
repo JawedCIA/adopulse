@@ -1,0 +1,46 @@
+@import 'tailwindcss';
+@import './brand-tokens.css';
+@import './tokens.css';
+
+/* Dark styles key off the data-theme attribute that theme-init.js and ThemeProvider set. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--ap-bg);
+  --color-surface: var(--ap-surface);
+  --color-foreground: var(--ap-fg);
+  --color-muted-foreground: var(--app-muted-fg);
+  --color-accent: var(--ap-accent);
+  --color-on-accent: var(--app-on-accent);
+  --color-border: var(--app-border);
+  --color-control-border: var(--app-control-border);
+  --color-ring: var(--app-ring);
+  --color-nav-active: var(--app-nav-active-bg);
+  --color-nav-active-foreground: var(--app-nav-active-fg);
+}
+
+@layer base {
+  html {
+    background-color: var(--ap-bg);
+    color: var(--ap-fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--app-ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

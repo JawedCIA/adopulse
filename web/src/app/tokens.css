@@ -1,0 +1,23 @@
+/* App UI tokens (F-002), layered on brand-tokens.css (a copy of assets/brand/brand-tokens.css).
+   public/theme-init.js always sets data-theme, so these two blocks are the whole theme.
+   contrast.test.ts checks every text and control pair against WCAG AA. */
+
+:root {
+  --app-muted-fg: #4b4873;
+  --app-border: #e3e2ee;
+  --app-control-border: #7b7999;
+  --app-ring: #0a6e5a;
+  --app-on-accent: #ffffff;
+  --app-nav-active-bg: #e3f3ee;
+  --app-nav-active-fg: #0a0540;
+}
+
+:root[data-theme='dark'] {
+  --app-muted-fg: #b8b5da;
+  --app-border: #2a2463;
+  --app-control-border: #7e79bd;
+  --app-ring: #2ef5c8;
+  --app-on-accent: #0a0540;
+  --app-nav-active-bg: #1d1660;
+  --app-nav-active-fg: #ffffff;
+}

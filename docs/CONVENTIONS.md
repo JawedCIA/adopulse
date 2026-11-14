@@ -58,6 +58,15 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 - npm scripts that verify.sh expects: `lint`, `typecheck`, `test` (runs `vitest run`), `build`.
 - ESLint flat config with typescript-eslint, react-hooks, jsx-a11y. Prettier for formatting.
 - Path alias `@/` for `src/`.
+- Exact versions only (`web/.npmrc`); install scripts are disabled.
+- Tests read project files through `src/test/paths.ts` (`webPath`, `repoPath`), never `new URL(..., import.meta.url)`, which jsdom and Vite don't treat as a file path.
+
+### Theme and brand
+
+- Colors come from tokens: brand tokens in `src/app/brand-tokens.css` (a byte-identical copy of `assets/brand/brand-tokens.css`) and app tokens in `src/app/tokens.css`. Tailwind classes use their names (`bg-surface`, `text-muted-foreground`, `border-control-border`, `ring`). No raw hex values in components.
+- A new text or control color pair goes into `contrast.test.ts`, which enforces WCAG AA in both themes.
+- `public/theme-init.js` sets `data-theme` before first paint; it is an external script because the CSP forbids inline ones. Dark styles key off `[data-theme='dark']` only.
+- Brand files in `public/` are copies of `assets/brand/`; `brand-assets.test.ts` fails if they drift. Update the original, then copy.
 
 ### Structure and patterns
 

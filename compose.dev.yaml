@@ -2,6 +2,8 @@
 #
 #   docker compose -f compose.dev.yaml run --rm dev ./verify.sh     # full quality gate
 #   docker compose -f compose.dev.yaml run --rm dev                 # interactive shell
+#   docker compose -f compose.dev.yaml run --rm --service-ports dev npm --prefix web run dev
+#                                                                   # web app at http://localhost:5173
 #   tests/devenv/smoke.sh                                          # checks this setup
 #
 # The repo is bind-mounted at /src. Build output, node_modules, and package caches
@@ -20,6 +22,12 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
+    # Vite dev server, published on the host's loopback only (used with `run --service-ports`).
+    ports:
+      - 127.0.0.1:5173:5173
+    environment:
+      # Windows bind mounts don't deliver file-change events into Linux, so Vite polls instead.
+      VITE_USE_POLLING: 'true'
     volumes:
       - .:/src
       - node_modules:/src/web/node_modules

@@ -1,0 +1,125 @@
+import {
+  Activity,
+  ClipboardList,
+  FlaskConical,
+  GitPullRequest,
+  LayoutDashboard,
+  ListOrdered,
+  type LucideIcon,
+  OctagonAlert,
+  Server,
+  Settings,
+  Users,
+  Workflow,
+} from 'lucide-react';
+
+export type AreaGroup = 'Operations' | 'Insights' | 'Administration';
+
+export type Area = {
+  path: string;
+  title: string;
+  group: AreaGroup;
+  icon: LucideIcon;
+  /** One line under the page title. */
+  summary: string;
+  /** Empty state: what will appear here once data exists. */
+  emptyDescription: string;
+};
+
+// The planned areas of the dashboard, in sidebar order. Each feature that fills an area
+// replaces its empty page with the real view.
+export const areas: Area[] = [
+  {
+    path: '/',
+    title: 'Overview',
+    group: 'Operations',
+    icon: LayoutDashboard,
+    summary: 'The state of your Azure DevOps platform at a glance.',
+    emptyDescription:
+      'Agent health, queue depth, running pipelines, and recent failures will be summarized here.',
+  },
+  {
+    path: '/agents',
+    title: 'Agents',
+    group: 'Operations',
+    icon: Server,
+    summary: 'Agent health across every pool.',
+    emptyDescription:
+      'Agents will be listed here by pool, with their status, version, current job, and how long they have been offline.',
+  },
+  {
+    path: '/queue',
+    title: 'Queue',
+    group: 'Operations',
+    icon: ListOrdered,
+    summary: 'Jobs waiting for an agent.',
+    emptyDescription:
+      'Queued jobs per pool and how long they wait (median and 95th percentile) will appear here.',
+  },
+  {
+    path: '/pipelines',
+    title: 'Pipelines',
+    group: 'Operations',
+    icon: Workflow,
+    summary: 'Pipeline runs in progress.',
+    emptyDescription:
+      'Running pipelines will appear here with each stage’s progress, and runs taking far longer than usual will be flagged.',
+  },
+  {
+    path: '/failures',
+    title: 'Failures',
+    group: 'Operations',
+    icon: OctagonAlert,
+    summary: 'Runs that failed recently.',
+    emptyDescription:
+      'Failed runs from the last day and week will appear here, with the stage and task that failed.',
+  },
+  {
+    path: '/work-items',
+    title: 'Work items',
+    group: 'Insights',
+    icon: ClipboardList,
+    summary: 'Work item statistics per project.',
+    emptyDescription: 'Counts of work items by type and state will appear here.',
+  },
+  {
+    path: '/tests',
+    title: 'Tests',
+    group: 'Insights',
+    icon: FlaskConical,
+    summary: 'Test results across pipelines.',
+    emptyDescription: 'Test pass rates and flaky tests will appear here.',
+  },
+  {
+    path: '/pull-requests',
+    title: 'Pull requests',
+    group: 'Insights',
+    icon: GitPullRequest,
+    summary: 'Pull request health across repositories.',
+    emptyDescription: 'Open, aging, and recently completed pull requests will appear here.',
+  },
+  {
+    path: '/usage',
+    title: 'Usage',
+    group: 'Insights',
+    icon: Users,
+    summary: 'Who uses Azure DevOps, and how much.',
+    emptyDescription: 'Active users and usage trends will appear here, aggregated by default.',
+  },
+  {
+    path: '/platform',
+    title: 'Platform',
+    group: 'Administration',
+    icon: Activity,
+    summary: 'Health of the Azure DevOps Server itself.',
+    emptyDescription: 'Server health indicators will appear here.',
+  },
+  {
+    path: '/settings',
+    title: 'Settings',
+    group: 'Administration',
+    icon: Settings,
+    summary: 'Connections and preferences.',
+    emptyDescription: 'Connections to Azure DevOps Server or Services will be managed here.',
+  },
+];

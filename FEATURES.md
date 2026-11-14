@@ -67,15 +67,59 @@ Each feature uses exactly this format:
 - Notes: Test packages: xunit.v3.mtp-off 4.0.3 (Apache-2.0, chosen over xunit.v3 to keep Microsoft.Testing.Platform telemetry and Application Insights out of the tree), xunit.runner.visualstudio 4.0.1 (Apache-2.0), Microsoft.NET.Test.Sdk 18.12.0 (MIT). Collector is a class library; a standalone worker host is F-023. The six per-project test projects are empty until their features add tests.
 
 ## F-002: Frontend skeleton and app shell
-- Status: planned
+- Status: done
 - Phase: 0
 - Acceptance:
-  - [ ] Vite + React + TypeScript strict project in web/ with lint, typecheck, test, and build npm scripts
-  - [ ] Tailwind and shadcn/ui set up with light and dark themes following the OS setting, with a manual toggle
-  - [ ] App shell with sidebar navigation, header with connection selector placeholder, and a routed empty page per planned area
-  - [ ] No runtime request leaves the origin: fonts and icons are bundled, verified by a test that scans the build output for external URLs
-  - [ ] Shell passes an automated accessibility check (axe) with no serious violations
+  - [x] Vite + React 19 + TypeScript project in web/ with `lint`, `typecheck`, `test` (vitest run), and `build` scripts; tsconfig has strict, noUncheckedIndexedAccess, and exactOptionalPropertyTypes; ESLint flat config with typescript-eslint, react-hooks, and jsx-a11y; `@/` alias for src/
+  - [x] Tailwind and shadcn/ui themed from assets/brand/brand-tokens.css; the theme follows the OS by default and a header toggle switches System, Light, and Dark, persisted only through src/lib/preferences.ts and applied before first paint without an inline script
+  - [x] Text and UI color pairs meet WCAG AA (4.5:1 text, 3:1 UI elements) in both themes, verified by a test that computes the ratios
+  - [x] App shell with the AdoPulse logo, sidebar navigation, and a header with a disabled connection selector reading "No connections configured" until F-020; one routed page per planned area (Overview, Agents, Queue, Pipelines, Failures, Work items, Tests, Pull requests, Usage, Platform, Settings), each with a calm empty state saying what will appear there
+  - [x] Unknown routes show a not-found page with a link home; a page that throws shows an error state with a retry action instead of a blank screen
+  - [x] Inter, icons, and favicons are bundled; a test on the production build fails on any external URL in HTML or CSS, on any external URL in JS outside a reviewed allowlist, and on any inline script or style in index.html, so the CSP in docs/SECURITY.md holds
+  - [x] Every page passes an automated axe check (no serious or critical violations) in light and dark themes; the shell has a skip link and visible focus and is fully usable by keyboard
+  - [x] `./verify.sh` passes in the dev container with the frontend checks running
 - Evidence:
+  - test: web/src/test/project-config.test.ts::defines the npm scripts verify.sh runs
+  - test: web/src/test/project-config.test.ts::enables strict TypeScript with the extra safety flags
+  - test: web/src/test/project-config.test.ts::lints with typescript-eslint, react-hooks, and jsx-a11y
+  - test: web/src/app/brand-assets.test.ts::is identical to assets/brand/
+  - test: web/src/components/theme-toggle.test.tsx::starts on System and follows the OS setting
+  - test: web/src/components/theme-toggle.test.tsx::tracks OS changes while on System
+  - test: web/src/components/theme-toggle.test.tsx::switches to Dark and persists the choice
+  - test: web/src/components/theme-toggle.test.tsx::keeps an explicit Light choice when the OS turns dark
+  - test: web/src/components/theme-toggle.test.tsx::restores the stored preference on the next visit
+  - test: web/src/components/theme-toggle.test.tsx::can be operated with the keyboard
+  - test: web/src/lib/preferences.test.ts::falls back to system when storage is unavailable
+  - test: web/src/app/theme-init.test.ts::uses the same storage key as preferences.ts
+  - test: web/src/app/theme-init.test.ts::is loaded as an external, render-blocking script before the app
+  - test: web/src/app/theme-init.test.ts::applies a stored dark preference over a light OS
+  - test: verify.sh::browser storage only through web/src/lib/preferences.ts
+  - test: web/src/app/contrast.test.ts::meets 4.5:1
+  - test: web/src/app/contrast.test.ts::meets 3:1
+  - test: web/src/app/contrast.test.ts::flags bright teal on white as failing
+  - test: web/src/app/app-shell.test.tsx::shows the AdoPulse logo for the light theme
+  - test: web/src/app/app-shell.test.tsx::has a sidebar link for every planned area, in order
+  - test: web/src/app/app-shell.test.tsx::shows a disabled connection selector until connections exist
+  - test: web/src/app/app-shell.test.tsx::page with an empty state
+  - test: web/src/app/errors.test.tsx::shows a not-found page with a link home for unknown routes
+  - test: web/src/app/errors.test.tsx::shows an error state with retry when a page throws, and recovers
+  - test: web/src/app/errors.test.tsx::clears the error state when navigating to another page
+  - test: web/src/test/project-config.test.ts::bundles the Inter font locally and uses it as the UI font
+  - test: web/src/test/project-config.test.ts::takes icons from the bundled lucide-react package, not an icon font or CDN
+  - test: web/src/test/project-config.test.ts::runs the external-request check as part of the production build
+  - test: web/src/app/brand-assets.test.ts::index.html links the bundled favicons and theme color from the brand head snippet
+  - test: web/scripts/check-dist.test.ts::flags an external stylesheet or font in HTML
+  - test: web/scripts/check-dist.test.ts::flags an inline script, an inline style block, and a style attribute
+  - test: web/scripts/check-dist.test.ts::flags external url() and @import in CSS
+  - test: web/scripts/check-dist.test.ts::flags an external URL in JS that is not on the allowlist
+  - test: web/scripts/check-dist.test.ts::matches an allowlist entry without a trailing slash exactly, not as a prefix
+  - test: web/src/app/a11y.test.tsx::has no serious or critical axe violations
+  - test: web/src/app/a11y.test.tsx::offers a skip link first that moves focus to the main content
+  - test: web/src/app/a11y.test.tsx::reaches every sidebar link with Tab and opens it with Enter
+  - test: web/src/app/a11y.test.tsx::moves focus to the new page heading after navigation
+  - test: web/src/app/a11y.test.tsx::draws a visible focus ring with the ring token on every focusable element
+  - test: tests/devenv/smoke.sh::test_verify_passes_in_container
+- Notes: Packages and licenses approved at start; TypeScript 6.0.3 and ESLint 9.39.5 instead of the newest majors because typescript-eslint and eslint-plugin-jsx-a11y do not support those yet. License exceptions in docs/adr/0004-license-exceptions.md. TanStack Query, zod, MSW, ECharts, and TanStack Table are deferred to the first feature that fetches or charts data. Contrast is tested from tokens because axe cannot evaluate color-contrast in jsdom; real-browser checks are not automated yet.
 
 ## F-003: One-command local environment
 - Status: planned

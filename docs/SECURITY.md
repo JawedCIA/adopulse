@@ -90,7 +90,9 @@ If a UI library needs inline styles, solve it with a nonce or a hash, never by a
 
 - Central package management with NuGet lock files and `npm ci` with a committed lockfile. Restores run in locked mode.
 - `nuget.config` clears inherited sources, lists exactly one source, and maps every package to it (`packageSourceMapping`), which blocks dependency confusion. Inside an air-gapped network, point that one source at the internal mirror.
-- Every new dependency needs approval: name, version, license, reason. Allowed licenses: MIT, Apache-2.0, BSD-2/3-Clause, ISC. Anything else needs an ADR.
+- Every new dependency needs approval: name, version, license, reason. Allowed licenses: MIT, Apache-2.0, BSD-2/3-Clause, ISC. Anything else needs an ADR (accepted exceptions: docs/adr/0004-license-exceptions.md).
+- `web/.npmrc` sets `ignore-scripts=true`, so npm package install scripts never run, plus `save-exact` and `engine-strict`.
+- The production build fails if `web/dist` references any external URL or contains an inline script or style (`web/scripts/check-dist.ts`). Library strings that are never fetched are listed with a reason in its allowlist.
 - Avoid packages with recent license changes to commercial terms (for example FluentAssertions 8 and later).
 - NuGet audit and `npm audit` run in verify.sh when online.
 - An SBOM (CycloneDX) is produced for every release build (packaging phase).
