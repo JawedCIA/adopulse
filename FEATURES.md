@@ -155,6 +155,43 @@ Each feature uses exactly this format:
   - test: tests/devenv/smoke.sh::test_docs_describe_container_workflow
 - Notes: Dev-only. The product stack (mock-ado, db, api, web) stays in F-003, in a separate compose.yaml, after the mock exists. Approved dependencies (all MIT): mcr.microsoft.com/dotnet/sdk:10.0.404-noble, Node.js 26.13.1 (Active LTS), gitleaks 8.30.1; tarballs are SHA256-pinned in deploy/dev/Dockerfile. Run tests/devenv/smoke.sh on the host; it is not part of verify.sh because it needs Docker on the host.
 
+## F-005: Premium dark glass UI refinement (high priority)
+- Status: done
+- Phase: 0
+- Acceptance:
+  - [x] Dark theme uses the design brief palette: page #080824, sidebar #101038, surface #15153F, glass rgba(35, 38, 95, 0.35), secondary accent #6475FF, text #F5F7FF, secondary text #A8B0D0, borders rgba(130, 140, 255, 0.18); the accent stays brand teal #2EF5C8 and assets/brand is unchanged; the light theme gets the same token set with light values
+  - [x] Every text and control color pair, including text on translucent glass composited over its backdrop, meets WCAG AA in both themes; status colors for success (teal), secondary series (indigo), warning (amber), and failure (coral) are defined per theme and meet 3:1 on card surfaces
+  - [x] A shared GlassCard component (translucent background, thin border, one corner radius, teal edge highlights, hover elevation) frames the empty state, the page error state, and the not-found page
+  - [x] The sidebar is translucent with a backdrop blur; the active item has a teal border, soft glow, and teal icon while inactive items stay muted; the main area has decorative teal and indigo ambient light that is hidden from assistive technology and never intercepts clicks
+  - [x] Empty states show the area icon in a glowing ring with a title and description; the header connection selector and theme switch use the same glass styling
+  - [x] Hover, focus, and theme transitions take 200 ms or less and are switched off under prefers-reduced-motion
+  - [x] No behavior changes and no new dependencies: routes, navigation, theme logic, and all F-002 tests are unchanged and pass; the build URL check and the axe check pass in both themes
+- Evidence:
+  - test: web/src/app/theme-tokens.test.ts::dark theme palette
+  - test: web/src/app/theme-tokens.test.ts::keeps brand teal as the accent color
+  - test: web/src/app/theme-tokens.test.ts::defines every dark token for the light theme too
+  - test: web/src/app/brand-assets.test.ts::is identical to assets/brand/
+  - test: web/src/app/contrast.test.ts::meets 4.5:1
+  - test: web/src/app/contrast.test.ts::meets 3:1
+  - test: web/src/app/contrast.test.ts::composites translucent layers over the page before measuring
+  - test: web/src/app/theme-tokens.test.ts::defines the status color %s in both themes
+  - test: web/src/app/glass-ui.test.tsx::frame the empty state on every area page
+  - test: web/src/app/glass-ui.test.tsx::frame the not-found page
+  - test: web/src/app/glass-ui.test.tsx::frame the page error state
+  - test: web/src/app/glass-ui.test.tsx::marks only the active item with the teal accent
+  - test: web/src/app/glass-ui.test.tsx::is a translucent glass panel
+  - test: web/src/app/glass-ui.test.tsx::is decorative: hidden from assistive technology and never clickable
+  - test: web/src/app/glass-ui.test.tsx::show the area icon in a glowing ring
+  - test: web/src/app/glass-ui.test.tsx::use the glass styling
+  - test: web/src/app/theme-tokens.test.ts::keeps transitions at 200 ms or less
+  - test: web/src/app/theme-tokens.test.ts::switches transitions and animations off under prefers-reduced-motion
+  - test: web/src/app/theme-tokens.test.ts::adds no runtime dependency for the visual refinement
+  - test: web/src/app/a11y.test.tsx::has no serious or critical axe violations
+  - test: web/src/app/app-shell.test.tsx::has a sidebar link for every planned area, in order
+  - test: web/src/components/theme-toggle.test.tsx::switches to Dark and persists the choice
+  - test: web/src/test/project-config.test.ts::runs the external-request check as part of the production build
+- Notes: From Ref/AdoPulse UI Modernization — Premium Dark Glass Design.txt and the Platform dashboard mock-up. Charts, KPI cards, and loading skeletons arrive with the features that show data; this feature defines their colors. A "next step" action in empty states waits for F-020, when Settings can add a connection. Visual sign-off: the user reviewed the dev server against the mock-up on 2026-11-14 ("now looks good"). F-002 test files are unchanged except contrast.test.ts, which was extended (translucent compositing, more pairs); every original pair is still checked.
+
 # Phase 1: Mock Azure DevOps Server
 
 ## F-010: Mock ADO host and protocol conventions

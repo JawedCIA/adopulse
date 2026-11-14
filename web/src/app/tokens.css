@@ -1,23 +1,68 @@
-/* App UI tokens (F-002), layered on brand-tokens.css (a copy of assets/brand/brand-tokens.css).
+/* App UI tokens, layered on brand-tokens.css (a copy of assets/brand/brand-tokens.css).
    public/theme-init.js always sets data-theme, so these two blocks are the whole theme.
-   contrast.test.ts checks every text and control pair against WCAG AA. */
+   The dark theme follows the F-005 design brief (premium dark glass); the accent stays brand teal.
+   contrast.test.ts checks every text, control, and status pair against WCAG AA,
+   compositing translucent glass over the page background first. */
 
 :root {
+  /* Surfaces */
+  --ap-bg: #f6f7fc;
+  --ap-surface: #ffffff;
+  --app-sidebar-solid: #ffffff;
+  --app-sidebar: rgba(255, 255, 255, 0.72);
+  --app-glass: rgba(255, 255, 255, 0.66);
+  --app-glass-border: rgba(10, 5, 64, 0.1);
+  --app-border: rgba(10, 5, 64, 0.1);
+
+  /* Text and controls */
   --app-muted-fg: #4b4873;
-  --app-border: #e3e2ee;
   --app-control-border: #7b7999;
   --app-ring: #0a6e5a;
   --app-on-accent: #ffffff;
-  --app-nav-active-bg: #e3f3ee;
+  --app-nav-active-bg: rgba(10, 110, 90, 0.1);
   --app-nav-active-fg: #0a0540;
+
+  /* Status and chart series */
+  --app-success: #0a6e5a;
+  --app-indigo: #4c58d9;
+  --app-warning: #945800;
+  --app-failure: #c2352b;
+
+  /* Light effects (decorative only) */
+  --app-glow: rgba(10, 110, 90, 0.28);
+  --app-ambient-teal: rgba(46, 245, 200, 0.22);
+  --app-ambient-indigo: rgba(100, 117, 255, 0.16);
+  --app-card-shadow: rgba(10, 5, 64, 0.08);
 }
 
 :root[data-theme='dark'] {
-  --app-muted-fg: #b8b5da;
-  --app-border: #2a2463;
-  --app-control-border: #7e79bd;
+  /* Surfaces */
+  --ap-bg: #080824;
+  --ap-surface: #15153f;
+  --app-sidebar-solid: #101038;
+  --app-sidebar: rgba(16, 16, 56, 0.78);
+  --app-glass: rgba(35, 38, 95, 0.35);
+  --app-glass-border: rgba(130, 140, 255, 0.18);
+  --app-border: rgba(130, 140, 255, 0.18);
+
+  /* Text and controls */
+  --ap-fg: #f5f7ff;
+  --app-muted-fg: #a8b0d0;
+  --app-control-border: #6e78c8;
   --app-ring: #2ef5c8;
   --app-on-accent: #0a0540;
-  --app-nav-active-bg: #1d1660;
-  --app-nav-active-fg: #ffffff;
+  --app-nav-active-bg: rgba(46, 245, 200, 0.1);
+  --app-nav-active-fg: #f5f7ff;
+
+  /* Status and chart series */
+  --app-success: #2ef5c8;
+  --app-indigo: #6475ff;
+  --app-warning: #f5b544;
+  --app-failure: #ff6b6b;
+
+  /* Light effects (decorative only) */
+  --app-glow: rgba(46, 245, 200, 0.45);
+  --app-ambient-teal: rgba(46, 245, 200, 0.55);
+  --app-ambient-indigo: rgba(100, 117, 255, 0.4);
+  --app-card-shadow: rgba(0, 0, 0, 0.45);
 }

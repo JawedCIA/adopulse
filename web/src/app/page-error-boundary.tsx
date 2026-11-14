@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react';
 import { Component, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { GlassCard } from '@/components/ui/glass-card';
 
 type PageErrorBoundaryProps = { children: ReactNode };
 type PageErrorBoundaryState = { failed: boolean };
@@ -29,19 +30,20 @@ export class PageErrorBoundary extends Component<PageErrorBoundaryProps, PageErr
 
     return (
       <div className="mx-auto max-w-5xl">
-        <div
-          role="alert"
-          className="flex flex-col items-start rounded-xl border border-control-border bg-surface p-6"
-        >
-          <TriangleAlert aria-hidden="true" className="mb-3 size-6 text-accent" />
-          <h1 className="text-xl font-semibold">This page could not be displayed</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Something went wrong while showing this page. The rest of AdoPulse still works.
-          </p>
-          <Button className="mt-6" onClick={this.retry}>
-            Try again
-          </Button>
-        </div>
+        <GlassCard>
+          <div role="alert" className="flex flex-col items-start p-8">
+            <span className="mb-4 flex size-12 items-center justify-center rounded-full border border-warning/50 text-warning">
+              <TriangleAlert aria-hidden="true" className="size-6" />
+            </span>
+            <h1 className="text-2xl font-semibold tracking-tight">This page could not be displayed</h1>
+            <p className="mt-2 text-base text-muted-foreground">
+              Something went wrong while showing this page. The rest of AdoPulse still works.
+            </p>
+            <Button className="mt-6" onClick={this.retry}>
+              Try again
+            </Button>
+          </div>
+        </GlassCard>
       </div>
     );
   }

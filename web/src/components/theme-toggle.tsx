@@ -14,7 +14,7 @@ export function ThemeToggle() {
   const { preference, setPreference } = useTheme();
 
   return (
-    <fieldset className="flex rounded-md border border-control-border p-0.5">
+    <fieldset className="flex gap-0.5 rounded-lg border border-control-border bg-glass p-1 backdrop-blur-md">
       <legend className="sr-only">Theme</legend>
       {options.map(({ value, label, icon: Icon }) => (
         <label key={value} className="relative cursor-pointer" title={label}>
@@ -28,7 +28,7 @@ export function ThemeToggle() {
             }}
             className="peer sr-only"
           />
-          <span className="flex size-8 items-center justify-center rounded text-muted-foreground peer-checked:bg-nav-active peer-checked:text-nav-active-foreground peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+          <span className="flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-(--app-duration-fast) peer-checked:bg-nav-active peer-checked:text-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring hover:text-foreground">
             <Icon aria-hidden="true" className="size-4" />
             <span className="sr-only">{label}</span>
           </span>

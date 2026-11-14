@@ -12,11 +12,14 @@ export function PageHeader({ title, summary }: PageHeaderProps) {
   }, [title]);
 
   return (
-    <header className="mb-8">
-      <h1 tabIndex={-1} className="text-2xl font-semibold tracking-tight focus-visible:outline-hidden">
+    <header className="mb-10">
+      <h1
+        tabIndex={-1}
+        className="text-3xl font-bold tracking-tight focus-visible:outline-hidden sm:text-4xl"
+      >
         {title}
       </h1>
-      {summary === undefined ? null : <p className="mt-1 text-sm text-muted-foreground">{summary}</p>}
+      {summary === undefined ? null : <p className="mt-2 text-base text-muted-foreground">{summary}</p>}
     </header>
   );
 }

@@ -65,7 +65,10 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 ### Theme and brand
 
 - Colors come from tokens: brand tokens in `src/app/brand-tokens.css` (a byte-identical copy of `assets/brand/brand-tokens.css`) and app tokens in `src/app/tokens.css`. Tailwind classes use their names (`bg-surface`, `text-muted-foreground`, `border-control-border`, `ring`). No raw hex values in components.
-- A new text or control color pair goes into `contrast.test.ts`, which enforces WCAG AA in both themes.
+- A new text or control color pair goes into `contrast.test.ts`, which enforces WCAG AA in both themes. Translucent colors (glass) are composited over the layers beneath them before measuring.
+- Design system (F-005, premium dark glass): cards, panels, and states sit in `GlassCard` (`src/components/ui/glass-card.tsx`, styles in `theme.css`). Use the tokens, never one-off values: `bg-glass`, `border-glass-border`, `bg-sidebar`, `rounded-card`, and the status colors `text-success`, `text-indigo` (secondary series), `text-warning`, `text-failure` for charts and status indicators. Status is never shown by color alone.
+- Motion uses `--app-duration-fast` (150 ms) and `--app-duration` (200 ms); nothing slower. `prefers-reduced-motion` switches all of it off.
+- Ambient light (`AmbientLight`) is decorative: `aria-hidden`, `pointer-events-none`, behind the content.
 - `public/theme-init.js` sets `data-theme` before first paint; it is an external script because the CSP forbids inline ones. Dark styles key off `[data-theme='dark']` only.
 - Brand files in `public/` are copies of `assets/brand/`; `brand-assets.test.ts` fails if they drift. Update the original, then copy.
 
