@@ -29,6 +29,8 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 - Use `DateTimeOffset` for timestamps.
 - Logging through `ILogger<T>` with source-generated `[LoggerMessage]` methods. Structured properties, no string interpolation in log messages, no secrets.
 - Configuration through options classes with validation and `ValidateOnStart()`.
+- Database changes: change the entities or `AdoPulseDbContext`, then add a migration for every supported provider (today only SQLite, ADR 0005) in the dev container (`dotnet tool restore` first; the tool is pinned in `.config/dotnet-tools.json`):
+  `dotnet tool run dotnet-ef migrations add <Name> --project src/AdoPulse.Data --startup-project src/AdoPulse.Data --context SqliteAdoPulseDbContext --output-dir Migrations/Sqlite --namespace AdoPulse.Data.Migrations.Sqlite`. On the first migration of a new provider, check that the model snapshot landed in the output folder (dotnet ef may place it in a namespace-derived folder). Migration files are generated code (`.editorconfig`); never hand-edit them except to fix a generated mistake. Times are `DateTimeOffset` in UTC.
 - Expected failures (not found, ADO unavailable, validation) are results, not exceptions. Exceptions are for bugs and truly unexpected states.
 - HTTP calls only through typed clients registered with `IHttpClientFactory` and the standard resilience handler.
 

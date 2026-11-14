@@ -59,7 +59,7 @@ Runs on Windows or Linux in any of these ways:
 
 The API serves the web app itself, so there is a single artifact to deploy. The collector runs in the same process by default, or as a standalone worker for larger installs.
 
-**Databases:** SQL Server and SQLite, with PostgreSQL planned.
+**Databases:** SQLite, with SQL Server and PostgreSQL planned.
 
 ## Security
 

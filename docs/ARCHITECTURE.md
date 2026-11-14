@@ -33,7 +33,7 @@ The browser never calls Azure DevOps and never sees credentials.
 |---|---|---|
 | AdoPulse.Core | Domain models, interfaces (`IAgentSource`, `IClock` via TimeProvider, etc.), pure logic such as wait time percentiles | nothing |
 | AdoPulse.AzureDevOps | Typed REST client, ADO DTOs (from the 7.0 spec), mapping to Core models, capability probe, auth handlers | Core |
-| AdoPulse.Data | DbContext, entity configuration, migrations for SQL Server and SQLite | Core |
+| AdoPulse.Data | DbContext, entity configuration, migrations per provider (SQLite now; SQL Server after ADR 0005) | Core |
 | AdoPulse.Collector | Scheduled jobs, webhook processing, retention | Core, AzureDevOps, Data |
 | AdoPulse.Api | Host, endpoints, hubs, auth, security headers, static SPA hosting | all of the above |
 | AdoPulse.MockAdo | Fake ADO server and simulation engine; standalone host | nothing in src (it must not share DTOs with the client, so the two can't hide each other's mistakes) |
@@ -81,6 +81,21 @@ By default the collector runs inside the API process (one deployable). That has 
 - Times are stored in UTC. The UI shows local time with relative labels.
 - Retention is configurable per table (default 90 days for snapshots, 30 days for any user activity data).
 - Migrations run through an explicit command (`AdoPulse.Api migrate`) or an opt-in setting. Never silently at startup in production.
+
+How F-022 implements this (`src/AdoPulse.Data`, `src/AdoPulse.Api/Database`):
+
+| Setting | Meaning |
+|---|---|
+| `Database:Provider` | `Sqlite`. Validated at startup with a specific error; `SqlServer` is refused until its licensing review (ADR 0005). |
+| `ConnectionStrings:AdoPulse` | Runtime connection. Comes only from configuration (for example `ConnectionStrings__AdoPulse`); never logged or echoed in errors. |
+| `ConnectionStrings:AdoPulseMigrations` | Optional. Used by `AdoPulse.Api migrate`, so a separate identity can own schema changes. |
+| `Database:MigrateOnStartup` | Default `false`. When false and migrations are pending, the app refuses to start and names the migrate command. |
+| `Database:Retention:AgentSnapshotDays`, `CollectorRunDays`, `BatchSize` | Defaults 90, 30, 1000. A background job purges older rows daily, in batches. |
+
+- `AdoPulseDbContext` is the base type everything depends on; each provider subclass owns a migration set. Today that is `SqliteAdoPulseDbContext` with `Migrations/Sqlite`; a test fails if it lags the model. SQL Server (F-065) and PostgreSQL (F-063) add their own subclass and set.
+- SQLite cannot compare or sort `DateTimeOffset` in queries, so times are stored as UTC ticks and read back as UTC.
+- `AdoPulse.Api migrate` exits 0 on success (also when nothing is pending) and 1 on failure, printing only the error type, never connection details.
+- Tables so far: `AgentSnapshots` and `CollectorRuns`. Each later feature adds its own tables through new migrations for every supported provider.
 
 ## Live updates
 

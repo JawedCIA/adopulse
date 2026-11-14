@@ -103,7 +103,8 @@ If a UI library needs inline styles, solve it with a nonce or a hash, never by a
 - Run as a dedicated low-privilege identity (gMSA or app pool identity on IIS, non-root user in containers).
 - App folder is read-only for the runtime identity; only the data protection key folder and logs are writable.
 - Containers: chiseled or distroless base, read-only root filesystem, no shell needed.
-- Database login has only the rights it needs (no `db_owner` at runtime; migrations use a separate identity).
+- Database login has only the rights it needs (no `db_owner` at runtime; migrations use a separate identity through `ConnectionStrings:AdoPulseMigrations` and `AdoPulse.Api migrate`).
+- Connection strings never appear in logs, validation messages, or migrate output (tested with a sentinel password); EF sensitive data logging is never enabled.
 
 ### Auditing
 

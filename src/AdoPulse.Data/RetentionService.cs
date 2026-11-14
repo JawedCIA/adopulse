@@ -1,0 +1,39 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace AdoPulse.Data;
+
+/// <summary>Deletes history older than the configured windows, in batches, with the cutoff taken from TimeProvider.</summary>
+public sealed class RetentionService(AdoPulseDbContext db, TimeProvider time, IOptions<DatabaseOptions> options)
+{
+    public async Task<RetentionResult> PurgeAsync(CancellationToken cancellationToken)
+    {
+        var retention = options.Value.Retention;
+        var now = time.GetUtcNow();
+
+        var snapshotCutoff = now.AddDays(-retention.AgentSnapshotDays);
+        var snapshots = await DeleteInBatchesAsync(
+            db.AgentSnapshots.Where(snapshot => snapshot.CapturedAt < snapshotCutoff).OrderBy(snapshot => snapshot.Id),
+            retention.BatchSize, cancellationToken);
+
+        var runCutoff = now.AddDays(-retention.CollectorRunDays);
+        var runs = await DeleteInBatchesAsync(
+            db.CollectorRuns.Where(run => run.StartedAt < runCutoff).OrderBy(run => run.Id),
+            retention.BatchSize, cancellationToken);
+
+        return new RetentionResult(snapshots, runs);
+    }
+
+    private static async Task<int> DeleteInBatchesAsync<T>(IQueryable<T> expired, int batchSize, CancellationToken cancellationToken)
+    {
+        var total = 0;
+        int deleted;
+        do
+        {
+            deleted = await expired.Take(batchSize).ExecuteDeleteAsync(cancellationToken);
+            total += deleted;
+        }
+        while (deleted == batchSize);
+        return total;
+    }
+}

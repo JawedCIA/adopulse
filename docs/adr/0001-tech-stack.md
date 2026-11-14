@@ -13,7 +13,7 @@ The dashboard must run on IIS, in containers, and behind nginx/Apache on Windows
 - Frontend: React with TypeScript and Vite, built to static files served by the backend.
 - UI: Tailwind CSS with shadcn/ui components owned in the repo.
 - Charts: Apache ECharts. Data fetching: TanStack Query. Tables: TanStack Table.
-- Storage: SQL Server and SQLite first, PostgreSQL later, through EF Core providers.
+- Storage: SQL Server and SQLite first, PostgreSQL later, through EF Core providers. (Changed by ADR 0005: SQLite only until SQL Server passes a licensing review.)
 
 ## Consequences
 

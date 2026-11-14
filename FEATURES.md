@@ -427,13 +427,43 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
 
 ## F-022: Storage and migrations
-- Status: planned
+- Status: done
 - Phase: 2
 - Acceptance:
-  - [ ] DbContext with snapshot tables for agents, queue, pipeline runs, stages, and collector runs
-  - [ ] Separate migrations for SQL Server and SQLite, applied by an explicit command, not at app startup by default
-  - [ ] Retention job deletes snapshots older than the configured window
+  - [x] AdoPulseDbContext in AdoPulse.Data with the first two tables: agent snapshots (profile, collection, pool, agent, status, enabled, busy, version, captured at) and collector runs (profile, collection, job, start, end, item count, error); later features add their own tables (queue, runs, stages) through new migrations
+  - [x] The provider comes from configuration (`Database:Provider` = `Sqlite`) and is validated at startup with a specific error, including a refusal of `SqlServer` that points to ADR 0005; connection strings come only from configuration and never appear in logs
+  - [x] A SQLite migration set; a test fails if it is missing a migration for the current model
+  - [x] `AdoPulse.Api migrate` applies pending migrations and exits, is safe to run twice, and can use its own migrations connection string; the app never migrates at startup unless `Database:MigrateOnStartup` is true, and with pending migrations it refuses to start with a message naming the command
+  - [x] Times are stored as UTC, and range queries on them work on SQLite
+  - [x] A retention service deletes agent snapshots and collector runs older than their configured windows (defaults 90 and 30 days) in batches, using TimeProvider; it runs daily in the background and can be called directly in tests
+  - [x] Migrations and retention are tested against SQLite
 - Evidence:
+  - test: tests/AdoPulse.Data.Tests/MigrationTests.cs::Migrating_creates_both_tables_and_is_safe_to_repeat
+  - test: tests/AdoPulse.Data.Tests/DatabaseOptionsTests.cs::Accepts_sqlite
+  - test: tests/AdoPulse.Data.Tests/DatabaseOptionsTests.cs::Rejects_a_missing_or_unknown_provider
+  - test: tests/AdoPulse.Data.Tests/DatabaseOptionsTests.cs::Rejects_sql_server_until_its_licensing_review_with_a_pointer_to_the_adr
+  - test: tests/AdoPulse.Data.Tests/DatabaseOptionsTests.cs::Requires_a_connection_string_and_never_echoes_it
+  - test: tests/AdoPulse.Data.Tests/ConnectionStringLoggingTests.cs::Connection_failures_never_reveal_the_password_in_logs_or_errors
+  - test: tests/AdoPulse.Data.Tests/ConnectionStringLoggingTests.cs::Validation_messages_never_echo_the_connection_string
+  - test: tests/AdoPulse.Api.Tests/DatabaseStartupTests.cs::Unknown_provider_stops_startup_with_a_specific_error
+  - test: tests/AdoPulse.Data.Tests/MigrationTests.cs::Sqlite_migrations_match_the_model
+  - test: tests/AdoPulse.Data.Tests/MigrationTests.cs::Sqlite_migrations_store_times_as_utc_ticks
+  - test: tests/AdoPulse.Api.Tests/MigrateCommandTests.cs::Applies_migrations_and_is_safe_to_run_twice
+  - test: tests/AdoPulse.Api.Tests/MigrateCommandTests.cs::Uses_the_migrations_connection_string_when_set
+  - test: tests/AdoPulse.Api.Tests/MigrateCommandTests.cs::Fails_with_exit_code_1_and_a_clear_message_on_bad_configuration
+  - test: tests/AdoPulse.Api.Tests/MigrateCommandTests.cs::Reports_what_it_applied
+  - test: tests/AdoPulse.Api.Tests/DatabaseStartupTests.cs::App_refuses_to_start_with_pending_migrations_and_names_the_command
+  - test: tests/AdoPulse.Api.Tests/DatabaseStartupTests.cs::App_migrates_at_startup_only_when_enabled
+  - test: tests/AdoPulse.Api.Tests/DatabaseStartupTests.cs::App_starts_after_the_migrate_command
+  - test: tests/AdoPulse.Data.Tests/TimeStorageTests.cs::Times_are_stored_and_read_back_in_utc
+  - test: tests/AdoPulse.Data.Tests/TimeStorageTests.cs::Range_queries_and_ordering_work_on_sqlite
+  - test: tests/AdoPulse.Data.Tests/TimeStorageTests.cs::Nullable_times_round_trip
+  - test: tests/AdoPulse.Data.Tests/RetentionTests.cs::Deletes_rows_older_than_each_window_and_keeps_the_rest
+  - test: tests/AdoPulse.Data.Tests/RetentionTests.cs::Cutoff_follows_the_clock
+  - test: tests/AdoPulse.Data.Tests/RetentionTests.cs::Deletes_in_batches
+  - test: tests/AdoPulse.Data.Tests/DatabaseOptionsTests.cs::Retention_defaults_are_90_and_30_days
+  - test: tests/AdoPulse.Api.Tests/DatabaseStartupTests.cs::Runs_daily_retention_in_the_background
+- Notes: Criteria changed during the build by the user's decision (option C, 2026-11-14): the original criteria required SQL Server and SQLite migration sets. The license check of shipped packages found two Microsoft-licensed native packages behind the SQL Server driver, so SQL Server is deferred to F-065 (docs/adr/0005-sqlite-only-for-now.md). The earlier draft's SQL Server checks were removed with the provider. Dependencies: Microsoft.EntityFrameworkCore and .Sqlite 10.0.15 (MIT; SQLitePCLRaw 2.1.13, Apache-2.0), .Design 10.0.15 (MIT, design-time only, not shipped), dotnet-ef 10.0.15 (local tool). The API ships 12 third-party packages: 8 MIT, 4 Apache-2.0. Security check: no high or medium findings; low notes for F-064 (absolute database path under IIS, folder permissions for the SQLite file).
 
 ## F-023: Collector scheduler
 - Status: planned
@@ -584,6 +614,14 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Acceptance:
   - [ ] Refine at start
 - Evidence:
+
+## F-065: SQL Server provider
+- Status: deferred
+- Phase: 6
+- Acceptance:
+  - [ ] Refine at start: resolve the licensing question in docs/adr/0005-sqlite-only-for-now.md first (legal approval for Microsoft.Data.SqlClient.SNI.runtime and Microsoft.Identity.Client.NativeInterop, or exclude the broker and prove connections against a real SQL Server); then add SqlServerAdoPulseDbContext with its own migration set, a model check, and tests against a SQL Server container
+- Evidence:
+- Notes: Deferred from F-022 on 2026-11-14 (user decision, option C).
 
 ## F-064: Packaging for IIS, container, and reverse proxy
 - Status: planned

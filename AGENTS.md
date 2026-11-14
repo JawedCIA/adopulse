@@ -45,7 +45,7 @@ At most two features may be `in-progress` at once.
 | Area | Choice |
 |---|---|
 | Backend | .NET 10 (LTS), ASP.NET Core minimal APIs, C# with nullable enabled |
-| Data | EF Core; SQL Server and SQLite first, PostgreSQL later |
+| Data | EF Core; SQLite now, SQL Server after a licensing review (ADR 0005), PostgreSQL later |
 | Live updates | SignalR |
 | Frontend | React 19, TypeScript (strict), Vite |
 | UI | Tailwind CSS, shadcn/ui components (copied into the repo) |

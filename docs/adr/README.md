@@ -8,3 +8,4 @@ One file per decision: `NNNN-short-title.md` with Status, Date, Context, Decisio
 | 0002 | Mock-first development |
 | 0003 | Collector runs in-process by default, standalone optionally |
 | 0004 | License exceptions for the Inter font and build-time tools |
+| 0005 | SQLite only for now; SQL Server deferred pending a licensing review |
