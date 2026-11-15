@@ -604,15 +604,42 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
 
 ## F-027: Local accounts with username and password
+- Status: in-progress
+- Phase: 2
+- Acceptance:
+  - [ ] `Auth:Mode` = `LocalAccounts` with a Users table (new SQLite migration): username (1-64 characters: letters, digits, `.`, `_`, `-`, `@`; unique regardless of case), password hash, roles (Viewer, Operator, Admin; a role includes the roles below it), enabled, must-change-password, failed-attempt count, lockout end, a security stamp that changes on any security-relevant change, a version for optimistic concurrency, and created, updated, and last sign-in times; in this mode roles come only from this table
+  - [ ] Passwords are hashed with ASP.NET Core's PasswordHasher (PBKDF2; part of the shared framework, no new package) and rehashed on sign-in when the hasher asks; 12-128 characters (`Auth:LocalAccounts:MinimumPasswordLength`, never below 8); rejected when they contain the username, are one repeated character, or appear in an optional blocklist file (`Auth:LocalAccounts:BlockedPasswordsPath`, one per line, case-insensitive), because an air-gapped install cannot query a breach service; errors are per field and never repeat the password
+  - [ ] `POST /api/auth/sign-in` (anonymous, antiforgery header) returns 204 and sets the session cookie; an unknown user, a wrong password, a disabled account, and a locked account all get the same 401 problem with the same message, and an unknown user still costs one hash; after 5 consecutive failures (configurable) the account locks for 15 minutes (configurable), and a success resets the count
+  - [ ] The session cookie is HttpOnly, SameSite=Strict, and Secure outside Development, where it is named `__Host-AdoPulse`; it holds only the user id and security stamp, encrypted with Data Protection; sliding idle timeout 30 minutes and absolute lifetime 12 hours (both configurable); it is checked against the database on every request, so disabling a user, changing their roles, or changing or resetting their password ends existing sessions; the API answers a 401 problem (never a redirect) whose type tells the web app to show the sign-in form; `POST /api/auth/sign-out` (signed in, antiforgery header) clears the cookie
+  - [ ] Users created or reset by an Admin must change their password at the next sign-in; until then only `GET /api/me`, `POST /api/me/password`, and sign-out work (403 problem otherwise); `POST /api/me/password` requires the current password, applies the password rules, and ends the user's other sessions
+  - [ ] `AdoPulse.Api create-admin --username <name>` reads the password from stdin (never from an argument or environment variable), applies the password rules, refuses an existing username, creates an enabled Admin, exits non-zero with a clear message on error, works in any auth mode, and is audited with the actor `command-line`
+  - [ ] `/api/admin/users` lists, creates, updates (roles, enabled), resets the password of, and deletes users (Admin, antiforgery header, 409 on a stale version, per-field errors); Admins cannot disable, demote, or delete themselves, and nobody can remove the last enabled Admin; responses never include the hash or the stamp
+  - [ ] Sign-in has its own rate limit per client IP (default 10 per minute, configurable) on top of the global limit; sign-in succeeded, failed, and locked out, sign-out, password changes, and every user change are audited with who, what, when, and client IP; a failed attempt records the username only when it matches an account; a log-capture test proves a sentinel password never appears in logs, responses, audit entries, or exception messages across sign-in, create, reset, change, and create-admin
+  - [ ] Web: in LocalAccounts mode a sign-in page appears when sign-in is required and then returns to the page that was asked for; a forced password-change page; a header user menu with the user's name and, in LocalAccounts mode, Sign out; loading, empty, error, and data states each have a test, and the pages are axe-clean
+  - [ ] AGENTS.md and docs/SECURITY.md allow exactly one more anonymous endpoint, `POST /api/auth/sign-in`, registered only in LocalAccounts mode, and the endpoint test enforces it; `scripts/dev-stack.sh --local-accounts` runs the API in LocalAccounts mode and prints a one-time Admin password
+- Evidence:
+- Notes: Requested 2026-11-15 so AdoPulse can be used outside a Windows domain; form login with a session cookie rather than HTTP Basic (no logout, password on every request). SSO (OIDC) builds on the same session later. Criteria refined and approved 2026-11-15, including the anonymous sign-in endpoint (a change to the security non-negotiables) and moving the Users page to F-028.
+
+## F-028: Users page for local accounts
 - Status: planned
 - Phase: 2
 - Acceptance:
-  - [ ] Refine at start: `Auth:Mode` = `LocalAccounts` with a sign-in page, an HttpOnly, Secure, SameSite=Strict session cookie, sign-out, and sliding expiry
-  - [ ] Refine at start: passwords hashed with ASP.NET Core's PasswordHasher (PBKDF2), a minimum length and breached-pattern checks, lockout after repeated failures, and the same error for an unknown user and a wrong password
-  - [ ] Refine at start: a `create-admin` command creates the first Admin; Admins manage users and roles
-  - [ ] Refine at start: login is rate-limited and audit-logged; no password ever appears in logs or responses
+  - [ ] Settings > Users (Admin) lists local users and supports add, edit roles, enable or disable, reset password, and delete with a confirmation, using the F-027 API, with inline validation errors from the API
+  - [ ] The rules F-027 enforces (no self-demotion, the last Admin) are explained in the UI when the API refuses
+  - [ ] Shown only in LocalAccounts mode; loading, empty, error, and data states each have a test, and the page is axe-clean
 - Evidence:
-- Notes: Requested 2026-11-15 so AdoPulse can be used outside a Windows domain; form login with a session cookie rather than HTTP Basic (no logout, password on every request). SSO (OIDC) builds on the same session later.
+- Notes: Split from F-027 on 2026-11-15 to keep F-027 reviewable.
+
+## F-029: Automatic collection discovery
+- Status: planned
+- Phase: 2
+- Acceptance:
+  - [ ] Refine at start, after the endpoint is confirmed: the Azure DevOps Server REST operation that lists project collections (method, URL, api-version, response fields, required permission) is confirmed from an official source or a masked response captured from a real server, and recorded in docs/MOCK-ADO.md
+  - [ ] Refine at start: the mock serves that operation from its scenario, including a permission-denied case
+  - [ ] Refine at start: a Server profile may leave Collections empty, meaning every collection the account can see; the F-021 client discovers them and refreshes the list on a schedule
+  - [ ] Refine at start: when discovery is denied or unavailable, Settings says so and asks for the collections to be entered; Azure DevOps Services profiles never ask for collections (the organization is in the URL, F-062)
+- Evidence:
+- Notes: Requested 2026-11-15 after the F-020 UI review. Blocked until the collections-list endpoint is confirmed: it was not found in Microsoft's REST 7.0 reference (the pages tried return 404, and the Core index lists only projects and teams), and the project rules forbid building on unconfirmed ADO behavior. Until then Collections stays required (F-020).
 
 # Phase 3: Ops board
 
