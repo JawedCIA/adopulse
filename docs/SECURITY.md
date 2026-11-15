@@ -28,7 +28,20 @@ AdoPulse holds credentials to Azure DevOps and shows data about pipelines, peopl
 - **On-prem:** Negotiate (Kerberos, NTLM fallback) on IIS or Kestrel.
 - **Cloud and container:** OpenID Connect (Entra ID or any OIDC provider), later phase.
 - **Development only:** a local mode with a fixed dev user. The app refuses to start in this mode when the environment is not Development.
-- Health probes (`/health/live`, `/health/ready`) are the only anonymous endpoints and return no internal details.
+- **Local accounts:** username and password with a session cookie (F-027, planned).
+- Health probes (`/health/live`, `/health/ready`) are the only anonymous endpoints. They answer GET and HEAD only, return just the status word, and are not rate-limited.
+
+How F-025 implements this (`src/AdoPulse.Api/Auth`):
+
+| Setting | Meaning |
+|---|---|
+| `Auth:Mode` | `Negotiate` or `DevelopmentLocal`. Anything else, or DevelopmentLocal outside the Development environment, fails startup with a specific error. |
+| `Auth:Roles:Viewer`, `:Operator`, `:Admin` | Lists of groups (names like `DOMAIN\Group`, or SIDs) granting each role, matched case-insensitively. |
+| `Auth:DevelopmentUser:Name`, `:Roles` | Who DevelopmentLocal signs in as (Development only; `appsettings.Development.json` uses `developer` with Admin). |
+
+- Groups come from the signed-in identity: SIDs and their `DOMAIN\Group` names on Windows, role claims from Kerberos with LDAP on Linux. Group lookup on Linux needs LDAP configured on the host; OIDC (later) is the simpler path for containers.
+- Roles are only ever issued by the mapping; any role claim arriving with the sign-in is discarded.
+- `GET /api/me` (Viewer) returns the user's name and roles, for the UI to show or hide features.
 
 ### Authorization
 
@@ -38,7 +51,7 @@ AdoPulse holds credentials to Azure DevOps and shows data about pipelines, peopl
 | Operator | Viewer, plus acknowledge alerts and trigger a manual refresh |
 | Admin | Everything, plus manage connection profiles, settings, and see named user activity |
 
-Roles map from AD or OIDC groups in configuration. Every endpoint and hub method has an explicit policy. A fallback policy requires an authenticated user, so a forgotten attribute fails closed.
+Roles map from AD or OIDC groups in configuration. Every endpoint and hub method has an explicit policy. A fallback policy requires an authenticated user, so a forgotten attribute fails closed. A test enumerates every endpoint and fails the build if one lacks an explicit policy, if anything but the health probes is anonymous, or if a state-changing endpoint skips the antiforgery check.
 
 ### Secrets
 
@@ -75,8 +88,9 @@ Roles map from AD or OIDC groups in configuration. Every endpoint and hub method
 
 If a UI library needs inline styles, solve it with a nonce or a hash, never by adding `'unsafe-inline'` to script-src.
 
-- Rate limiting on API and hub endpoints (built-in middleware).
-- State-changing endpoints require an antiforgery token or a custom header that a cross-site form can't send.
+- Rate limiting on API and hub endpoints (built-in middleware): one global fixed window per signed-in user, or per client IP when anonymous (`RateLimiting:PermitLimit`, default 600, per `RateLimiting:WindowSeconds`, default 60). Rejections are 429 problems with `Retry-After`. Behind a proxy, configure forwarded headers so the client IP is real (F-064).
+- State-changing endpoints require an antiforgery token or a custom header that a cross-site form can't send: the API requires `X-AdoPulse-Request: 1` (`.RequireAntiforgeryHeader()`), and the frontend's API client must send it.
+- HSTS is sent over HTTPS only, and never in Development.
 - CORS is off by default (same origin). If enabled, origins are listed explicitly.
 - Errors use ProblemDetails. Stack traces and exception messages are shown only in Development.
 

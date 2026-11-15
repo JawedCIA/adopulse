@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- Host: dashboard API, SignalR hubs, auth, serves the built SPA. Endpoints arrive with their features. -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../AdoPulse.Core/AdoPulse.Core.csproj" />
     <ProjectReference Include="../AdoPulse.AzureDevOps/AdoPulse.AzureDevOps.csproj" />
     <ProjectReference Include="../AdoPulse.Data/AdoPulse.Data.csproj" />

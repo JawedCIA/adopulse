@@ -38,10 +38,11 @@ Agreed on 2026-11-14: the shortest path to a live, visible Ops board, so the UI 
 3. F-022 storage and migrations
 4. F-025 authentication, authorization, and security headers
 5. F-020 connection profiles and secret protection (UI checkpoint: connection selector and Settings against the mock)
-6. F-021 typed ADO client with resilience and capability probe
-7. F-023 collector scheduler
-8. F-024 dashboard API and typed frontend contract
-9. F-030 agents and pools board
+6. F-027 local accounts with username and password (added 2026-11-15, so the app works outside a Windows domain)
+7. F-021 typed ADO client with resilience and capability probe
+8. F-023 collector scheduler
+9. F-024 dashboard API and typed frontend contract
+10. F-030 agents and pools board
 
 After that: F-003 (local environment), the remaining mock features (F-013 to F-017), and the rest of the Ops board, ordered when F-030 is done.
 
@@ -485,14 +486,44 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
 
 ## F-025: Authentication, authorization, and security headers
-- Status: planned
+- Status: done
 - Phase: 2
 - Acceptance:
-  - [ ] Negotiate (Windows) auth and a Development-only local mode that refuses to start outside Development
-  - [ ] Viewer, Operator, and Admin policies mapped from configured groups; every endpoint has an explicit policy
-  - [ ] CSP, HSTS, X-Content-Type-Options, frame-ancestors, Referrer-Policy set as in docs/SECURITY.md
-  - [ ] Rate limiting on API and hub endpoints
+  - [x] `Auth:Mode` selects `Negotiate` (Windows auth on IIS or Kestrel) or `DevelopmentLocal` (a fixed dev user with configurable roles); DevelopmentLocal refuses to start outside the Development environment, and an unknown mode fails startup with a specific error
+  - [x] Unauthenticated requests get 401 (with `WWW-Authenticate: Negotiate` in Negotiate mode); a fallback policy requires an authenticated user, so an endpoint without a policy fails closed
+  - [x] Viewer, Operator, and Admin policies are mapped from configured groups (`Auth:Roles:Viewer`, `:Operator`, `:Admin`), matched case-insensitively; Admin includes Operator, which includes Viewer; a signed-in user in no mapped group gets 403
+  - [x] `GET /api/me` (Viewer) returns the user's display name and roles; anonymous `GET /health/live` and `GET /health/ready` return only a status
+  - [x] A test enumerates every endpoint and fails if one lacks an explicit policy, if any endpoint other than the health probes allows anonymous access, or if a state-changing endpoint lacks the antiforgery header check
+  - [x] Every response, including errors, carries the CSP, X-Content-Type-Options, Referrer-Policy, and Permissions-Policy values from docs/SECURITY.md (frame-ancestors is in the CSP); HSTS is sent only outside Development
+  - [x] Requests are rate-limited per user (per IP when anonymous) with configurable limits, answering 429 with Retry-After; the limiter is global, so SignalR hubs (F-026) are covered
+  - [x] Errors are ProblemDetails; outside Development they contain no exception messages or stack traces
 - Evidence:
+  - test: tests/AdoPulse.Api.Tests/Security/AuthModeTests.cs::Development_local_mode_signs_in_the_configured_dev_user
+  - test: tests/AdoPulse.Api.Tests/Security/AuthModeTests.cs::Development_local_mode_refuses_to_start_outside_development
+  - test: tests/AdoPulse.Api.Tests/Security/AuthModeTests.cs::Unknown_or_missing_mode_fails_startup_with_a_specific_error
+  - test: tests/AdoPulse.Api.Tests/Security/AuthModeTests.cs::Development_user_roles_must_be_known_roles
+  - test: tests/AdoPulse.Api.Tests/Security/AuthModeTests.cs::Negotiate_mode_challenges_unauthenticated_requests
+  - test: tests/AdoPulse.Api.Tests/Security/RoleTests.cs::Configured_groups_map_to_roles_with_the_hierarchy
+  - test: tests/AdoPulse.Api.Tests/Security/RoleTests.cs::Membership_in_several_groups_gives_the_union_of_roles
+  - test: tests/AdoPulse.Api.Tests/Security/RoleTests.cs::A_signed_in_user_in_no_mapped_group_gets_403
+  - test: tests/AdoPulse.Api.Tests/Security/RoleTests.cs::Policies_follow_the_role_hierarchy
+  - test: tests/AdoPulse.Api.Tests/Security/RoleTests.cs::Role_claims_cannot_be_injected_through_the_sign_in
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Health_probes_are_anonymous_and_return_only_a_status
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Health_probes_never_answer_state_changing_methods
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_are_anonymous
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_state_changing_endpoint_requires_the_antiforgery_header
+  - test: tests/AdoPulse.Api.Tests/Security/AntiforgeryHeaderTests.cs::Requests_with_the_header_pass
+  - test: tests/AdoPulse.Api.Tests/Security/AntiforgeryHeaderTests.cs::Requests_without_the_header_are_rejected_with_a_problem
+  - test: tests/AdoPulse.Api.Tests/Security/SecurityHeadersTests.cs::Every_response_carries_the_security_headers
+  - test: tests/AdoPulse.Api.Tests/Security/SecurityHeadersTests.cs::Hsts_is_sent_over_https_only_outside_development
+  - test: tests/AdoPulse.Api.Tests/Security/RateLimitTests.cs::Requests_beyond_the_limit_get_429_with_retry_after
+  - test: tests/AdoPulse.Api.Tests/Security/RateLimitTests.cs::Each_user_has_their_own_limit
+  - test: tests/AdoPulse.Api.Tests/Security/RateLimitTests.cs::Anonymous_requests_are_limited_too
+  - test: tests/AdoPulse.Api.Tests/Security/RateLimitTests.cs::Health_probes_are_not_rate_limited
+  - test: tests/AdoPulse.Api.Tests/Security/ProblemDetailsTests.cs::Unhandled_errors_are_problem_details_without_internals
+  - test: tests/AdoPulse.Api.Tests/Security/ProblemDetailsTests.cs::Status_code_errors_are_problem_details
+  - test: tests/AdoPulse.Api.Tests/Security/ProblemDetailsTests.cs::Forbidden_is_a_problem_too
+- Notes: Dependency Microsoft.AspNetCore.Authentication.Negotiate 10.0.15 (MIT; brings System.DirectoryServices.Protocols and Microsoft.AspNetCore.Connections.Abstractions, MIT). The API ships 14 third-party packages: 10 MIT, 4 Apache-2.0. Tests run on the in-memory TestServer, which lacks the per-connection item store Negotiate needs; the test factory supplies one (test-only). Real Kestrel was checked by hand: 401 with WWW-Authenticate: Negotiate, all headers, healthy probes. Health probes answer GET and HEAD only. Security review: no high or medium findings; low notes (case-sensitive rate-limit partitions, forwarded headers and HTTPS-only NTLM for F-064). appsettings.Development.json uses DevelopmentLocal (developer, Admin) and MigrateOnStartup.
 
 ## F-026: Live updates over SignalR
 - Status: planned
@@ -501,6 +532,17 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] Hub pushes agent, queue, and run deltas after each collector cycle
   - [ ] Client reconnects with backoff and falls back to polling; UI shows connection state
 - Evidence:
+
+## F-027: Local accounts with username and password
+- Status: planned
+- Phase: 2
+- Acceptance:
+  - [ ] Refine at start: `Auth:Mode` = `LocalAccounts` with a sign-in page, an HttpOnly, Secure, SameSite=Strict session cookie, sign-out, and sliding expiry
+  - [ ] Refine at start: passwords hashed with ASP.NET Core's PasswordHasher (PBKDF2), a minimum length and breached-pattern checks, lockout after repeated failures, and the same error for an unknown user and a wrong password
+  - [ ] Refine at start: a `create-admin` command creates the first Admin; Admins manage users and roles
+  - [ ] Refine at start: login is rate-limited and audit-logged; no password ever appears in logs or responses
+- Evidence:
+- Notes: Requested 2026-11-15 so AdoPulse can be used outside a Windows domain; form login with a session cookie rather than HTTP Basic (no logout, password on every request). SSO (OIDC) builds on the same session later.
 
 # Phase 3: Ops board
 

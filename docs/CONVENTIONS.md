@@ -37,7 +37,8 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 ### API design
 
 - Minimal APIs grouped by feature: `app.MapGroup("/api/agents").MapAgentEndpoints()`.
-- Every endpoint: explicit `RequireAuthorization(policy)`, typed results (`Results<Ok<T>, NotFound, ProblemHttpResult>`), OpenAPI metadata.
+- Every endpoint: explicit `RequireAuthorization(AppPolicies.Viewer | Operator | Admin)`, typed results (`Results<Ok<T>, NotFound, ProblemHttpResult>`), OpenAPI metadata. Endpoints that change state also call `.RequireAntiforgeryHeader()`. A test enumerates every endpoint and enforces both.
+- Integration tests sign users in with the test-only `TestSignInHandler` (headers `X-Test-User`, `X-Test-Groups`) through `ApiFactory.CreateClientAs(...)`; never add a test-only path to production code.
 - Routes are lowercase, plural nouns: `/api/pools/{poolId}/agents`.
 - Lists are paged with `limit` (max enforced) and a cursor; never return unbounded lists.
 - Errors are ProblemDetails.

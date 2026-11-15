@@ -143,6 +143,13 @@ In every mode the API serves the built SPA from `wwwroot`, so there is one artif
 
 Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md.
 
+## Dashboard API endpoints
+
+| Endpoint | Policy | Feature |
+|---|---|---|
+| `GET /api/me` | Viewer | F-025 |
+| `GET /health/live`, `GET /health/ready` | anonymous (probes only) | F-025 |
+
 ## Configuration
 
 Standard ASP.NET Core configuration (appsettings, environment variables, command line). Every options class is validated at startup (`ValidateDataAnnotations` plus custom validators, `ValidateOnStart`), so a bad config fails fast with a clear message instead of failing later at 3 a.m.
