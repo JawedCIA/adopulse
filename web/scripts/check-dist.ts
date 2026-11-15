@@ -19,6 +19,12 @@ export const JS_URL_ALLOWLIST: readonly string[] = [
   'http://localhost',
   // React Router: documentation link inside a developer error message.
   'https://reactrouter.com/en/main/routers/picking-a-router.',
+  // zod: $schema identifiers it writes into generated JSON Schema; never requested.
+  'https://json-schema.org/draft/2020-12/schema',
+  'http://json-schema.org/draft-07/schema#',
+  'http://json-schema.org/draft-04/schema#',
+  // zod: its IPv6 check parses this string locally with new URL(); nothing is requested.
+  'http://[${e}]',
 ];
 
 function isAllowed(url: string, allowlist: readonly string[]): boolean {

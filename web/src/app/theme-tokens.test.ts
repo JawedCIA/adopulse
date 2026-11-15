@@ -70,16 +70,21 @@ describe('dependencies', () => {
       dependencies: Record<string, string>;
     };
 
-    expect(Object.keys(pkg.dependencies).sort()).toEqual([
-      '@fontsource-variable/inter',
-      '@radix-ui/react-slot',
-      'class-variance-authority',
-      'clsx',
-      'lucide-react',
-      'react',
-      'react-dom',
-      'react-router',
-      'tailwind-merge',
-    ]);
+    expect(Object.keys(pkg.dependencies).sort()).toEqual(
+      [
+        '@fontsource-variable/inter',
+        '@radix-ui/react-slot',
+        'class-variance-authority',
+        'clsx',
+        'lucide-react',
+        'react',
+        'react-dom',
+        'react-router',
+        'tailwind-merge',
+        // Added later by F-020 with approval (data fetching and API validation); F-005 itself added none.
+        '@tanstack/react-query',
+        'zod',
+      ].sort(),
+    );
   });
 });

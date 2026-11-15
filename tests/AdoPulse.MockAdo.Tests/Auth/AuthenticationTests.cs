@@ -62,11 +62,10 @@ public sealed class AuthenticationTests(MockAdoFactory factory) : IClassFixture<
     }
 
     [Fact]
-    public void Mock_refuses_to_start_without_a_pat()
+    public async Task Mock_refuses_to_start_without_a_pat()
     {
-        using var unconfigured = new MockAdoFactoryWithoutPat();
-
-        var error = Assert.Throws<OptionsValidationException>(() => unconfigured.CreateClient());
+        var error = Assert.IsType<OptionsValidationException>(
+            await StartupProbe.StartAsync(pat: null, adminKey: MockAdoFactory.TestAdminKey));
 
         Assert.Contains("MockAdo:Pat", error.Message, StringComparison.Ordinal);
     }

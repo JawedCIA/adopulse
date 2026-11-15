@@ -27,3 +27,26 @@ export function writeThemePreference(preference: ThemePreference): void {
     // Not persisting is acceptable: the choice still applies for this visit.
   }
 }
+
+/** The connection the header selector last used (an id, not a secret). */
+export const CONNECTION_STORAGE_KEY = 'adopulse.connection';
+
+export function readConnectionPreference(): string | null {
+  try {
+    return window.localStorage.getItem(CONNECTION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function writeConnectionPreference(connectionId: string | null): void {
+  try {
+    if (connectionId === null) {
+      window.localStorage.removeItem(CONNECTION_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(CONNECTION_STORAGE_KEY, connectionId);
+    }
+  } catch {
+    // Not persisting is acceptable: the choice still applies for this visit.
+  }
+}

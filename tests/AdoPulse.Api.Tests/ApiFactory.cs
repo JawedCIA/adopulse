@@ -22,11 +22,16 @@ public sealed class ApiFactory(
 {
     public const string ThrowPath = "/__test/throw";
 
+    /// <summary>The client address every in-memory request comes from (a documentation address, RFC 5737).</summary>
+    public static readonly System.Net.IPAddress ClientAddress = System.Net.IPAddress.Parse("192.0.2.10");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("ConnectionStrings:AdoPulse", database.ConnectionString);
+        builder.UseSetting("DataProtection:KeysPath", System.IO.Path.Combine(database.Folder, "keys"));
+        builder.UseSetting("DataProtection:CertificatePath", TestCertificate.PfxPath);
         builder.UseSetting("Auth:Mode", "Negotiate");
         builder.UseSetting("Auth:Roles:Viewer:0", "CONTOSO\\AdoPulse-Viewers");
         builder.UseSetting("Auth:Roles:Operator:0", "CONTOSO\\AdoPulse-Operators");
@@ -68,8 +73,8 @@ public sealed class ApiFactory(
             TextWriter.Null, TextWriter.Null, TestContext.Current.CancellationToken);
 
     /// <summary>
-    /// Test-host plumbing: gives each request the per-connection item store Kestrel provides
-    /// (Negotiate needs it; the in-memory TestServer lacks it), and adds a route that throws,
+    /// Test-host plumbing: gives each request the per-connection item store and client address Kestrel
+    /// provides (Negotiate and auditing need them; the in-memory TestServer lacks them), and adds a route that throws,
     /// only in tests, to prove error responses leak nothing.
     /// </summary>
     private sealed class ThrowingRouteStartupFilter : IStartupFilter
@@ -79,6 +84,7 @@ public sealed class ApiFactory(
             app.Use((HttpContext context, RequestDelegate nextMiddleware) =>
             {
                 context.Features.Set<IConnectionItemsFeature>(context.Features.Get<IConnectionItemsFeature>() ?? new ConnectionItems());
+                context.Connection.RemoteIpAddress ??= ClientAddress;
                 return nextMiddleware(context);
             });
             next(app);

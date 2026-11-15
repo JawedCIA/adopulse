@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter';
 import './app/theme.css';
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter } from 'react-router';
@@ -14,10 +15,16 @@ if (container === null) {
   throw new Error('index.html is missing the #root element');
 }
 
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+});
+
 createRoot(container).render(
   <StrictMode>
-    <ThemeProvider>
-      <RouterProvider router={createBrowserRouter(routes)} />
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider>
+        <RouterProvider router={createBrowserRouter(routes)} />
+      </ThemeProvider>
+    </QueryClientProvider>
   </StrictMode>,
 );

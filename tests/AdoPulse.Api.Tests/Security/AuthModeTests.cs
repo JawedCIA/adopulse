@@ -29,39 +29,36 @@ public sealed class AuthModeTests
     [Theory]
     [InlineData("Production")]
     [InlineData("Staging")]
-    public void Development_local_mode_refuses_to_start_outside_development(string environment)
+    public async Task Development_local_mode_refuses_to_start_outside_development(string environment)
     {
-        using var api = new TestApi(new Dictionary<string, string?> { ["Auth:Mode"] = "DevelopmentLocal" }, environment, testSignIn: false);
+        var error = await StartupProbe.StartAsync(new Dictionary<string, string?> { ["Auth:Mode"] = "DevelopmentLocal" }, environment);
 
-        var error = Assert.Throws<OptionsValidationException>(() => api.Factory.CreateClient());
-
-        Assert.Contains("DevelopmentLocal is only allowed in the Development environment", error.Message, StringComparison.Ordinal);
+        var validation = Assert.IsType<OptionsValidationException>(error);
+        Assert.Contains("DevelopmentLocal is only allowed in the Development environment", validation.Message, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("Basic")]
     [InlineData("")]
-    public void Unknown_or_missing_mode_fails_startup_with_a_specific_error(string mode)
+    public async Task Unknown_or_missing_mode_fails_startup_with_a_specific_error(string mode)
     {
-        using var api = new TestApi(new Dictionary<string, string?> { ["Auth:Mode"] = mode }, testSignIn: false);
+        var error = await StartupProbe.StartAsync(new Dictionary<string, string?> { ["Auth:Mode"] = mode });
 
-        var error = Assert.Throws<OptionsValidationException>(() => api.Factory.CreateClient());
-
-        Assert.Contains("Auth:Mode", error.Message, StringComparison.Ordinal);
+        var validation = Assert.IsType<OptionsValidationException>(error);
+        Assert.Contains("Auth:Mode", validation.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Development_user_roles_must_be_known_roles()
+    public async Task Development_user_roles_must_be_known_roles()
     {
-        using var api = new TestApi(new Dictionary<string, string?>
+        var error = await StartupProbe.StartAsync(new Dictionary<string, string?>
         {
             ["Auth:Mode"] = "DevelopmentLocal",
             ["Auth:DevelopmentUser:Roles:0"] = "Superuser",
-        }, environment: "Development", testSignIn: false);
+        }, environment: "Development");
 
-        var error = Assert.Throws<OptionsValidationException>(() => api.Factory.CreateClient());
-
-        Assert.Contains("Auth:DevelopmentUser:Roles", error.Message, StringComparison.Ordinal);
+        var validation = Assert.IsType<OptionsValidationException>(error);
+        Assert.Contains("Auth:DevelopmentUser:Roles", validation.Message, StringComparison.Ordinal);
     }
 
     [Fact]

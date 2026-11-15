@@ -12,6 +12,31 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<CollectorRun> CollectorRuns => Set<CollectorRun>();
 
+    public DbSet<ConnectionProfile> ConnectionProfiles => Set<ConnectionProfile>();
+
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        RefuseAuditChanges();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        RefuseAuditChanges();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // The audit log is append-only through the app.
+    private void RefuseAuditChanges()
+    {
+        if (ChangeTracker.Entries<AuditEntry>().Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+        {
+            throw new InvalidOperationException("Audit entries are append-only: they cannot be changed or deleted.");
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -25,6 +50,30 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             snapshot.Property(s => s.Version).HasMaxLength(64);
             snapshot.HasIndex(s => s.CapturedAt);
             snapshot.HasIndex(s => new { s.ProfileId, s.Collection, s.PoolId, s.CapturedAt });
+        });
+
+        modelBuilder.Entity<ConnectionProfile>(profile =>
+        {
+            profile.Property(p => p.Name).HasMaxLength(100);
+            profile.Property(p => p.Kind).HasMaxLength(16);
+            profile.Property(p => p.BaseUrl).HasMaxLength(2048);
+            profile.Property(p => p.ApiVersion).HasMaxLength(16);
+            profile.Property(p => p.AuthMode).HasMaxLength(32);
+            profile.Property(p => p.ProtectedSecret).HasMaxLength(8192);
+            profile.Property(p => p.TrustedCaBundlePath).HasMaxLength(1024);
+            profile.Property(p => p.Version).IsConcurrencyToken();
+            profile.HasIndex(p => p.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<AuditEntry>(entry =>
+        {
+            entry.Property(e => e.Actor).HasMaxLength(256);
+            entry.Property(e => e.Action).HasMaxLength(64);
+            entry.Property(e => e.TargetType).HasMaxLength(64);
+            entry.Property(e => e.TargetId).HasMaxLength(64);
+            entry.Property(e => e.ClientIp).HasMaxLength(64);
+            entry.Property(e => e.Details).HasMaxLength(2000);
+            entry.HasIndex(e => e.At);
         });
 
         modelBuilder.Entity<CollectorRun>(run =>

@@ -9,15 +9,13 @@ namespace AdoPulse.Api.Tests;
 public sealed class DatabaseStartupTests
 {
     [Fact]
-    public void App_refuses_to_start_with_pending_migrations_and_names_the_command()
+    public async Task App_refuses_to_start_with_pending_migrations_and_names_the_command()
     {
-        using var database = new TestDatabaseFile();
-        using var factory = new ApiFactory(database);
+        var error = await StartupProbe.StartAsync(new Dictionary<string, string?> { ["Database:MigrateOnStartup"] = "false" });
 
-        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
-
-        Assert.Contains("AdoPulse.Api migrate", error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain(database.Path, error.Message, StringComparison.Ordinal);
+        var pending = Assert.IsType<InvalidOperationException>(error);
+        Assert.Contains("AdoPulse.Api migrate", pending.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("adopulse.db", pending.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -45,14 +43,12 @@ public sealed class DatabaseStartupTests
     }
 
     [Fact]
-    public void Unknown_provider_stops_startup_with_a_specific_error()
+    public async Task Unknown_provider_stops_startup_with_a_specific_error()
     {
-        using var database = new TestDatabaseFile();
-        using var factory = new ApiFactory(database, new Dictionary<string, string?> { ["Database:Provider"] = "Oracle" });
+        var error = await StartupProbe.StartAsync(new Dictionary<string, string?> { ["Database:Provider"] = "Oracle" });
 
-        var error = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
-
-        Assert.Contains("Database:Provider must be Sqlite", error.Message, StringComparison.Ordinal);
+        var validation = Assert.IsType<OptionsValidationException>(error);
+        Assert.Contains("Database:Provider must be Sqlite", validation.Message, StringComparison.Ordinal);
     }
 
     [Fact]

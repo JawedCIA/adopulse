@@ -172,21 +172,19 @@ public sealed class ControlEndpointTests : IDisposable
     }
 
     [Fact]
-    public void Mock_refuses_to_start_without_an_admin_key()
+    public async Task Mock_refuses_to_start_without_an_admin_key()
     {
-        using var unconfigured = new MockAdoFactoryWithoutAdminKey();
-
-        var error = Assert.Throws<OptionsValidationException>(() => unconfigured.CreateClient());
+        var error = Assert.IsType<OptionsValidationException>(
+            await StartupProbe.StartAsync(pat: MockAdoFactory.TestPat, adminKey: null));
 
         Assert.Contains("MockAdo:AdminKey", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void Mock_refuses_to_start_when_the_admin_key_equals_the_pat()
+    public async Task Mock_refuses_to_start_when_the_admin_key_equals_the_pat()
     {
-        using var shared = new MockAdoFactoryWithSharedSecret();
-
-        var error = Assert.Throws<OptionsValidationException>(() => shared.CreateClient());
+        var error = Assert.IsType<OptionsValidationException>(
+            await StartupProbe.StartAsync(pat: MockAdoFactory.TestPat, adminKey: MockAdoFactory.TestPat));
 
         Assert.Contains("MockAdo:AdminKey must differ from MockAdo:Pat", error.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(MockAdoFactory.TestPat, error.Message, StringComparison.Ordinal);

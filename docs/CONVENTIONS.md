@@ -79,6 +79,8 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 
 - Feature folders under `src/features/<name>/` holding components, hooks, API calls, and tests together.
 - Server state only through TanStack Query hooks (`useAgents`, `usePipelineRuns`). No fetching in components or effects.
+- All API calls go through `src/lib/api-client.ts` (`apiRequest`): it sends `X-AdoPulse-Request: 1` on changes, validates responses with zod, and turns ProblemDetails into `ApiError` with `fieldErrors` for forms.
+- Component tests fake the API with MSW (`src/test/msw.ts`); unhandled requests fail the test (`onUnhandledFrame: 'error'`, msw 3).
 - Local UI state with `useState`/`useReducer`. No global state library unless an ADR says so.
 - API types come from the generated OpenAPI types; responses are parsed with zod schemas at the boundary.
 - Function components only. Props typed with a `type`, not `interface`, unless extending.

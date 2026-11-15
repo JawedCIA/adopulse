@@ -59,6 +59,8 @@ A profile describes one Azure DevOps target:
 
 Profiles live in the database and can be seeded from configuration for unattended installs.
 
+F-020 details: `api-version` is `7.0` and auth is `Integrated` or `Pat` until F-062 adds Services, Entra ID, and `7.1`. Base URLs must be https, except http to a loopback host (the mock) in the Development environment; credentials, query strings, and fragments are rejected. Collection names use letters, digits, spaces, `-`, `_`, and `.` (1-64, not starting or ending with `.`), a conservative rule until Microsoft's exact rules are confirmed. `Connections:Seed:N:Name`, `Kind`, `BaseUrl`, `Collections:M`, `ApiVersion`, `AuthMode`, `Secret`, and `TrustedCaBundlePath` create a profile at startup only when its name is new; an invalid seed stops startup. Deleting a profile keeps its collected history until retention removes it.
+
 ### Capability detection
 
 On save and then daily, the probe calls a few cheap endpoints and records what works: build, distributed task, work items, Analytics OData, test, git, and for on-prem the optional activity log SQL connection. Features that need a missing capability are hidden in the UI with a short explanation, never shown as broken.
@@ -148,6 +150,9 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 | Endpoint | Policy | Feature |
 |---|---|---|
 | `GET /api/me` | Viewer | F-025 |
+| `GET /api/connections` (id and name) | Viewer | F-020 |
+| `GET /api/admin/connections`, `GET /api/admin/connections/{id}` | Admin | F-020 |
+| `POST /api/admin/connections`, `PUT /api/admin/connections/{id}`, `DELETE /api/admin/connections/{id}?version=` | Admin, antiforgery header; body at most 64 KB (413 beyond); updates and deletes need the loaded `version` (409 when stale) | F-020 |
 | `GET /health/live`, `GET /health/ready` | anonymous (probes only) | F-025 |
 
 ## Configuration

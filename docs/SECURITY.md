@@ -56,6 +56,7 @@ Roles map from AD or OIDC groups in configuration. Every endpoint and hub method
 ### Secrets
 
 - Stored encrypted with ASP.NET Data Protection. Keys are persisted to the database or a protected folder and encrypted at rest (DPAPI on Windows, a certificate on Linux).
+  - F-020: application name `AdoPulse`; keys in `DataProtection:KeysPath` (default `data/keys`). With `DataProtection:CertificatePath` (a PFX; optional `DataProtection:CertificatePassword` from an environment variable) the keys are encrypted with that certificate; otherwise DPAPI on Windows. Outside Development on other platforms, a missing certificate fails startup. Restrict the keys folder and the PFX to the app identity.
 - Write-only through the API: responses return `"hasSecret": true`, never the value.
 - Never logged. A logging enricher redacts `Authorization` headers, query strings named like tokens, and known secret fields.
 - No secrets in appsettings committed to the repo. Use environment variables, user secrets in development, or the encrypted store.
@@ -75,6 +76,7 @@ Roles map from AD or OIDC groups in configuration. Every endpoint and hub method
 - WIQL and OData filters are built with helper methods that escape literals. User input is never concatenated into a query.
 - Data from Azure DevOps is untrusted. React escapes by default; `dangerouslySetInnerHTML` is banned. Links to ADO are built from the configured base URL plus IDs, never taken raw from a response.
 - Request DTOs are validated; unknown query parameters are ignored, not echoed.
+- Endpoints that accept a body cap its size to what they need: `/api/admin/connections` reads at most 64 KB and answers 413 beyond that (F-020).
 
 ### HTTP hardening
 
@@ -123,6 +125,8 @@ If a UI library needs inline styles, solve it with a nonce or a hash, never by a
 ### Auditing
 
 Admin actions (profile created, changed, deleted, secret rotated, role mapping changed) are written to an audit table with who, what, when, and from where. Audit entries are append-only through the app.
+
+F-020 writes `connection.created`, `connection.updated` (with the changed field names), `connection.deleted`, `connection.secret.set`, and `connection.secret.removed` to `AuditEntries`, in the same save as the change. Details never contain secret values. `AdoPulseDbContext` throws on any update or delete of an audit entry. Seeded profiles are audited with the actor `configuration`.
 
 ## Security review checklist
 

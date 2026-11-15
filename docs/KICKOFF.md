@@ -21,6 +21,12 @@ tests/devenv/smoke.sh
 # Install web dependencies, then run the web app at http://localhost:5173
 docker compose -f compose.dev.yaml run --rm dev npm --prefix web ci
 docker compose -f compose.dev.yaml run --rm --service-ports dev npm --prefix web run dev
+
+# The whole local stack: mock Azure DevOps (5080), API (5100, signed in as the Development Admin),
+# and the web app at http://localhost:5173 with /api proxied to the API. It prints a throwaway PAT
+# for adding the mock under Settings > Add connection. Check it end to end with dev-stack-check.sh.
+docker compose -f compose.dev.yaml run --rm --service-ports dev ./scripts/dev-stack.sh
+docker compose -f compose.dev.yaml run --rm -T dev bash tests/devenv/dev-stack-check.sh
 ```
 
 Tip: `alias dev='docker compose -f compose.dev.yaml run --rm dev'` turns these into `dev ./verify.sh` and `dev dotnet test`.

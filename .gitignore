@@ -48,3 +48,6 @@ assets/brand/out/
 
 # Local design references (not committed)
 Ref/
+
+# Local API data in development (SQLite file, Data Protection keys)
+src/AdoPulse.Api/data/

@@ -407,14 +407,84 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 # Phase 2: Core platform
 
 ## F-020: Connection profiles and secret protection
-- Status: planned
+- Status: done
 - Phase: 2
 - Acceptance:
-  - [ ] Profiles hold base URL, collection or organization, api-version, auth mode, and enabled capabilities
-  - [ ] Base URL must be https except for the mock in Development; validation errors are specific
-  - [ ] Secrets are encrypted with ASP.NET Data Protection, are write-only through the API, and never appear in logs
-  - [ ] Admin-only CRUD with an audit log entry for every change
+  - [x] Profile model and table: name (unique, 1-100 characters), kind (Server or Services), base URL, collections (1-50 valid ADO collection names), api-version (7.0; 7.1 waits for F-062), auth mode (Integrated or Pat; Entra waits for F-062), optional trusted CA bundle path, and capabilities (filled by the F-021 probe), with optimistic concurrency; added by a new SQLite migration
+  - [x] Validation returns ProblemDetails errors per field: an absolute http(s) URL with a host and no credentials, query, or fragment; https required except in the Development environment for loopback hosts; Pat mode requires a secret and Integrated forbids one; duplicate names rejected
+  - [x] Secrets are encrypted with ASP.NET Data Protection (application name AdoPulse; keys in DataProtection:KeysPath, protected with a configured certificate; outside Development on non-Windows platforms, unprotected keys fail startup; DPAPI on Windows is verified in F-064); responses carry hasSecret only; omitting the secret on update keeps it, and clearSecret removes it; a log-capture test proves no secret appears in logs, responses, or audit entries
+  - [x] `/api/admin/connections` CRUD (Admin, antiforgery header on changes, 409 on a stale version, request bodies capped at 64 KB with 413 beyond; anonymous requests get 401) and `GET /api/connections` (Viewer: id and name for the selector); every create, update, delete, and secret change writes an audit entry (who, what, when, client IP) that the app can append but never change or delete
+  - [x] Profiles can be seeded from configuration (Connections:Seed) at startup: a profile is created only when its name is new and is never overwritten; seeded secrets come only from configuration such as environment variables
+  - [x] Settings page (Admin) lists profiles and supports add, edit, and delete with inline validation errors from the API, a write-only secret field ("leave blank to keep"), and a delete confirmation; non-Admins see a read-only notice; loading, empty, error, and data states each have a test
+  - [x] The header connection selector lists profiles from the API, remembers the choice through preferences.ts, and has loading, empty ("No connections configured", with a Settings link for Admins), and error states; it stays keyboard-usable and axe-clean
+  - [x] One documented command runs the mock, the API (DevelopmentLocal), and the web dev server with an /api proxy, so the Settings page can add a connection to the mock in a browser
 - Evidence:
+  - test: tests/AdoPulse.Data.Tests/ConnectionStorageTests.cs::Profiles_round_trip_with_their_collections_and_capabilities
+  - test: tests/AdoPulse.Data.Tests/ConnectionStorageTests.cs::Names_are_unique_regardless_of_case
+  - test: tests/AdoPulse.Data.Tests/ConnectionStorageTests.cs::A_stale_version_is_detected_on_save
+  - test: tests/AdoPulse.Data.Tests/MigrationTests.cs::Sqlite_migrations_match_the_model
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::A_valid_profile_passes
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Base_url_must_be_an_absolute_https_url_without_credentials_query_or_fragment
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Http_is_allowed_only_for_loopback_hosts_in_development
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Each_field_is_checked_and_reported_by_name
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Name_longer_than_100_characters_is_rejected
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Collections_must_be_one_to_fifty_valid_unique_names
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::More_than_fifty_collections_are_rejected
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Pat_mode_needs_a_secret_unless_one_is_already_stored
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Integrated_mode_forbids_a_secret
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Error_messages_never_echo_the_secret
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Validation_errors_come_back_per_field
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Duplicate_names_are_rejected_as_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Connections/SecretProtectionTests.cs::Secrets_are_stored_encrypted_and_never_returned
+  - test: tests/AdoPulse.Api.Tests/Connections/SecretProtectionTests.cs::Omitting_the_secret_keeps_it_and_clear_secret_removes_it
+  - test: tests/AdoPulse.Api.Tests/Connections/SecretProtectionTests.cs::Secrets_never_reach_logs_responses_or_the_audit_log
+  - test: tests/AdoPulse.Api.Tests/Connections/SecretProtectionTests.cs::Keys_are_persisted_encrypted_at_rest
+  - test: tests/AdoPulse.Api.Tests/Connections/SecretProtectionTests.cs::Startup_refuses_unprotected_keys_outside_development
+  - test: tests/AdoPulse.Api.Tests/Connections/SecretProtectionTests.cs::Development_allows_unprotected_keys
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Admins_create_read_update_and_delete_profiles
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Viewers_list_names_for_the_selector_but_cannot_manage
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Changes_without_the_antiforgery_header_are_rejected
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::A_stale_version_gets_409_and_changes_nothing
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Unknown_profiles_get_404
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Every_change_is_audited_with_who_what_when_and_where
+  - test: tests/AdoPulse.Data.Tests/ConnectionStorageTests.cs::Audit_entries_can_be_added_but_never_changed_or_deleted
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Anonymous_requests_get_401_and_change_nothing
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Oversized_bodies_get_413_and_change_nothing
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_are_anonymous
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_state_changing_endpoint_requires_the_antiforgery_header
+  - test: tests/AdoPulse.Api.Tests/Connections/SeedingTests.cs::Seeds_a_new_profile_with_its_secret_from_configuration
+  - test: tests/AdoPulse.Api.Tests/Connections/SeedingTests.cs::Never_overwrites_an_existing_profile
+  - test: tests/AdoPulse.Api.Tests/Connections/SeedingTests.cs::An_invalid_seed_stops_startup_with_the_field_errors
+  - test: web/src/features/settings/settings-page.test.tsx::shows a loading state
+  - test: web/src/features/settings/settings-page.test.tsx::shows an empty state with a way to add the first connection
+  - test: web/src/features/settings/settings-page.test.tsx::shows an error state with a retry that recovers
+  - test: web/src/features/settings/settings-page.test.tsx::lists connections without ever showing a secret
+  - test: web/src/features/settings/settings-page.test.tsx::tells non-Admins they cannot manage connections
+  - test: web/src/features/settings/settings-page.test.tsx::adds a connection and shows field errors from the API inline
+  - test: web/src/features/settings/settings-page.test.tsx::keeps the saved token when the token field is left blank on edit
+  - test: web/src/features/settings/settings-page.test.tsx::explains a conflict when someone else changed the connection
+  - test: web/src/features/settings/settings-page.test.tsx::asks for confirmation before deleting, then deletes with the loaded version
+  - test: web/src/features/settings/settings-page.test.tsx::keeps the form accessible
+  - test: web/src/lib/api-client.test.ts::sends the antiforgery header on changes but not on reads
+  - test: web/src/lib/api-client.test.ts::turns a validation problem into field errors
+  - test: web/src/lib/api-client.test.ts::rejects a response that does not match its schema
+  - test: web/src/lib/api-client.test.ts::handles a server error without a problem body
+  - test: web/src/components/connection-selector.test.tsx::shows a loading state while connections load
+  - test: web/src/components/connection-selector.test.tsx::says no connections are configured and links Admins to Settings
+  - test: web/src/components/connection-selector.test.tsx::shows no Settings link to non-Admins
+  - test: web/src/components/connection-selector.test.tsx::shows an error state when connections cannot load
+  - test: web/src/components/connection-selector.test.tsx::lists connections and remembers the choice
+  - test: web/src/components/connection-selector.test.tsx::restores the remembered connection on the next visit
+  - test: web/src/components/connection-selector.test.tsx::falls back to the first connection when the remembered one is gone
+  - test: web/src/components/connection-selector.test.tsx::is reachable with Tab and named, so the keyboard can change it
+  - test: web/src/components/connection-selector.test.tsx::has no serious or critical axe violations with connections listed
+  - test: web/src/app/a11y.test.tsx::has no serious or critical axe violations
+  - test: tests/devenv/dev-stack-check.sh::test_web_app_is_served
+  - test: tests/devenv/dev-stack-check.sh::test_api_answers_through_the_proxy_as_the_dev_user
+  - test: tests/devenv/dev-stack-check.sh::test_a_connection_to_the_mock_can_be_added_and_listed
+  - test: tests/devenv/dev-stack-check.sh::test_the_mock_accepts_the_printed_token
+- Changed criteria (user decision, 2026-11-15): "keys protected with DPAPI on Windows" moved to F-064, because the gate runs on Linux and nothing in the repo runs .NET on Windows; the Windows branch of DataProtectionRegistration is written but unverified until then. The security review's low findings 1 and 2 were fixed in this feature and added to the endpoints criterion: a 401 test per connection endpoint, and a 64 KB body limit proven on real Kestrel (the in-memory TestServer does not enforce body limits).
+- Notes: tests/devenv/dev-stack-check.sh runs in the dev container (`docker compose -f compose.dev.yaml run --rm -T dev bash tests/devenv/dev-stack-check.sh`), not in verify.sh; it passed twice in a row on 2026-11-15. Startup-failure tests for the API and the mock now start the real host (StartupProbe through ApiHost/MockHost) instead of WebApplicationFactory, whose deferred host intermittently reported ObjectDisposedException instead of the startup error; the mock's Program.cs moved into MockHost.cs unchanged in behavior, and its three single-purpose factories were removed. Collection names use a conservative character rule (open question in docs/MOCK-ADO.md). Deleting a profile has no foreign key to collected data; history stays until retention removes it. Dependencies: @tanstack/react-query 5.107.1 (MIT), zod 4.6.7 (MIT), msw 3.0.6 (MIT, dev only).
 
 ## F-021: Typed ADO client with resilience and capability probe
 - Status: planned
@@ -670,4 +740,5 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Phase: 6
 - Acceptance:
   - [ ] Refine at start: self-contained publish, IIS web.config, Docker images, nginx and Apache examples, install guide
+  - [ ] On a Windows host without DataProtection:CertificatePath, Data Protection keys are encrypted with DPAPI (moved from F-020), stay readable across restarts under the IIS app-pool identity, and the install guide says what happens when that identity changes
 - Evidence:

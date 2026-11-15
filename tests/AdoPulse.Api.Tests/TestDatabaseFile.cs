@@ -12,6 +12,8 @@ public sealed class TestDatabaseFile : IDisposable
         Directory.CreateDirectory(_folder);
     }
 
+    public string Folder => _folder;
+
     public string Path => System.IO.Path.Combine(_folder, "adopulse.db");
 
     public string ConnectionString => $"Data Source={Path}";

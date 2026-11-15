@@ -48,9 +48,11 @@ describe('app shell', () => {
     expect(links.map((link) => [link.getAttribute('href'), link.textContent])).toEqual(expectedAreas);
   });
 
-  it('shows a disabled connection selector until connections exist', () => {
+  it('shows a disabled connection selector until connections exist', async () => {
     renderApp();
 
+    // Since F-020 the selector loads from the API first; the default test API has no connections.
+    await screen.findByDisplayValue('No connections configured');
     const selector = screen.getByRole('combobox', { name: 'Connection' });
 
     expect(selector).toBeDisabled();

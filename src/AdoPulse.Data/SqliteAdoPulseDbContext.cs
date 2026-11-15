@@ -9,6 +9,13 @@ namespace AdoPulse.Data;
 /// </summary>
 public sealed class SqliteAdoPulseDbContext(DbContextOptions<SqliteAdoPulseDbContext> options) : AdoPulseDbContext(options)
 {
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        // Profile names are unique regardless of case.
+        modelBuilder.Entity<ConnectionProfile>().Property(profile => profile.Name).UseCollation("NOCASE");
+    }
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         ArgumentNullException.ThrowIfNull(configurationBuilder);
