@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -11,13 +11,14 @@ type ConnectionFormProps = {
   /** The profile being edited, or undefined to add a new one. */
   profile?: ConnectionProfile | undefined;
   onDone: () => void;
+  className?: string | undefined;
 };
 
 /**
  * Add or edit a connection. The token field is write-only: it starts empty, and leaving it empty
  * on edit keeps the saved token. Field errors come from the API and appear under each field.
  */
-export function ConnectionForm({ profile, onDone }: ConnectionFormProps) {
+export function ConnectionForm({ profile, onDone, className }: ConnectionFormProps) {
   const save = useSaveConnection();
   const [name, setName] = useState(profile?.name ?? '');
   const [kind, setKind] = useState<ConnectionInput['kind']>(profile?.kind ?? 'Server');
@@ -27,6 +28,12 @@ export function ConnectionForm({ profile, onDone }: ConnectionFormProps) {
   const [secret, setSecret] = useState('');
   const [clearSecret, setClearSecret] = useState(false);
   const [caPath, setCaPath] = useState(profile?.trustedCaBundlePath ?? '');
+  const nameInput = useRef<HTMLInputElement>(null);
+
+  // The form opens where the user clicked; focus (and with it the scroll position) moves into it.
+  useEffect(() => {
+    nameInput.current?.focus();
+  }, []);
 
   const error = save.error instanceof ApiError ? save.error : undefined;
   const fieldErrors = error?.fieldErrors ?? {};
@@ -60,7 +67,7 @@ export function ConnectionForm({ profile, onDone }: ConnectionFormProps) {
   }
 
   return (
-    <GlassCard className="mb-6">
+    <GlassCard className={className}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -85,6 +92,7 @@ export function ConnectionForm({ profile, onDone }: ConnectionFormProps) {
             {(props) => (
               <input
                 {...props}
+                ref={nameInput}
                 className={inputClass}
                 value={name}
                 maxLength={100}

@@ -21,7 +21,7 @@ export function DeleteConfirmation({ profile, onDone }: DeleteConfirmationProps)
   }, []);
 
   return (
-    <GlassCard className="mb-6">
+    <GlassCard>
       <div
         role="alertdialog"
         aria-labelledby={titleId}

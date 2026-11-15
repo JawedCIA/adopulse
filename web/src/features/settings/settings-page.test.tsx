@@ -191,6 +191,43 @@ describe('settings page', () => {
     expect(await screen.findByText('No connections yet')).toBeInTheDocument();
   });
 
+  it('opens the edit form in place of the connection, with focus in it', async () => {
+    const second = profile({ id: '33333333-3333-4333-8333-333333333333', name: 'Second mock' });
+    server.use(http.get('*/api/admin/connections', () => HttpResponse.json([profile(), second])));
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Second mock' }));
+    const form = screen.getByRole('form', { name: 'Edit Second mock' });
+    const firstCard = screen.getByRole('heading', { level: 2, name: 'Local mock' });
+
+    expect(screen.queryByRole('button', { name: 'Edit Second mock' })).not.toBeInTheDocument();
+    expect(firstCard.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(form).getByLabelText('Name')).toHaveFocus();
+  });
+
+  it('shows the delete confirmation next to the connection, with focus on Cancel', async () => {
+    const second = profile({ id: '33333333-3333-4333-8333-333333333333', name: 'Second mock' });
+    server.use(http.get('*/api/admin/connections', () => HttpResponse.json([profile(), second])));
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Second mock' }));
+    const confirm = screen.getByRole('alertdialog', { name: 'Delete Second mock?' });
+    const deleteButton = screen.getByRole('button', { name: 'Delete Second mock' });
+    const firstCard = screen.getByRole('heading', { level: 2, name: 'Local mock' });
+
+    expect(firstCard.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(deleteButton.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(confirm).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+  });
+
+  it('puts focus in the add form when it opens', async () => {
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Add connection' }));
+
+    expect(within(screen.getByRole('form', { name: 'Add connection' })).getByLabelText('Name')).toHaveFocus();
+  });
+
   it('keeps the form accessible', async () => {
     const { user } = renderApp('/settings');
 

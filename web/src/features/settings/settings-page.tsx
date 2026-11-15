@@ -1,5 +1,5 @@
 import { Plug } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 
 import { PageHeader } from '@/app/page-header';
 import { EmptyState } from '@/components/empty-state';
@@ -39,23 +39,15 @@ export function SettingsPage() {
         ) : null}
       </div>
 
-      {editing === null ? null : (
+      {editing === 'new' ? (
         <ConnectionForm
-          key={editing === 'new' ? 'new' : editing.id}
-          profile={editing === 'new' ? undefined : editing}
+          key="new"
+          className="mb-6"
           onDone={() => {
             setEditing(null);
           }}
         />
-      )}
-      {deleting === null ? null : (
-        <DeleteConfirmation
-          profile={deleting}
-          onDone={() => {
-            setDeleting(null);
-          }}
-        />
-      )}
+      ) : null}
 
       {renderBody()}
     </div>
@@ -88,20 +80,41 @@ export function SettingsPage() {
     }
     return (
       <div className="flex flex-col gap-4">
-        {list.map((profile) => (
-          <ConnectionCard
-            key={profile.id}
-            profile={profile}
-            onEdit={() => {
-              setDeleting(null);
-              setEditing(profile);
-            }}
-            onDelete={() => {
-              setEditing(null);
-              setDeleting(profile);
-            }}
-          />
-        ))}
+        {list.map((profile) =>
+          // Edit and delete open where the user clicked: the form replaces the card, and the
+          // confirmation sits right below it.
+          editing !== null && editing !== 'new' && editing.id === profile.id ? (
+            <ConnectionForm
+              key={profile.id}
+              profile={editing}
+              onDone={() => {
+                setEditing(null);
+              }}
+            />
+          ) : (
+            <Fragment key={profile.id}>
+              <ConnectionCard
+                profile={profile}
+                onEdit={() => {
+                  setDeleting(null);
+                  setEditing(profile);
+                }}
+                onDelete={() => {
+                  setEditing(null);
+                  setDeleting(profile);
+                }}
+              />
+              {deleting?.id === profile.id ? (
+                <DeleteConfirmation
+                  profile={deleting}
+                  onDone={() => {
+                    setDeleting(null);
+                  }}
+                />
+              ) : null}
+            </Fragment>
+          ),
+        )}
       </div>
     );
   }
