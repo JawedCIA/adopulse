@@ -16,6 +16,8 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
+    public DbSet<AppUser> Users => Set<AppUser>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -63,6 +65,16 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             profile.Property(p => p.TrustedCaBundlePath).HasMaxLength(1024);
             profile.Property(p => p.Version).IsConcurrencyToken();
             profile.HasIndex(p => p.Name).IsUnique();
+        });
+
+        modelBuilder.Entity<AppUser>(user =>
+        {
+            user.ToTable("Users");
+            user.Property(u => u.Username).HasMaxLength(64);
+            user.Property(u => u.PasswordHash).HasMaxLength(1024);
+            user.Property(u => u.Role).HasMaxLength(16);
+            user.Property(u => u.Version).IsConcurrencyToken();
+            user.HasIndex(u => u.Username).IsUnique();
         });
 
         modelBuilder.Entity<AuditEntry>(entry =>

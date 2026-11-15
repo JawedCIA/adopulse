@@ -149,11 +149,15 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 
 | Endpoint | Policy | Feature |
 |---|---|---|
-| `GET /api/me` | Viewer | F-025 |
+| `GET /api/me` | Viewer; allowed while a password change is required | F-025, F-027 |
 | `GET /api/connections` (id and name) | Viewer | F-020 |
 | `GET /api/admin/connections`, `GET /api/admin/connections/{id}` | Admin | F-020 |
 | `POST /api/admin/connections`, `PUT /api/admin/connections/{id}`, `DELETE /api/admin/connections/{id}?version=` | Admin, antiforgery header; body at most 64 KB (413 beyond); updates and deletes need the loaded `version` (409 when stale) | F-020 |
 | `GET /health/live`, `GET /health/ready` | anonymous (probes only) | F-025 |
+| `POST /api/auth/sign-in` | anonymous, LocalAccounts mode only; antiforgery header; own rate limit per client IP | F-027 |
+| `POST /api/auth/sign-out`, `POST /api/me/password` | Viewer, LocalAccounts mode only; antiforgery header; allowed while a password change is required; the password change shares sign-in's rate limit and lockout | F-027 |
+| `GET /api/admin/users`, `GET /api/admin/users/{id}` | Admin, LocalAccounts mode only | F-027 |
+| `POST /api/admin/users`, `PUT /api/admin/users/{id}`, `POST /api/admin/users/{id}/password`, `DELETE /api/admin/users/{id}?version=` | Admin, LocalAccounts mode only; antiforgery header; changes need the loaded `version` (409 when stale); self-protection and last-Admin refusals are 409 | F-027 |
 
 ## Configuration
 

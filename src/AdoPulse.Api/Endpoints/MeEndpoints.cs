@@ -1,4 +1,5 @@
 using AdoPulse.Api.Auth;
+using AdoPulse.Api.Auth.LocalAccounts;
 
 namespace AdoPulse.Api.Endpoints;
 
@@ -11,9 +12,12 @@ public static class MeEndpoints
             {
                 var user = context.User;
                 var roles = AppRoles.All.Where(role => user.HasClaim(AppRoles.ClaimType, role)).ToList();
-                return TypedResults.Ok(new CurrentUser(user.Identity?.Name ?? "", roles));
+                var local = user.Identity?.AuthenticationType == SessionCookie.Scheme;
+                return TypedResults.Ok(new CurrentUser(
+                    user.Identity?.Name ?? "", roles, user.HasClaim(SessionCookie.MustChangePasswordClaim, "true"), CanSignOut: local));
             })
             .RequireAuthorization(AppPolicies.Viewer)
+            .AllowDuringPasswordChange()
             .WithName("GetCurrentUser");
         return app;
     }

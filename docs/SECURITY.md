@@ -28,20 +28,39 @@ AdoPulse holds credentials to Azure DevOps and shows data about pipelines, peopl
 - **On-prem:** Negotiate (Kerberos, NTLM fallback) on IIS or Kestrel.
 - **Cloud and container:** OpenID Connect (Entra ID or any OIDC provider), later phase.
 - **Development only:** a local mode with a fixed dev user. The app refuses to start in this mode when the environment is not Development.
-- **Local accounts:** username and password with a session cookie (F-027, planned).
-- Health probes (`/health/live`, `/health/ready`) are the only anonymous endpoints. They answer GET and HEAD only, return just the status word, and are not rate-limited.
+- **Local accounts:** username and password with a session cookie (F-027), for installs outside a Windows domain.
+- Health probes (`/health/live`, `/health/ready`) are anonymous. They answer GET and HEAD only, return just the status word, and are not rate-limited. In LocalAccounts mode `POST /api/auth/sign-in` is the one other anonymous endpoint; it is not mapped in other modes.
 
 How F-025 implements this (`src/AdoPulse.Api/Auth`):
 
 | Setting | Meaning |
 |---|---|
-| `Auth:Mode` | `Negotiate` or `DevelopmentLocal`. Anything else, or DevelopmentLocal outside the Development environment, fails startup with a specific error. |
+| `Auth:Mode` | `Negotiate`, `LocalAccounts`, or `DevelopmentLocal`. Anything else, or DevelopmentLocal outside the Development environment, fails startup with a specific error. |
 | `Auth:Roles:Viewer`, `:Operator`, `:Admin` | Lists of groups (names like `DOMAIN\Group`, or SIDs) granting each role, matched case-insensitively. |
 | `Auth:DevelopmentUser:Name`, `:Roles` | Who DevelopmentLocal signs in as (Development only; `appsettings.Development.json` uses `developer` with Admin). |
 
 - Groups come from the signed-in identity: SIDs and their `DOMAIN\Group` names on Windows, role claims from Kerberos with LDAP on Linux. Group lookup on Linux needs LDAP configured on the host; OIDC (later) is the simpler path for containers.
 - Roles are only ever issued by the mapping; any role claim arriving with the sign-in is discarded.
-- `GET /api/me` (Viewer) returns the user's name and roles, for the UI to show or hide features.
+- `GET /api/me` (Viewer) returns the user's name and roles, for the UI to show or hide features, plus `mustChangePassword` and `canSignOut` (both false outside LocalAccounts).
+
+#### Local accounts (F-027, `src/AdoPulse.Api/Auth/LocalAccounts`)
+
+| Setting (`Auth:LocalAccounts:`) | Default | Meaning |
+|---|---|---|
+| `MinimumPasswordLength` | 12 | Between 8 and 128. |
+| `BlockedPasswordsPath` | none | Optional file of refused passwords, one per line, compared case-insensitively. A missing file fails startup. |
+| `MaxFailedSignIns`, `LockoutMinutes` | 5, 15 | Consecutive failures that lock the account, and for how long. |
+| `IdleTimeoutMinutes`, `AbsoluteLifetimeHours` | 30, 12 | The session ends after this long without a request, and this long after sign-in however active. |
+| `SignInPermitLimit`, `SignInWindowSeconds` | 10, 60 | Sign-in and password-change attempts per client IP, on top of the global limit. |
+
+- Users live in the `Users` table: username (unique regardless of case), PBKDF2 hash from ASP.NET Core's PasswordHasher (upgraded on sign-in when the hasher asks), role (a role includes those below it), enabled, must-change-password, lockout state, a security stamp, and a version for concurrent edits. Roles for local users come only from this table.
+- Passwords: 12 to 128 characters; never containing the username, never one repeated character, never on the blocklist. An air-gapped install cannot ask a breach service, so the blocklist is the way to refuse known-breached passwords. Messages never repeat the password.
+- Sign-in answers one 401 problem ("Username or password is incorrect.") for an unknown user, a wrong password, a disabled account, and a locked account, and an unknown username still costs one hash, so neither the answer nor its timing tells which accounts exist.
+- The session cookie (`__Host-AdoPulse`; `AdoPulse.Session` in Development, where plain http is allowed) is HttpOnly, SameSite=Strict, and Secure outside Development. It holds only the user id and security stamp, encrypted with Data Protection. Every request reloads the user: a disabled account or a changed stamp ends the session, and roles always come from the database. The stamp changes on sign-out (which ends all of the user's sessions), on a password change or reset, and when an Admin changes the role or disables the account.
+- Without a session the API answers a 401 problem with type `urn:adopulse:problem:sign-in-required`, never a redirect. While a user must change their password, everything except `GET /api/me`, `POST /api/me/password`, and sign-out answers 403 with type `urn:adopulse:problem:password-change-required`.
+- `POST /api/me/password` checks the current password like sign-in does: wrong ones count toward the same lockout, and the lockout also ends every session, so a stolen session cannot be used to find the password.
+- Admins cannot demote, disable, or delete themselves, and the last enabled Admin cannot be removed. If every Admin is lost, `create-admin` on the server makes a new one.
+- `AdoPulse.Api create-admin --username <name>` reads the password from standard input only (a hidden prompt, typed twice, on a terminal), never from an argument or environment variable, and works in any auth mode.
 
 ### Authorization
 
@@ -51,7 +70,7 @@ How F-025 implements this (`src/AdoPulse.Api/Auth`):
 | Operator | Viewer, plus acknowledge alerts and trigger a manual refresh |
 | Admin | Everything, plus manage connection profiles, settings, and see named user activity |
 
-Roles map from AD or OIDC groups in configuration. Every endpoint and hub method has an explicit policy. A fallback policy requires an authenticated user, so a forgotten attribute fails closed. A test enumerates every endpoint and fails the build if one lacks an explicit policy, if anything but the health probes is anonymous, or if a state-changing endpoint skips the antiforgery check.
+Roles map from AD or OIDC groups in configuration. Every endpoint and hub method has an explicit policy. A fallback policy requires an authenticated user, so a forgotten attribute fails closed. A test enumerates every endpoint and fails the build if one lacks an explicit policy, if anything but the health probes (and, in LocalAccounts mode, sign-in) is anonymous, or if a state-changing endpoint skips the antiforgery check.
 
 ### Secrets
 
@@ -125,6 +144,8 @@ If a UI library needs inline styles, solve it with a nonce or a hash, never by a
 ### Auditing
 
 Admin actions (profile created, changed, deleted, secret rotated, role mapping changed) are written to an audit table with who, what, when, and from where. Audit entries are append-only through the app.
+
+F-027 writes `auth.sign-in.succeeded`, `auth.sign-in.failed`, `auth.locked-out`, `auth.signed-out`, `user.password.changed`, `user.password.change-failed`, `user.created`, `user.updated` (with the role and enabled changes), `user.password.reset`, and `user.deleted`. Sign-in attempts use the actor `anonymous` and target the account only when the username exists: an unknown name is never recorded, because it may be a password typed into the wrong field. `create-admin` uses the actor `command-line`. Audit retention is not defined yet; failed sign-ins on an exposed install can grow the table.
 
 F-020 writes `connection.created`, `connection.updated` (with the changed field names), `connection.deleted`, `connection.secret.set`, and `connection.secret.removed` to `AuditEntries`, in the same save as the change. Details never contain secret values. `AdoPulseDbContext` throws on any update or delete of an audit entry. Seeded profiles are audited with the actor `configuration`.
 

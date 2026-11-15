@@ -13,6 +13,7 @@ public sealed class AuthOptionsValidator(IHostEnvironment environment) : IValida
         switch (options.Mode)
         {
             case AuthModes.Negotiate:
+            case AuthModes.LocalAccounts:
                 break;
             case AuthModes.DevelopmentLocal:
                 if (!environment.IsDevelopment())
@@ -30,7 +31,7 @@ public sealed class AuthOptionsValidator(IHostEnvironment environment) : IValida
                 }
                 break;
             default:
-                errors.Add($"Auth:Mode must be {AuthModes.Negotiate} or {AuthModes.DevelopmentLocal}" +
+                errors.Add($"Auth:Mode must be {AuthModes.Negotiate}, {AuthModes.LocalAccounts}, or {AuthModes.DevelopmentLocal}" +
                     (string.IsNullOrWhiteSpace(options.Mode) ? "; it is not set." : $", not '{options.Mode}'."));
                 break;
         }

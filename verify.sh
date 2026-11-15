@@ -248,9 +248,10 @@ check_security() {
        "CORS must list explicit origins"
   rule src '\.cs$' '\bProcess\.Start\(' \
        "the app must not start processes"
+  # Anonymous endpoints: the health probes, and the LocalAccounts sign-in endpoint (F-027) only.
   rule src '\.cs$' '\[AllowAnonymous\]|\.AllowAnonymous\(\)' \
-       "anonymous endpoints only for health probes in AdoPulse.Api/Health/ or AdoPulse.MockAdo/Health/" \
-       'src/AdoPulse\.(Api|MockAdo)/Health/'
+       "anonymous endpoints only for health probes (AdoPulse.Api/Health/, AdoPulse.MockAdo/Health/) and sign-in (AdoPulse.Api/Auth/LocalAccounts/AuthEndpoints.cs)" \
+       'src/AdoPulse\.(Api|MockAdo)/Health/|src/AdoPulse\.Api/Auth/LocalAccounts/AuthEndpoints\.cs$'
 
   # Frontend
   rule web/src '\.(ts|tsx|js|jsx)$' 'dangerouslySetInnerHTML|\.innerHTML[[:space:]]*=|\beval\(|new Function\(' \

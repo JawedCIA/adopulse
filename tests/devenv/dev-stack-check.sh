@@ -1,21 +1,25 @@
 #!/usr/bin/env bash
-# Checks the local development stack end to end (F-020). Run inside the dev container:
+# Checks the local development stack end to end (F-020, F-027). Run inside the dev container:
 #
 #   docker compose -f compose.dev.yaml run --rm -T dev bash tests/devenv/dev-stack-check.sh
+#   docker compose -f compose.dev.yaml run --rm -T dev bash tests/devenv/dev-stack-check.sh --local-accounts
 #
-# Starts scripts/dev-stack.sh, then talks to the API only through the web dev server's /api proxy,
-# as the browser does. Exit 0 when every test passes.
+# Starts scripts/dev-stack.sh (passing the option on), then talks to the API only through the web
+# dev server's /api proxy, as the browser does. Exit 0 when every test passes.
 
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 WEB="http://127.0.0.1:5173"
 OUT="$(mktemp)"
+JAR="$(mktemp)"
 FAILED=0
+LOCAL_ACCOUNTS=0
+[[ "${1:-}" == "--local-accounts" ]] && LOCAL_ACCOUNTS=1
 
-./scripts/dev-stack.sh > "$OUT" 2>&1 &
+./scripts/dev-stack.sh "$@" > "$OUT" 2>&1 &
 STACK=$!
-cleanup() { kill "$STACK" 2>/dev/null; pkill -f "AdoPulse.(Api|MockAdo)" 2>/dev/null; pkill -f vite 2>/dev/null; rm -f "$OUT" "$OUT.body"; }
+cleanup() { kill "$STACK" 2>/dev/null; pkill -f "AdoPulse.(Api|MockAdo)" 2>/dev/null; pkill -f vite 2>/dev/null; rm -f "$OUT" "$OUT.body" "$JAR"; }
 trap cleanup EXIT
 
 for _ in $(seq 1 180); do
@@ -25,12 +29,15 @@ done
 
 check() { if "$@"; then echo "ok   $1"; else echo "FAIL $1"; FAILED=1; fi; }
 
+# Requests carry the session cookie (LocalAccounts) through the jar.
+api() { curl -sS -b "$JAR" -c "$JAR" "$@"; }
+
 test_web_app_is_served() {
   curl -fsS "$WEB/" | grep -q '<div id="root"></div>'
 }
 
 test_api_answers_through_the_proxy_as_the_dev_user() {
-  curl -fsS "$WEB/api/me" | grep -q '"roles":\["Viewer","Operator","Admin"\]'
+  api -f "$WEB/api/me" | grep -q '"roles":\["Viewer","Operator","Admin"\]'
 }
 
 test_a_connection_to_the_mock_can_be_added_and_listed() {
@@ -40,11 +47,11 @@ test_a_connection_to_the_mock_can_be_added_and_listed() {
   [[ -n "$pat" && -n "$base" ]] || return 1
   # The dev database outlives the stack, so each run adds a profile under a name of its own.
   name="Local mock check $(date +%s)-$RANDOM"
-  status="$(curl -sS -o "$OUT.body" -w '%{http_code}' -X POST "$WEB/api/admin/connections" \
+  status="$(api -o "$OUT.body" -w '%{http_code}' -X POST "$WEB/api/admin/connections" \
     -H 'Content-Type: application/json' -H 'X-AdoPulse-Request: 1' \
     -d "{\"name\":\"$name\",\"kind\":\"Server\",\"baseUrl\":\"$base\",\"collections\":[\"DefaultCollection\"],\"apiVersion\":\"7.0\",\"authMode\":\"Pat\",\"secret\":\"$pat\"}")"
   if [[ "$status" != 201 ]]; then echo "     POST returned $status: $(cat "$OUT.body")"; return 1; fi
-  curl -fsS "$WEB/api/connections" | grep -q "\"name\":\"$name\""
+  api -f "$WEB/api/connections" | grep -q "\"name\":\"$name\""
 }
 
 test_the_mock_accepts_the_printed_token() {
@@ -53,8 +60,30 @@ test_the_mock_accepts_the_printed_token() {
   curl -fsS -u ":$pat" "http://127.0.0.1:5080/DefaultCollection/_apis/projects?api-version=7.0" | grep -q '"count":'
 }
 
+test_without_a_session_the_api_asks_for_sign_in() {
+  curl -sS "$WEB/api/me" | grep -q 'urn:adopulse:problem:sign-in-required'
+}
+
+test_the_printed_admin_signs_in_through_the_proxy() {
+  local line user password status
+  line="$(sed -n 's/^ *Sign-in: *sign in as //p' "$OUT" | head -n 1)"
+  user="${line%% with password *}"
+  password="${line##* with password }"
+  [[ -n "$user" && -n "$password" && "$user" != "$line" ]] || return 1
+  status="$(api -o /dev/null -w '%{http_code}' -X POST "$WEB/api/auth/sign-in" \
+    -H 'Content-Type: application/json' -H 'X-AdoPulse-Request: 1' \
+    -d "{\"username\":\"$user\",\"password\":\"$password\"}")"
+  [[ "$status" == 204 ]] || { echo "     sign-in returned $status"; return 1; }
+  api -f "$WEB/api/me" | grep -q "\"name\":\"$user\""
+}
+
 check test_web_app_is_served
-check test_api_answers_through_the_proxy_as_the_dev_user
+if (( LOCAL_ACCOUNTS )); then
+  check test_without_a_session_the_api_asks_for_sign_in
+  check test_the_printed_admin_signs_in_through_the_proxy
+else
+  check test_api_answers_through_the_proxy_as_the_dev_user
+fi
 check test_a_connection_to_the_mock_can_be_added_and_listed
 check test_the_mock_accepts_the_printed_token
 

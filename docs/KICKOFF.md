@@ -25,6 +25,8 @@ docker compose -f compose.dev.yaml run --rm --service-ports dev npm --prefix web
 # The whole local stack: mock Azure DevOps (5080), API (5100, signed in as the Development Admin),
 # and the web app at http://localhost:5173 with /api proxied to the API. It prints a throwaway PAT
 # for adding the mock under Settings > Add connection. Check it end to end with dev-stack-check.sh.
+# Add --local-accounts to both to use sign-in with a form instead: a new Admin and a random
+# password are created and printed (F-027).
 docker compose -f compose.dev.yaml run --rm --service-ports dev ./scripts/dev-stack.sh
 docker compose -f compose.dev.yaml run --rm -T dev bash tests/devenv/dev-stack-check.sh
 ```

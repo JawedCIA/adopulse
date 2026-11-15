@@ -5,11 +5,21 @@
 #   docker compose -f compose.dev.yaml run --rm --service-ports dev ./scripts/dev-stack.sh
 #
 # Then open http://localhost:5173. The API signs you in as the Development user (Admin).
-# The mock's PAT and admin key are generated fresh on every start and printed below; they are
-# throwaway local values, never written to a file.
+# With --local-accounts the API uses LocalAccounts instead (F-027): a new Admin with a random
+# password is created and printed, and the web app shows the sign-in page.
+# The mock's PAT and admin key, and that Admin password, are generated fresh on every start and
+# printed below; they are throwaway local values, never written to a file.
 
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+LOCAL_ACCOUNTS=0
+for arg in "$@"; do
+  case "$arg" in
+    --local-accounts) LOCAL_ACCOUNTS=1 ;;
+    *) echo "Unknown option: $arg (use --local-accounts or nothing)" >&2; exit 2 ;;
+  esac
+done
 
 MOCK_URL="http://127.0.0.1:5080"
 API_URL="http://127.0.0.1:5100"
@@ -45,7 +55,22 @@ MockAdo__Pat="$MOCK_PAT" MockAdo__AdminKey="$MOCK_ADMIN_KEY" ASPNETCORE_URLS="$M
   dotnet run --project src/AdoPulse.MockAdo --no-build --no-launch-profile > "$LOGS/mock.log" 2>&1 &
 pids+=($!)
 
-ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$API_URL" \
+AUTH_MODE="DevelopmentLocal"
+SIGN_IN="signed in as the Development user, Admin"
+if (( LOCAL_ACCOUNTS )); then
+  AUTH_MODE="LocalAccounts"
+  # A fresh Admin each run: the dev database is kept, so an earlier name may already exist.
+  suffix="$(random)"
+  ADMIN_USER="admin-${suffix:0:6}"
+  ADMIN_PASSWORD="dev-$(random)"
+  api() { ASPNETCORE_ENVIRONMENT=Development dotnet run --project src/AdoPulse.Api --no-build --no-launch-profile -- "$@"; }
+  api migrate > "$LOGS/migrate.log" 2>&1 || { cat "$LOGS/migrate.log"; exit 1; }
+  printf '%s\n' "$ADMIN_PASSWORD" | api create-admin --username "$ADMIN_USER" > "$LOGS/create-admin.log" 2>&1 \
+    || { cat "$LOGS/create-admin.log"; exit 1; }
+  SIGN_IN="sign in as $ADMIN_USER with password $ADMIN_PASSWORD"
+fi
+
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS="$API_URL" Auth__Mode="$AUTH_MODE" \
   dotnet run --project src/AdoPulse.Api --no-build --no-launch-profile > "$LOGS/api.log" 2>&1 &
 pids+=($!)
 
@@ -56,7 +81,8 @@ cat <<EOF
 
   AdoPulse dev stack is starting the web app...
 
-  Web app:   http://localhost:5173   (signed in as the Development user, Admin)
+  Web app:   http://localhost:5173
+  Sign-in:   $SIGN_IN
   Logs:      $LOGS
 
   To add the mock in Settings > Add connection:

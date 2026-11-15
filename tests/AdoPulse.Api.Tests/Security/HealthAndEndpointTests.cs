@@ -46,11 +46,16 @@ public sealed class HealthAndEndpointTests : IDisposable
         Assert.DoesNotContain("Healthy", await TestApi.BodyAsync(response), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void Every_endpoint_has_an_explicit_policy_and_only_health_probes_are_anonymous()
+    [Theory]
+    [InlineData("Negotiate")]
+    [InlineData("LocalAccounts")]
+    public void Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous(string mode)
     {
-        var endpoints = Endpoints();
+        using var api = new TestApi(new Dictionary<string, string?> { ["Auth:Mode"] = mode }, testSignIn: false);
+        var endpoints = Endpoints(api);
         Assert.NotEmpty(endpoints);
+        // Sign-in is the one anonymous endpoint besides the health probes, and only in LocalAccounts mode.
+        string[] allowedAnonymous = mode == "LocalAccounts" ? [.. _anonymousRoutes, SignInRoute] : _anonymousRoutes;
 
         foreach (var endpoint in endpoints)
         {
@@ -60,7 +65,7 @@ public sealed class HealthAndEndpointTests : IDisposable
 
             if (anonymous)
             {
-                Assert.Contains(route, _anonymousRoutes);
+                Assert.Contains(route, allowedAnonymous);
             }
             else
             {
@@ -68,12 +73,16 @@ public sealed class HealthAndEndpointTests : IDisposable
                     $"Endpoint '{route}' has no explicit authorization policy.");
             }
         }
+        Assert.Equal(mode == "LocalAccounts", endpoints.Any(endpoint => endpoint.RoutePattern.RawText == SignInRoute));
     }
 
-    [Fact]
-    public void Every_state_changing_endpoint_requires_the_antiforgery_header()
+    [Theory]
+    [InlineData("Negotiate")]
+    [InlineData("LocalAccounts")]
+    public void Every_state_changing_endpoint_requires_the_antiforgery_header(string mode)
     {
-        var stateChanging = Endpoints().Where(endpoint =>
+        using var api = new TestApi(new Dictionary<string, string?> { ["Auth:Mode"] = mode }, testSignIn: false);
+        var stateChanging = Endpoints(api).Where(endpoint =>
             endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Any(method => _stateChangingMethods.Contains(method)) ?? true);
 
         Assert.All(stateChanging, endpoint =>
@@ -81,6 +90,8 @@ public sealed class HealthAndEndpointTests : IDisposable
                 $"Endpoint '{endpoint.RoutePattern.RawText}' changes state but does not require {AntiforgeryHeader.Name}."));
     }
 
-    private List<RouteEndpoint> Endpoints() =>
-        _api.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
+    private const string SignInRoute = "/api/auth/sign-in";
+
+    private static List<RouteEndpoint> Endpoints(TestApi api) =>
+        api.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
 }

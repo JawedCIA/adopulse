@@ -4,6 +4,7 @@ import { NavLink, Outlet, useLocation, useMatch } from 'react-router';
 import { AmbientLight } from '@/components/ambient-light';
 import { ConnectionSelector } from '@/components/connection-selector';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { UserMenu } from '@/features/auth/user-menu';
 import { cn } from '@/lib/utils';
 
 import { areas, type Area, type AreaGroup } from './areas';
@@ -36,6 +37,7 @@ export function AppLayout() {
         <header className="flex h-16 items-center justify-end gap-3 border-b border-glass-border px-6 backdrop-blur-md lg:px-10">
           <ConnectionSelector />
           <ThemeToggle />
+          <UserMenu />
         </header>
         <main
           id="main"

@@ -1,5 +1,6 @@
 using AdoPulse.Api.Audit;
 using AdoPulse.Api.Auth;
+using AdoPulse.Api.Auth.LocalAccounts;
 using AdoPulse.Api.Connections;
 using AdoPulse.Api.Database;
 using AdoPulse.Api.Endpoints;
@@ -28,7 +29,7 @@ public static class ApiHost
         services.AddHostedService<ConnectionSeeder>();
         services.AddHostedService<RetentionBackgroundService>();
 
-        services.AddAdoPulseAuth(configuration);
+        services.AddAdoPulseAuth(configuration, builder.Environment.IsDevelopment());
         services.AddAdoPulseRateLimiting(configuration);
         services.AddAdoPulseHealthChecks();
         services.AddAdoPulseDataProtection(configuration);
@@ -48,9 +49,15 @@ public static class ApiHost
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseAuthorization();
+        app.UsePasswordChangeGate();
 
         app.MapHealthEndpoints();
         app.MapMeEndpoints();
         app.MapConnectionEndpoints();
+        if (app.Configuration[$"{AuthOptions.SectionName}:{nameof(AuthOptions.Mode)}"] == AuthModes.LocalAccounts)
+        {
+            app.MapLocalAccountAuthEndpoints();
+            app.MapUserEndpoints();
+        }
     }
 }

@@ -1,9 +1,17 @@
 using AdoPulse.Api;
+using AdoPulse.Api.Auth.LocalAccounts;
 using AdoPulse.Api.Database;
 
 if (args is [MigrateCommand.Name, ..])
 {
     return await MigrateCommand.RunAsync(args[1..], Console.Out, Console.Error, CancellationToken.None);
+}
+if (args is [CreateAdminCommand.Name, ..])
+{
+    // A terminal gets a hidden prompt (typed twice); piped input is read as one line.
+    var interactive = !Console.IsInputRedirected;
+    using TextReader input = interactive ? new HiddenConsoleInput() : Console.In;
+    return await CreateAdminCommand.RunAsync(args[1..], input, Console.Out, Console.Error, CancellationToken.None, interactive);
 }
 
 var builder = WebApplication.CreateBuilder(args);

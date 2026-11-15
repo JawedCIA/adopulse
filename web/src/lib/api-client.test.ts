@@ -47,6 +47,22 @@ describe('apiRequest', () => {
     expect((error as ApiError).fieldErrors).toEqual({ name: ['Enter a name.'] });
   });
 
+  it('keeps the problem type so callers can tell problems apart', async () => {
+    server.use(
+      http.get('*/api/probe', () =>
+        HttpResponse.json(
+          { type: 'urn:adopulse:problem:sign-in-required', title: 'Sign in required', status: 401 },
+          { status: 401 },
+        ),
+      ),
+    );
+
+    const error = await apiRequest('/api/probe').catch((e: unknown) => e);
+
+    expect((error as ApiError).status).toBe(401);
+    expect((error as ApiError).problemType).toBe('urn:adopulse:problem:sign-in-required');
+  });
+
   it('rejects a response that does not match its schema', async () => {
     server.use(http.get('*/api/probe', () => HttpResponse.json({ name: 42 })));
 

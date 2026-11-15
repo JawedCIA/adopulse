@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
 
+import { AuthGate } from '@/features/auth/auth-gate';
 import { SettingsPage } from '@/features/settings/settings-page';
 
 import { AppLayout } from './app-layout';
@@ -24,7 +25,11 @@ export function buildRoutes(pages: RouteObject[]): RouteObject[] {
   return [
     {
       path: '/',
-      element: <AppLayout />,
+      element: (
+        <AuthGate>
+          <AppLayout />
+        </AuthGate>
+      ),
       errorElement: <RootError />,
       children: [...pages, { path: '*', element: <NotFoundPage /> }],
     },

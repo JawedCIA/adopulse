@@ -6,8 +6,13 @@ import type { ConnectionProfile } from '@/features/connections/api';
 // The dashboard API, faked for component tests. Defaults: an Admin with no connections.
 // Tests replace handlers with server.use(...). Unhandled requests fail the test.
 
-export const adminUser = { name: 'alice', roles: ['Viewer', 'Operator', 'Admin'] };
-export const viewerUser = { name: 'victor', roles: ['Viewer'] };
+export const adminUser = {
+  name: 'alice',
+  roles: ['Viewer', 'Operator', 'Admin'],
+  mustChangePassword: false,
+  canSignOut: false,
+};
+export const viewerUser = { name: 'victor', roles: ['Viewer'], mustChangePassword: false, canSignOut: false };
 
 export function profile(overrides: Partial<ConnectionProfile> = {}): ConnectionProfile {
   return {

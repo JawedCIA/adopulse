@@ -450,7 +450,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/AdoPulse.Data.Tests/ConnectionStorageTests.cs::Audit_entries_can_be_added_but_never_changed_or_deleted
   - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Anonymous_requests_get_401_and_change_nothing
   - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Oversized_bodies_get_413_and_change_nothing
-  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_are_anonymous
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
   - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_state_changing_endpoint_requires_the_antiforgery_header
   - test: tests/AdoPulse.Api.Tests/Connections/SeedingTests.cs::Seeds_a_new_profile_with_its_secret_from_configuration
   - test: tests/AdoPulse.Api.Tests/Connections/SeedingTests.cs::Never_overwrites_an_existing_profile
@@ -580,7 +580,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/AdoPulse.Api.Tests/Security/RoleTests.cs::Role_claims_cannot_be_injected_through_the_sign_in
   - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Health_probes_are_anonymous_and_return_only_a_status
   - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Health_probes_never_answer_state_changing_methods
-  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_are_anonymous
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
   - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_state_changing_endpoint_requires_the_antiforgery_header
   - test: tests/AdoPulse.Api.Tests/Security/AntiforgeryHeaderTests.cs::Requests_with_the_header_pass
   - test: tests/AdoPulse.Api.Tests/Security/AntiforgeryHeaderTests.cs::Requests_without_the_header_are_rejected_with_a_problem
@@ -604,21 +604,130 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
 
 ## F-027: Local accounts with username and password
-- Status: in-progress
+- Status: done
 - Phase: 2
 - Acceptance:
-  - [ ] `Auth:Mode` = `LocalAccounts` with a Users table (new SQLite migration): username (1-64 characters: letters, digits, `.`, `_`, `-`, `@`; unique regardless of case), password hash, roles (Viewer, Operator, Admin; a role includes the roles below it), enabled, must-change-password, failed-attempt count, lockout end, a security stamp that changes on any security-relevant change, a version for optimistic concurrency, and created, updated, and last sign-in times; in this mode roles come only from this table
-  - [ ] Passwords are hashed with ASP.NET Core's PasswordHasher (PBKDF2; part of the shared framework, no new package) and rehashed on sign-in when the hasher asks; 12-128 characters (`Auth:LocalAccounts:MinimumPasswordLength`, never below 8); rejected when they contain the username, are one repeated character, or appear in an optional blocklist file (`Auth:LocalAccounts:BlockedPasswordsPath`, one per line, case-insensitive), because an air-gapped install cannot query a breach service; errors are per field and never repeat the password
-  - [ ] `POST /api/auth/sign-in` (anonymous, antiforgery header) returns 204 and sets the session cookie; an unknown user, a wrong password, a disabled account, and a locked account all get the same 401 problem with the same message, and an unknown user still costs one hash; after 5 consecutive failures (configurable) the account locks for 15 minutes (configurable), and a success resets the count
-  - [ ] The session cookie is HttpOnly, SameSite=Strict, and Secure outside Development, where it is named `__Host-AdoPulse`; it holds only the user id and security stamp, encrypted with Data Protection; sliding idle timeout 30 minutes and absolute lifetime 12 hours (both configurable); it is checked against the database on every request, so disabling a user, changing their roles, or changing or resetting their password ends existing sessions; the API answers a 401 problem (never a redirect) whose type tells the web app to show the sign-in form; `POST /api/auth/sign-out` (signed in, antiforgery header) clears the cookie
-  - [ ] Users created or reset by an Admin must change their password at the next sign-in; until then only `GET /api/me`, `POST /api/me/password`, and sign-out work (403 problem otherwise); `POST /api/me/password` requires the current password, applies the password rules, and ends the user's other sessions
-  - [ ] `AdoPulse.Api create-admin --username <name>` reads the password from stdin (never from an argument or environment variable), applies the password rules, refuses an existing username, creates an enabled Admin, exits non-zero with a clear message on error, works in any auth mode, and is audited with the actor `command-line`
-  - [ ] `/api/admin/users` lists, creates, updates (roles, enabled), resets the password of, and deletes users (Admin, antiforgery header, 409 on a stale version, per-field errors); Admins cannot disable, demote, or delete themselves, and nobody can remove the last enabled Admin; responses never include the hash or the stamp
-  - [ ] Sign-in has its own rate limit per client IP (default 10 per minute, configurable) on top of the global limit; sign-in succeeded, failed, and locked out, sign-out, password changes, and every user change are audited with who, what, when, and client IP; a failed attempt records the username only when it matches an account; a log-capture test proves a sentinel password never appears in logs, responses, audit entries, or exception messages across sign-in, create, reset, change, and create-admin
-  - [ ] Web: in LocalAccounts mode a sign-in page appears when sign-in is required and then returns to the page that was asked for; a forced password-change page; a header user menu with the user's name and, in LocalAccounts mode, Sign out; loading, empty, error, and data states each have a test, and the pages are axe-clean
-  - [ ] AGENTS.md and docs/SECURITY.md allow exactly one more anonymous endpoint, `POST /api/auth/sign-in`, registered only in LocalAccounts mode, and the endpoint test enforces it; `scripts/dev-stack.sh --local-accounts` runs the API in LocalAccounts mode and prints a one-time Admin password
+  - [x] `Auth:Mode` = `LocalAccounts` with a Users table (new SQLite migration): username (1-64 characters: letters, digits, `.`, `_`, `-`, `@`; unique regardless of case), password hash, roles (Viewer, Operator, Admin; a role includes the roles below it), enabled, must-change-password, failed-attempt count, lockout end, a security stamp that changes on any security-relevant change, a version for optimistic concurrency, and created, updated, and last sign-in times; in this mode roles come only from this table
+  - [x] Passwords are hashed with ASP.NET Core's PasswordHasher (PBKDF2; part of the shared framework, no new package) and rehashed on sign-in when the hasher asks; 12-128 characters (`Auth:LocalAccounts:MinimumPasswordLength`, never below 8); rejected when they contain the username, are one repeated character, or appear in an optional blocklist file (`Auth:LocalAccounts:BlockedPasswordsPath`, one per line, case-insensitive), because an air-gapped install cannot query a breach service; errors are per field and never repeat the password
+  - [x] `POST /api/auth/sign-in` (anonymous, antiforgery header) returns 204 and sets the session cookie; an unknown user, a wrong password, a disabled account, and a locked account all get the same 401 problem with the same message, and an unknown user still costs one hash; after 5 consecutive failures (configurable) the account locks for 15 minutes (configurable), and a success resets the count
+  - [x] The session cookie is HttpOnly, SameSite=Strict, and Secure outside Development, where it is named `__Host-AdoPulse`; it holds only the user id and security stamp, encrypted with Data Protection; sliding idle timeout 30 minutes and absolute lifetime 12 hours (both configurable); it is checked against the database on every request, so disabling a user, changing their roles, or changing or resetting their password ends existing sessions; the API answers a 401 problem (never a redirect) whose type tells the web app to show the sign-in form; `POST /api/auth/sign-out` (signed in, antiforgery header) clears the cookie
+  - [x] Users created or reset by an Admin must change their password at the next sign-in; until then only `GET /api/me`, `POST /api/me/password`, and sign-out work (403 problem otherwise); `POST /api/me/password` requires the current password, applies the password rules, and ends the user's other sessions
+  - [x] `AdoPulse.Api create-admin --username <name>` reads the password from stdin (never from an argument or environment variable), applies the password rules, refuses an existing username, creates an enabled Admin, exits non-zero with a clear message on error, works in any auth mode, and is audited with the actor `command-line`
+  - [x] `/api/admin/users` lists, creates, updates (roles, enabled), resets the password of, and deletes users (Admin, antiforgery header, 409 on a stale version, per-field errors); Admins cannot disable, demote, or delete themselves, and nobody can remove the last enabled Admin; responses never include the hash or the stamp
+  - [x] Sign-in has its own rate limit per client IP (default 10 per minute, configurable) on top of the global limit; sign-in succeeded, failed, and locked out, sign-out, password changes, and every user change are audited with who, what, when, and client IP; a failed attempt records the username only when it matches an account; a log-capture test proves a sentinel password never appears in logs, responses, audit entries, or exception messages across sign-in, create, reset, change, and create-admin
+  - [x] Web: in LocalAccounts mode a sign-in page appears when sign-in is required and then returns to the page that was asked for; a forced password-change page; a header user menu with the user's name and, in LocalAccounts mode, Sign out; loading, empty, error, and data states each have a test, and the pages are axe-clean
+  - [x] AGENTS.md and docs/SECURITY.md allow exactly one more anonymous endpoint, `POST /api/auth/sign-in`, registered only in LocalAccounts mode, and the endpoint test enforces it; `scripts/dev-stack.sh --local-accounts` runs the API in LocalAccounts mode and prints a one-time Admin password
 - Evidence:
-- Notes: Requested 2026-11-15 so AdoPulse can be used outside a Windows domain; form login with a session cookie rather than HTTP Basic (no logout, password on every request). SSO (OIDC) builds on the same session later. Criteria refined and approved 2026-11-15, including the anonymous sign-in endpoint (a change to the security non-negotiables) and moving the Users page to F-028.
+  - test: tests/AdoPulse.Data.Tests/UserStorageTests.cs::Users_round_trip_with_their_lockout_and_sign_in_state
+  - test: tests/AdoPulse.Data.Tests/UserStorageTests.cs::Usernames_are_unique_regardless_of_case
+  - test: tests/AdoPulse.Data.Tests/UserStorageTests.cs::Usernames_are_found_regardless_of_case
+  - test: tests/AdoPulse.Data.Tests/UserStorageTests.cs::A_stale_user_version_is_detected_on_save
+  - test: tests/AdoPulse.Data.Tests/MigrationTests.cs::Sqlite_migrations_match_the_model
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/LocalAccountSettingsTests.cs::LocalAccounts_starts_with_the_defaults
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::Roles_are_read_from_the_database_on_every_request
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::A_long_unrelated_password_passes
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Passwords_shorter_than_the_minimum_are_rejected
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Exactly_the_minimum_length_passes
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Passwords_longer_than_128_characters_are_rejected
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Passwords_containing_the_username_are_rejected
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::One_repeated_character_is_rejected
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Blocked_passwords_are_rejected_regardless_of_case
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::The_blocklist_file_has_one_password_per_line_and_ignores_blank_lines
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::A_configured_minimum_applies
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Messages_never_repeat_the_password
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Valid_usernames_pass
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Invalid_usernames_are_rejected
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordPolicyTests.cs::Usernames_longer_than_64_characters_are_rejected
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/LocalAccountSettingsTests.cs::A_minimum_password_length_below_8_stops_startup
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/LocalAccountSettingsTests.cs::A_missing_blocklist_file_stops_startup
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/LocalAccountSettingsTests.cs::Lockout_and_session_settings_must_be_positive
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::Old_password_hashes_are_upgraded_on_sign_in
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::The_right_password_returns_204_and_a_session_that_reaches_the_api
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::Usernames_match_regardless_of_case
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::Unknown_wrong_disabled_and_locked_all_get_the_same_401
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::An_unknown_user_still_costs_one_hash
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::Five_failures_in_a_row_lock_the_account_for_15_minutes
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::Four_failures_do_not_lock_and_a_success_resets_the_count
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::The_lockout_threshold_and_duration_are_configurable
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::Sign_in_needs_the_antiforgery_header
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::Requests_without_a_session_get_a_sign_in_required_problem_not_a_redirect
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SignInTests.cs::Signed_in_users_without_the_role_get_a_403_problem_not_a_redirect
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::Outside_development_the_cookie_is_host_prefixed_httponly_strict_and_secure
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::In_development_the_cookie_also_works_over_plain_http
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::The_cookie_holds_only_the_user_id_and_security_stamp
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::A_renewed_cookie_still_holds_only_the_user_id_and_security_stamp
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::A_session_ends_after_30_minutes_without_a_request
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::Requests_keep_a_session_alive
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::A_session_ends_12_hours_after_sign_in_however_active
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::The_timeouts_are_configurable
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::A_changed_security_stamp_ends_the_session
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::A_disabled_or_deleted_user_loses_the_session
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::Sign_out_clears_the_cookie_and_the_old_cookie_no_longer_works
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::Sign_out_needs_a_session_and_the_antiforgery_header
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/SessionTests.cs::Other_auth_modes_report_that_sign_out_is_not_available
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::Until_the_password_is_changed_only_me_password_and_sign_out_work
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::Changing_the_password_clears_the_requirement_and_keeps_this_session
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::Changing_the_password_ends_the_users_other_sessions
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::The_current_password_must_be_right
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::The_new_password_must_follow_the_rules
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::The_new_password_must_differ_from_the_current_one
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::Wrong_current_passwords_count_toward_the_lockout_and_end_the_session
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::A_right_current_password_resets_the_failure_count
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/PasswordChangeTests.cs::Password_changes_share_the_sign_in_rate_limit
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/CreateAdminCommandTests.cs::Creates_an_enabled_admin_from_the_password_on_standard_input
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/CreateAdminCommandTests.cs::Works_whatever_the_auth_mode_is
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/CreateAdminCommandTests.cs::Refuses_an_existing_username_regardless_of_case
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/CreateAdminCommandTests.cs::Refuses_a_weak_password_without_echoing_it
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/CreateAdminCommandTests.cs::Refuses_a_password_given_as_an_argument
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/CreateAdminCommandTests.cs::Needs_a_password_on_standard_input
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/CreateAdminCommandTests.cs::Needs_a_username
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/CreateAdminCommandTests.cs::Points_to_the_migrate_command_when_the_database_is_not_migrated
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Admins_create_list_update_reset_and_delete_users
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::A_new_user_signs_in_with_the_temporary_password_and_must_change_it
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Responses_never_include_the_hash_or_the_stamp
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Validation_errors_come_back_per_field_without_the_password
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Duplicate_usernames_are_rejected_regardless_of_case
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::A_stale_version_gets_409_and_changes_nothing
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Admins_cannot_demote_disable_or_delete_themselves
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Changing_a_role_or_disabling_a_user_ends_their_sessions
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Resetting_a_password_unlocks_the_account_and_ends_its_sessions
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Non_admins_cannot_manage_users
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/UserApiTests.cs::Changes_without_the_antiforgery_header_are_rejected
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/LastAdminTests.cs::The_last_enabled_admin_cannot_be_demoted_or_disabled
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/LastAdminTests.cs::The_last_enabled_admin_cannot_be_deleted
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/LastAdminTests.cs::An_admin_can_be_demoted_while_another_enabled_admin_remains
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/AuditAndLimitsTests.cs::Sign_in_has_its_own_limit_per_client_ip
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/AuditAndLimitsTests.cs::The_sign_in_limit_is_configurable
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/AuditAndLimitsTests.cs::Sign_ins_lockouts_and_sign_outs_are_audited_with_the_client_ip
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/AuditAndLimitsTests.cs::A_failed_attempt_for_an_unknown_name_never_records_the_name
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/AuditAndLimitsTests.cs::User_changes_are_audited_by_the_admin_who_made_them
+  - test: tests/AdoPulse.Api.Tests/LocalAccounts/AuditAndLimitsTests.cs::Passwords_never_reach_logs_responses_or_the_audit_log
+  - test: web/src/features/auth/sign-in-page.test.tsx::asks for sign-in instead of the app, then shows the page that was asked for
+  - test: web/src/features/auth/sign-in-page.test.tsx::shows the one failure message and keeps the username
+  - test: web/src/features/auth/sign-in-page.test.tsx::explains when there were too many attempts
+  - test: web/src/features/auth/sign-in-page.test.tsx::disables the form while signing in
+  - test: web/src/features/auth/sign-in-page.test.tsx::asks for both fields before sending anything
+  - test: web/src/features/auth/sign-in-page.test.tsx::does not mistake a Windows sign-in failure for a form sign-in
+  - test: web/src/features/auth/sign-in-page.test.tsx::is accessible
+  - test: web/src/features/auth/change-password-page.test.tsx::asks for a new password before anything else, then shows the page that was asked for
+  - test: web/src/features/auth/change-password-page.test.tsx::checks that the new passwords match before sending
+  - test: web/src/features/auth/change-password-page.test.tsx::shows the API field errors under the fields
+  - test: web/src/features/auth/change-password-page.test.tsx::shows an error when the change fails for another reason
+  - test: web/src/features/auth/change-password-page.test.tsx::disables the form while saving
+  - test: web/src/features/auth/change-password-page.test.tsx::offers to sign out instead
+  - test: web/src/features/auth/change-password-page.test.tsx::is accessible
+  - test: web/src/features/auth/user-menu.test.tsx::shows who is signed in
+  - test: web/src/features/auth/user-menu.test.tsx::offers no sign-out when the sign-in is not a local account
+  - test: web/src/features/auth/user-menu.test.tsx::signs out a local account and then asks for sign-in
+  - test: web/src/features/auth/user-menu.test.tsx::says so when signing out fails
+  - test: web/src/features/auth/user-menu.test.tsx::shows nothing about the user while loading or when the user cannot be loaded
+  - test: web/src/lib/api-client.test.ts::keeps the problem type so callers can tell problems apart
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_state_changing_endpoint_requires_the_antiforgery_header
+  - test: tests/devenv/dev-stack-check.sh::test_without_a_session_the_api_asks_for_sign_in
+  - test: tests/devenv/dev-stack-check.sh::test_the_printed_admin_signs_in_through_the_proxy
+  - test: tests/devenv/dev-stack-check.sh::test_a_connection_to_the_mock_can_be_added_and_listed
+- Notes: Requested 2026-11-15 so AdoPulse can be used outside a Windows domain; form login with a session cookie rather than HTTP Basic (no logout, password on every request). SSO (OIDC) builds on the same session later. Criteria refined and approved 2026-11-15, including the anonymous sign-in endpoint (a change to the security non-negotiables) and moving the Users page to F-028. Built 2026-11-15. Sign-out ends all of a user's sessions (it changes the security stamp), so a copied cookie stops working too. The security review found one medium issue, fixed in this feature with the user's approval: wrong current passwords on POST /api/me/password now count toward the lockout (which also ends every session) and share sign-in's rate limit. Low findings left for follow-ups: anyone who knows a username can lock it with five wrong passwords (the usual trade-off; an Admin reset unlocks it); behind a reverse proxy the per-IP sign-in limit becomes global until forwarded headers are configured (F-064); two Admins demoting each other at the same instant could leave none (recover with create-admin); the hidden terminal prompt of create-admin is not covered by an automated test (piped input is); audit retention is not defined. The user-management API tests were written after the service code; a mutation check (eight rules disabled one at a time) confirmed each is caught. tests/devenv/dev-stack-check.sh runs in the dev container, not in verify.sh; it passed in both modes on 2026-11-15, and the user signed in through the browser. verify.sh's anonymous-endpoint rule now allows exactly src/AdoPulse.Api/Auth/LocalAccounts/AuthEndpoints.cs besides the health folders. No new dependencies (PasswordHasher is part of the ASP.NET Core shared framework). One full verify.sh run on 2026-11-15 failed in the .NET test step while the preview stack ran alongside; the failing test was not captured, and six later runs (four Debug, two full gates in Release) passed. If it returns, capture the test name before changing anything.
 
 ## F-028: Users page for local accounts
 - Status: planned

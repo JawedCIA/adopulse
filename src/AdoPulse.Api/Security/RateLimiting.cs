@@ -36,6 +36,17 @@ public static class RateLimiting
                     QueueLimit = 0,
                 });
             });
+            // Sign-in also has its own, much smaller window per client IP (LocalAccounts mode).
+            limiter.AddPolicy(AdoPulse.Api.Auth.LocalAccounts.AuthEndpoints.SignInRateLimitPolicy, context =>
+            {
+                var settings = context.RequestServices.GetRequiredService<IOptions<AdoPulse.Api.Auth.LocalAccounts.LocalAccountOptions>>().Value;
+                return RateLimitPartition.GetFixedWindowLimiter($"sign-in:{context.Connection.RemoteIpAddress}", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = settings.SignInPermitLimit,
+                    Window = TimeSpan.FromSeconds(settings.SignInWindowSeconds),
+                    QueueLimit = 0,
+                });
+            });
             limiter.OnRejected = async (rejection, cancellationToken) =>
             {
                 var response = rejection.HttpContext.Response;

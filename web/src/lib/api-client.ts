@@ -3,16 +3,26 @@ import type { z } from 'zod';
 /** Header the API requires on every request that changes data (docs/SECURITY.md). */
 export const ANTIFORGERY_HEADER = 'X-AdoPulse-Request';
 
-/** A failed API call. `fieldErrors` holds per-field messages from a validation problem. */
+/**
+ * A failed API call. `fieldErrors` holds per-field messages from a validation problem;
+ * `problemType` is the problem's `type`, which tells apart problems with the same status.
+ */
 export class ApiError extends Error {
   readonly status: number;
   readonly fieldErrors: Readonly<Record<string, readonly string[]>>;
+  readonly problemType: string | undefined;
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string[]> = {}) {
+  constructor(
+    status: number,
+    message: string,
+    fieldErrors: Record<string, string[]> = {},
+    problemType?: string,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.problemType = problemType;
   }
 }
 
@@ -65,14 +75,24 @@ export async function apiRequest<T = undefined>(path: string, options: RequestOp
 async function toApiError(response: Response): Promise<ApiError> {
   const fallback = response.status === 403 ? 'You do not have permission to do this.' : 'The request failed.';
   try {
-    const problem = (await response.json()) as { title?: unknown; detail?: unknown; errors?: unknown };
+    const problem = (await response.json()) as {
+      type?: unknown;
+      title?: unknown;
+      detail?: unknown;
+      errors?: unknown;
+    };
     const message =
       typeof problem.detail === 'string'
         ? problem.detail
         : typeof problem.title === 'string'
           ? problem.title
           : fallback;
-    return new ApiError(response.status, message, isFieldErrors(problem.errors) ? problem.errors : {});
+    return new ApiError(
+      response.status,
+      message,
+      isFieldErrors(problem.errors) ? problem.errors : {},
+      typeof problem.type === 'string' ? problem.type : undefined,
+    );
   } catch {
     return new ApiError(response.status, fallback);
   }

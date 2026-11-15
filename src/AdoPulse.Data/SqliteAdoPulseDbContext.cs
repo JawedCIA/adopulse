@@ -12,8 +12,9 @@ public sealed class SqliteAdoPulseDbContext(DbContextOptions<SqliteAdoPulseDbCon
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
-        // Profile names are unique regardless of case.
+        // Profile names and usernames are unique, and found, regardless of case.
         modelBuilder.Entity<ConnectionProfile>().Property(profile => profile.Name).UseCollation("NOCASE");
+        modelBuilder.Entity<AppUser>().Property(user => user.Username).UseCollation("NOCASE");
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
