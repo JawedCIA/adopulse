@@ -4,7 +4,8 @@ namespace AdoPulse.Api.Tests.Connections;
 
 public sealed class ConnectionValidatorTests
 {
-    private static ConnectionRequest Valid(string? baseUrl = null, string authMode = "Pat", string? secret = "example-pat-value") => new(
+    private static ConnectionRequest Valid(
+        string? baseUrl = null, string authMode = "Pat", string? secret = "example-pat-value", string? username = null) => new(
         Name: "Prod ADO",
         Kind: "Server",
         BaseUrl: baseUrl ?? "https://ado.example.local/tfs",
@@ -14,7 +15,57 @@ public sealed class ConnectionValidatorTests
         Secret: secret,
         ClearSecret: false,
         TrustedCaBundlePath: null,
-        Version: null);
+        Version: null,
+        Username: username);
+
+    [Theory]
+    [InlineData(@"CONTOSO\svc-adopulse")]
+    [InlineData("svc-adopulse@contoso.local")]
+    [InlineData(@"CONTOSO.LOCAL\svc.adopulse")]
+    public void Windows_credentials_with_a_domain_account_and_a_password_pass(string username)
+    {
+        Assert.Empty(Validate(Valid(authMode: "WindowsCredentials", secret: "a-domain-password", username: username)));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("svc-adopulse")]
+    [InlineData(@"\svc")]
+    [InlineData(@"CONTOSO\")]
+    [InlineData(@"A\B\C")]
+    [InlineData("@contoso.local")]
+    [InlineData("svc@")]
+    [InlineData("svc @contoso.local")]
+    public void Windows_credentials_need_a_DOMAIN_user_or_user_at_domain_username(string? username)
+    {
+        Assert.True(Validate(Valid(authMode: "WindowsCredentials", secret: "a-domain-password", username: username)).ContainsKey("username"));
+    }
+
+    [Fact]
+    public void Windows_usernames_longer_than_256_characters_are_rejected()
+    {
+        var username = @"CONTOSO\" + new string('a', 249);
+
+        Assert.True(Validate(Valid(authMode: "WindowsCredentials", secret: "a-domain-password", username: username)).ContainsKey("username"));
+    }
+
+    [Fact]
+    public void Windows_credentials_need_a_password_unless_one_is_already_stored()
+    {
+        var request = Valid(authMode: "WindowsCredentials", secret: null, username: @"CONTOSO\svc");
+
+        Assert.True(Validate(request).ContainsKey("secret"));
+        Assert.Empty(Validate(request, hasStoredSecret: true));
+    }
+
+    [Theory]
+    [InlineData("Pat", "example-pat-value")]
+    [InlineData("Integrated", null)]
+    public void Only_windows_credentials_take_a_username(string authMode, string? secret)
+    {
+        Assert.True(Validate(Valid(authMode: authMode, secret: secret, username: @"CONTOSO\svc")).ContainsKey("username"));
+    }
 
     private static Dictionary<string, string[]> Validate(ConnectionRequest request, bool development = false, bool hasStoredSecret = false) =>
         ConnectionValidator.Validate(request, development, hasStoredSecret);

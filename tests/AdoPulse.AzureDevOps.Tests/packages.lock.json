@@ -124,6 +124,9 @@
       },
       "adopulse.core": {
         "type": "Project"
+      },
+      "adopulse.mockado": {
+        "type": "Project"
       }
     }
   }

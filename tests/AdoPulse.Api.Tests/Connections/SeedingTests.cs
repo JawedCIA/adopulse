@@ -36,6 +36,28 @@ public sealed class SeedingTests
     }
 
     [Fact]
+    public async Task Seeds_a_windows_account_with_its_username()
+    {
+        using var api = new TestApi(new Dictionary<string, string?>
+        {
+            ["Connections:Seed:0:Name"] = "Seeded Windows",
+            ["Connections:Seed:0:Kind"] = "Server",
+            ["Connections:Seed:0:BaseUrl"] = "https://ado.example.local",
+            ["Connections:Seed:0:Collections:0"] = "DefaultCollection",
+            ["Connections:Seed:0:AuthMode"] = "WindowsCredentials",
+            ["Connections:Seed:0:Username"] = @"CONTOSO\svc-adopulse",
+            ["Connections:Seed:0:Secret"] = "example-domain-password",
+        });
+        using var client = api.AdminClient();
+
+        var seeded = Assert.Single((await client.GetFromJsonAsync<ProfileJson[]>(ConnectionApi.Admin, TestContext.Current.CancellationToken))!);
+
+        Assert.Equal("WindowsCredentials", seeded.AuthMode);
+        Assert.Equal(@"CONTOSO\svc-adopulse", seeded.Username);
+        Assert.True(seeded.HasSecret);
+    }
+
+    [Fact]
     public async Task Never_overwrites_an_existing_profile()
     {
         using var database = new TestDatabaseFile();

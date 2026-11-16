@@ -260,6 +260,13 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         .HasColumnType("TEXT")
                         .UseCollation("NOCASE");
 
+                    b.Property<string>("ProbeSummary")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("ProbedAt")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ProtectedSecret")
                         .HasMaxLength(8192)
                         .HasColumnType("TEXT");
@@ -271,6 +278,10 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Username")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<Guid>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("TEXT");
@@ -281,6 +292,36 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         .IsUnique();
 
                     b.ToTable("ConnectionProfiles");
+                });
+
+            modelBuilder.Entity("AdoPulse.Data.ConnectionProfile", b =>
+                {
+                    b.OwnsMany("AdoPulse.Data.ProbeArea", "ProbeAreas", b1 =>
+                        {
+                            b1.Property<Guid>("ConnectionProfileId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAddOrUpdate();
+
+                            b1.Property<string>("Area")
+                                .IsRequired();
+
+                            b1.Property<string>("Status")
+                                .IsRequired();
+
+                            b1.HasKey("ConnectionProfileId", "__synthesizedOrdinal");
+
+                            b1.ToTable("ConnectionProfiles");
+
+                            b1
+                                .ToJson("ProbeAreas")
+                                .HasColumnType("TEXT");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ConnectionProfileId");
+                        });
+
+                    b.Navigation("ProbeAreas");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,0 +1,27 @@
+{
+  "count": 3,
+  "value": [
+    {
+      "id": 1,
+      "name": "agent-001",
+      "status": "degraded",
+      "enabled": true,
+      "version": "3.230.0",
+      "osDescription": null,
+      "assignedRequest": {
+        "requestId": 9001,
+        "queueTime": "2026-11-15T08:59:00Z",
+        "assignTime": null,
+        "result": "aFutureResult",
+        "reservedAgent": { "id": 1, "name": "agent-001", "status": "online", "brandNewField": 1 },
+        "definition": { "id": 12, "name": "CI", "_links": { "web": { "href": "https://ado.example.local/x" } } },
+        "owner": null,
+        "demands": []
+      },
+      "lastCompletedRequest": null,
+      "systemCapabilities": { "Agent.Name": "agent-001", "Agent.OS": "Windows_NT", "Agent.Weird": 3, "Agent.Missing": null }
+    },
+    { "id": 2 },
+    { "id": 3, "name": "agent-003", "status": "offline", "enabled": false, "systemCapabilities": null }
+  ]
+}

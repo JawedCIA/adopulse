@@ -1,0 +1,178 @@
+using System.Net;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using AdoPulse.AzureDevOps.Dtos;
+using AdoPulse.AzureDevOps.Http;
+
+namespace AdoPulse.AzureDevOps;
+
+/// <summary>
+/// A typed Azure DevOps 7.0 client for one connection. Requests pass, outermost first, through the
+/// circuit breaker and retries, the host allowlist, PAT authentication, and the response size cap,
+/// then the socket handler (no redirects; Windows credentials for Negotiate only; TLS always validated).
+/// </summary>
+public sealed class AdoClient : IDisposable
+{
+    private static readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+
+    private readonly HttpClient _http;
+    private readonly AdoConnection _connection;
+    private readonly AdoClientOptions _options;
+
+    private AdoClient(HttpClient http, AdoConnection connection, AdoClientOptions options)
+    {
+        _http = http;
+        _connection = connection;
+        _options = options;
+    }
+
+    /// <summary>
+    /// A client for <paramref name="connection"/>. Pass the profile's shared <paramref name="breaker"/> so
+    /// failures are remembered across clients; <paramref name="transport"/> and <paramref name="hooks"/> are for tests.
+    /// </summary>
+    public static AdoClient Create(
+        AdoConnection connection,
+        AdoClientOptions? options = null,
+        TimeProvider? time = null,
+        CircuitBreaker? breaker = null,
+        HttpMessageHandler? transport = null,
+        AdoClientHooks? hooks = null)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        options ??= new AdoClientOptions();
+        time ??= TimeProvider.System;
+        breaker ??= new CircuitBreaker(time, options.BreakerThreshold, options.BreakerOpenFor);
+
+        HttpMessageHandler pipeline = new ResponseLimitHandler(options.MaxResponseBytes, transport ?? AdoTransport.Create(connection, options));
+        if (connection.AuthMode == AdoAuthMode.Pat)
+        {
+            pipeline = new PatAuthHandler(connection.Secret ?? "", pipeline);
+        }
+        pipeline = new HostAllowlistHandler(connection.BaseUrl, pipeline);
+        pipeline = new ResilienceHandler(options, breaker, time, hooks, pipeline);
+
+        var http = new HttpClient(pipeline, disposeHandler: true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
+        http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+        return new AdoClient(http, connection, options);
+    }
+
+    /// <summary>Projects in a collection, page by page.</summary>
+    public IAsyncEnumerable<TeamProject> GetProjectsAsync(string collection, int pageSize, CancellationToken cancellationToken) =>
+        GetPagedAsync<TeamProject>($"{Escape(collection)}/_apis/projects", pageSize, cancellationToken);
+
+    /// <summary>Agent pools in a collection.</summary>
+    public async Task<IReadOnlyList<AgentPool>> GetPoolsAsync(string collection, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<AgentPool>>($"{Escape(collection)}/_apis/distributedtask/pools", cancellationToken)).Value ?? [];
+
+    /// <summary>Agents in a pool, with their current and last job and their system capabilities.</summary>
+    public async Task<IReadOnlyList<Agent>> GetAgentsAsync(string collection, int poolId, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<Agent>>(
+            $"{Escape(collection)}/_apis/distributedtask/pools/{poolId}/agents?includeCapabilities=true&includeAssignedRequest=true&includeLastCompletedRequest=true",
+            cancellationToken)).Value ?? [];
+
+    /// <summary>Queued, running, and recently finished job requests in a pool.</summary>
+    public async Task<IReadOnlyList<JobRequest>> GetJobRequestsAsync(string collection, int poolId, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<JobRequest>>($"{Escape(collection)}/_apis/distributedtask/pools/{poolId}/jobrequests", cancellationToken)).Value ?? [];
+
+    /// <summary>
+    /// GETs <paramref name="pathOrUrl"/> (relative to the base URL, or absolute) with the api-version and
+    /// reads the JSON body. Any failure is an <see cref="AdoException"/>.
+    /// </summary>
+    public async Task<T> GetAsync<T>(string pathOrUrl, CancellationToken cancellationToken)
+    {
+        var (body, _) = await SendAsync(pathOrUrl, cancellationToken);
+        return Read<T>(body);
+    }
+
+    /// <summary>Follows x-ms-continuationtoken until the server stops sending one.</summary>
+    public async IAsyncEnumerable<T> GetPagedAsync<T>(
+        string path, int pageSize, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        string? token = null;
+        for (var page = 1; ; page++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var query = $"{Uri.EscapeDataString("$top")}={pageSize}" + (token is null ? "" : $"&continuationToken={Uri.EscapeDataString(token)}");
+            var (body, next) = await SendAsync(path + (path.Contains('?', StringComparison.Ordinal) ? "&" : "?") + query, cancellationToken);
+            foreach (var item in Read<ListEnvelope<T>>(body).Value ?? [])
+            {
+                yield return item;
+            }
+
+            if (string.IsNullOrEmpty(next))
+            {
+                yield break;
+            }
+            if (!seen.Add(next))
+            {
+                throw new AdoException(AdoErrorKind.InvalidResponse, "Azure DevOps sent the same continuation token twice, so paging stopped.");
+            }
+            if (page >= _options.MaxPages)
+            {
+                throw new AdoException(AdoErrorKind.InvalidResponse, $"Paging stopped after {_options.MaxPages} pages.");
+            }
+            token = next;
+        }
+    }
+
+    public void Dispose() => _http.Dispose();
+
+    private async Task<(byte[] Body, string? ContinuationToken)> SendAsync(string pathOrUrl, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, WithApiVersion(pathOrUrl));
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw Failure(response.StatusCode, response.Headers.RetryAfter?.Delta);
+        }
+        var body = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        var token = response.Headers.TryGetValues("x-ms-continuationtoken", out var values) ? values.FirstOrDefault() : null;
+        return (body, token);
+    }
+
+    private Uri WithApiVersion(string pathOrUrl)
+    {
+        var target = Uri.TryCreate(pathOrUrl, UriKind.Absolute, out var absolute) && absolute.Scheme is "http" or "https"
+            ? absolute
+            : new Uri(_connection.BaseUrl, pathOrUrl);
+        if (target.Query.Contains("api-version=", StringComparison.OrdinalIgnoreCase))
+        {
+            return target;
+        }
+        var separator = string.IsNullOrEmpty(target.Query) ? "?" : "&";
+        return new Uri(target.AbsoluteUri + separator + "api-version=" + Uri.EscapeDataString(_connection.ApiVersion));
+    }
+
+    private static T Read<T>(byte[] body)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<T>(body, _json)
+                ?? throw new AdoException(AdoErrorKind.InvalidResponse, "Azure DevOps sent an empty response.");
+        }
+        catch (JsonException)
+        {
+            throw new AdoException(AdoErrorKind.InvalidResponse, "Azure DevOps sent a response AdoPulse could not read.");
+        }
+    }
+
+    private static AdoException Failure(HttpStatusCode status, TimeSpan? retryAfter)
+    {
+        var code = (int)status;
+        return code switch
+        {
+            >= 300 and < 400 => new(AdoErrorKind.InvalidResponse,
+                $"Azure DevOps answered with a redirect ({code}), which AdoPulse does not follow. Check the base URL.", status),
+            401 => new(AdoErrorKind.AuthFailed, "Azure DevOps refused the credentials (401).", status),
+            403 => new(AdoErrorKind.Forbidden, "The account may not read this in Azure DevOps (403).", status),
+            404 => new(AdoErrorKind.NotFound, "Azure DevOps has no such resource (404).", status),
+            429 => new(AdoErrorKind.RateLimited, "Azure DevOps is limiting requests (429).", status, retryAfter),
+            >= 500 => new(AdoErrorKind.Unavailable, $"Azure DevOps had a problem ({code}).", status),
+            _ => new(AdoErrorKind.InvalidResponse, $"Azure DevOps rejected the request ({code}).", status),
+        };
+    }
+
+    private static string Escape(string segment) => Uri.EscapeDataString(segment);
+
+}

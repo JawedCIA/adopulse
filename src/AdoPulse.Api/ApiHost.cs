@@ -35,6 +35,14 @@ public static class ApiHost
         services.AddAdoPulseDataProtection(configuration);
         services.AddScoped<AuditWriter>();
         services.AddScoped<ConnectionService>();
+        services.AddOptions<AdoClientSettings>()
+            .Bind(configuration.GetSection(AdoClientSettings.SectionName))
+            .Validate(settings => settings.TimeoutSeconds is >= 1 and <= 600, "AzureDevOps:Client:TimeoutSeconds must be between 1 and 600.")
+            .Validate(settings => settings.MaxResponseMegabytes is >= 1 and <= 256, "AzureDevOps:Client:MaxResponseMegabytes must be between 1 and 256.")
+            .ValidateOnStart();
+        services.AddSingleton<IAdoTransportProvider, DefaultAdoTransportProvider>();
+        services.AddSingleton<AdoClients>();
+        services.AddScoped<ConnectionTester>();
         // Errors are ProblemDetails; outside Development they carry no exception details.
         services.AddProblemDetails();
     }

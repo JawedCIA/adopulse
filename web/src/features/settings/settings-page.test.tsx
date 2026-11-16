@@ -3,7 +3,7 @@ import axe from 'axe-core';
 import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
-import { problem, profile, server, viewerUser } from '@/test/msw';
+import { problem, profile, server, testResult, viewerUser } from '@/test/msw';
 import { renderApp } from '@/test/render-app';
 
 async function seriousViolations(): Promise<string[]> {
@@ -129,6 +129,174 @@ describe('settings page', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: 'Save connection' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('adds a connection that signs in with a Windows username and password', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post('*/api/admin/connections', async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(profile(), { status: 201 });
+      }),
+    );
+    const { user } = renderApp('/settings');
+    await user.click(await screen.findByRole('button', { name: 'Add connection' }));
+
+    await user.type(screen.getByLabelText('Name'), 'Prod ADO');
+    await user.type(screen.getByLabelText('Base URL'), 'https://ado.example.local/tfs');
+    await user.type(screen.getByLabelText('Collections'), 'DefaultCollection');
+    await user.click(screen.getByRole('radio', { name: 'Use a Windows username and password' }));
+    expect(screen.queryByLabelText('Personal access token')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Windows account'), 'CONTOSO\\svc-adopulse');
+    await user.type(screen.getByLabelText('Password'), 'example-domain-password');
+    await user.click(screen.getByRole('button', { name: 'Save connection' }));
+
+    await waitFor(() => {
+      expect(bodies[0]).toMatchObject({
+        authMode: 'WindowsCredentials',
+        username: 'CONTOSO\\svc-adopulse',
+        secret: 'example-domain-password',
+      });
+    });
+  });
+
+  it('shows the Windows account on the connection, never the password', async () => {
+    server.use(
+      http.get('*/api/admin/connections', () =>
+        HttpResponse.json([profile({ authMode: 'WindowsCredentials', username: 'CONTOSO\\svc-adopulse' })]),
+      ),
+    );
+
+    renderApp('/settings');
+
+    expect(await screen.findByText('Windows account CONTOSO\\svc-adopulse')).toBeInTheDocument();
+    expect(screen.getByText('Password saved')).toBeInTheDocument();
+  });
+
+  it('asks for a new secret when the sign-in method changes', async () => {
+    server.use(http.get('*/api/admin/connections', () => HttpResponse.json([profile()])));
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Local mock' }));
+    await user.click(screen.getByRole('radio', { name: 'Use a Windows username and password' }));
+
+    expect(screen.getByLabelText('Password')).not.toHaveAttribute(
+      'placeholder',
+      'Leave blank to keep the saved password',
+    );
+    expect(screen.queryByRole('checkbox', { name: 'Remove the saved password' })).not.toBeInTheDocument();
+  });
+
+  it('tests a connection and lists what it can read', async () => {
+    let tested = false;
+    server.use(
+      http.get('*/api/admin/connections', () =>
+        HttpResponse.json([
+          tested
+            ? profile({
+                probedAt: '2026-11-15T09:00:00Z',
+                probeSummary: 'Connected. 1 of 2 areas available.',
+                probeAreas: [
+                  { area: 'core', status: 'available' },
+                  { area: 'distributedTask', status: 'notPermitted' },
+                ],
+              })
+            : profile(),
+        ]),
+      ),
+      http.post('*/api/admin/connections/:id/test', () => {
+        tested = true;
+        return HttpResponse.json(testResult({ summary: 'Connected. 1 of 2 areas available.' }));
+      }),
+    );
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Test connection to Local mock' }));
+
+    const card = screen.getByRole('article');
+    expect(await within(card).findByText('Connected. 1 of 2 areas available.')).toBeInTheDocument();
+    expect(within(card).getByText('Projects')).toBeInTheDocument();
+    expect(within(card).getByText('Available')).toBeInTheDocument();
+    expect(within(card).getByText('Agents and pools')).toBeInTheDocument();
+    expect(within(card).getByText('Not permitted')).toBeInTheDocument();
+    expect(within(card).getByText(/Last tested/)).toBeInTheDocument();
+  });
+
+  it('says why a test failed', async () => {
+    server.use(
+      http.get('*/api/admin/connections', () => HttpResponse.json([profile()])),
+      http.post('*/api/admin/connections/:id/test', () =>
+        HttpResponse.json(
+          testResult({
+            succeeded: false,
+            summary: 'Sign-in to Azure DevOps failed. Check the account and its token or password.',
+            areas: [],
+          }),
+        ),
+      ),
+    );
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Test connection to Local mock' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Sign-in to Azure DevOps failed. Check the account and its token or password.',
+    );
+  });
+
+  it('shows an error when the test cannot run', async () => {
+    server.use(
+      http.get('*/api/admin/connections', () => HttpResponse.json([profile()])),
+      http.post('*/api/admin/connections/:id/test', () => problem(429, 'Too many requests')),
+    );
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Test connection to Local mock' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The test could not run: Too many requests');
+  });
+
+  it('disables the test button while testing', async () => {
+    server.use(
+      http.get('*/api/admin/connections', () => HttpResponse.json([profile()])),
+      http.post('*/api/admin/connections/:id/test', async () => {
+        await delay('infinite');
+        return HttpResponse.json(testResult());
+      }),
+    );
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Test connection to Local mock' }));
+
+    expect(await screen.findByRole('button', { name: 'Testing connection to Local mock' })).toBeDisabled();
+  });
+
+  it('says a connection has not been tested yet', async () => {
+    server.use(http.get('*/api/admin/connections', () => HttpResponse.json([profile()])));
+
+    renderApp('/settings');
+
+    expect(await screen.findByText('Not tested yet.')).toBeInTheDocument();
+  });
+
+  it('tests a connection right after it is saved', async () => {
+    let testedId = '';
+    server.use(
+      http.get('*/api/admin/connections', () => HttpResponse.json([profile()])),
+      http.put('*/api/admin/connections/:id', () => HttpResponse.json(profile())),
+      http.post('*/api/admin/connections/:id/test', ({ params }) => {
+        testedId = String(params.id);
+        return HttpResponse.json(testResult());
+      }),
+    );
+    const { user } = renderApp('/settings');
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Local mock' }));
+    await user.click(screen.getByRole('button', { name: 'Save connection' }));
+
+    await waitFor(() => {
+      expect(testedId).toBe(profile().id);
     });
   });
 

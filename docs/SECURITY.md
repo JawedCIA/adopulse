@@ -77,7 +77,7 @@ Roles map from AD or OIDC groups in configuration. Every endpoint and hub method
 - Stored encrypted with ASP.NET Data Protection. Keys are persisted to the database or a protected folder and encrypted at rest (DPAPI on Windows, a certificate on Linux).
   - F-020: application name `AdoPulse`; keys in `DataProtection:KeysPath` (default `data/keys`). With `DataProtection:CertificatePath` (a PFX; optional `DataProtection:CertificatePassword` from an environment variable) the keys are encrypted with that certificate; otherwise DPAPI on Windows. Outside Development on other platforms, a missing certificate fails startup. Restrict the keys folder and the PFX to the app identity.
 - Write-only through the API: responses return `"hasSecret": true`, never the value.
-- Never logged. A logging enricher redacts `Authorization` headers, query strings named like tokens, and known secret fields.
+- Never logged. The Azure DevOps client (F-021) writes no logs and does not use IHttpClientFactory, so no HTTP logging sees its headers; its error messages are written by the client and never contain a secret, a header, or a response body. Log-capture tests (F-020, F-021, F-027) run sentinel tokens and passwords through every path and prove they never reach a log, a response, or the audit log.
 - No secrets in appsettings committed to the repo. Use environment variables, user secrets in development, or the encrypted store.
 - Prefer credential-free options: Windows Integrated auth with a gMSA on-prem, managed identity or federated credentials in the cloud.
 
@@ -88,6 +88,17 @@ Roles map from AD or OIDC groups in configuration. Every endpoint and hub method
 - Redirects to a different host are not followed.
 - TLS validation is always on. Internal CAs are trusted by loading a configured PEM bundle in `AdoPulse.AzureDevOps/Http/TlsValidation.cs`, the only place allowed to customize validation.
 - Timeouts on every call; no unbounded reads (response size limits).
+
+How F-021 implements this (`src/AdoPulse.AzureDevOps`): one client per profile, its requests passing, outermost first, through the circuit breaker and retries, the host allowlist, PAT authentication, the response cap, and the socket handler.
+
+- Host allowlist: a request whose scheme, host, or port differs from the profile's base URL is refused before it is sent (`Http/HostAllowlistHandler.cs`).
+- Redirects are never followed, to any host; a 3xx is an error telling the Admin to check the base URL.
+- Credentials: a PAT is sent as Basic with an empty username. A Windows account (`WindowsCredentials`, `DOMAIN\user` or `user@domain` plus its password) and the app's own identity (`Integrated`) are offered only to Negotiate and NTLM, never Basic or Digest, and only for URLs under the base URL. On Linux, NTLM needs the `gss-ntlmssp` package and Kerberos a configured `krb5.conf`; `Integrated` runs only where the app has a domain identity (an IIS app pool or gMSA on Windows).
+- A stored secret is reused only within the same auth mode: switching between a PAT and a Windows password needs the new secret, so one is never sent as the other.
+- TLS: always validated. A profile's PEM bundle adds its internal CA as a trusted root for that profile only; a host-name mismatch is never excused. Revocation is not checked for chains that end at a bundle CA, because internal CAs in an air-gapped network often publish no reachable revocation list.
+- Limits (`AzureDevOps:Client:TimeoutSeconds`, default 30; `AzureDevOps:Client:MaxResponseMegabytes`, default 16).
+- Resilience, hand-written to avoid importing Polly: reads are retried on network errors, timeouts, 429, 502, 503, and 504, up to 3 attempts with exponential backoff (1 s, then 2 s, scaled by jitter to 50-100%); Retry-After is honored up to 60 seconds, and a longer wait fails as rate limited; 400, 401, 403, and 404 are never retried. A circuit breaker per profile opens after 5 consecutive failed requests (5xx, 429, network, timeout) and fails fast for 30 seconds.
+- Test connection (`POST /api/admin/connections/{id}/test`, Admin, antiforgery header, `RateLimiting:ConnectionTestPermitLimit` per user, default 10 per window) decrypts the secret in memory for the call only.
 
 ### Input and output handling
 

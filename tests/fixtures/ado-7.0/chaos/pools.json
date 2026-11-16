@@ -1,0 +1,17 @@
+{
+  "count": 1,
+  "value": [
+    {
+      "id": 7,
+      "name": "Windows",
+      "poolType": "aFuturePoolType",
+      "options": "none, elasticPool",
+      "size": null,
+      "isHosted": null,
+      "scope": "3c2d1e0f-9a8b-4c7d-6e5f-4a3b2c1d0e9f",
+      "createdOn": "2026-01-02T03:04:05.678Z",
+      "owner": null,
+      "unknownFlag": "yes"
+    }
+  ]
+}

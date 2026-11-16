@@ -38,4 +38,4 @@ internal static class ConnectionApi
 
 internal sealed record ProfileJson(
     Guid Id, string Name, string Kind, string BaseUrl, string[] Collections, string ApiVersion, string AuthMode,
-    bool HasSecret, string? TrustedCaBundlePath, string[] Capabilities, Guid Version);
+    bool HasSecret, string? TrustedCaBundlePath, string[] Capabilities, Guid Version, string? Username = null);

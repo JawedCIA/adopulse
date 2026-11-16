@@ -1,0 +1,82 @@
+using System.Text.Json;
+
+namespace AdoPulse.AzureDevOps;
+
+/// <summary>One probed area and its status: available, notPermitted, or notAvailable.</summary>
+public sealed record ProbeAreaResult(string Area, string Status);
+
+/// <summary>What the probe found. <see cref="Summary"/> is safe to show: it never holds a secret or a response body.</summary>
+public sealed record ProbeReport(bool Succeeded, string Summary, IReadOnlyList<ProbeAreaResult> Areas, AdoErrorKind? Error);
+
+/// <summary>
+/// Calls one cheap endpoint per area in every collection and records what works. An area is available
+/// only if every collection has it. A failed sign-in, a missing collection, or an unreachable server
+/// fails the whole probe with a message that says which.
+/// </summary>
+public static class CapabilityProbe
+{
+    public const string Available = "available";
+    public const string NotPermitted = "notPermitted";
+    public const string NotAvailable = "notAvailable";
+
+    // Later features add their areas here, each with a matching route in the mock.
+    private static readonly (string Area, Func<string, string> Path)[] _areas =
+    [
+        ("core", collection => $"{Uri.EscapeDataString(collection)}/_apis/projects?{Uri.EscapeDataString("$top")}=1"),
+        ("distributedTask", collection => $"{Uri.EscapeDataString(collection)}/_apis/distributedtask/pools"),
+    ];
+
+    public static async Task<ProbeReport> RunAsync(AdoClient client, IReadOnlyList<string> collections, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(collections);
+
+        var statuses = _areas.ToDictionary(area => area.Area, _ => Available, StringComparer.Ordinal);
+        foreach (var collection in collections)
+        {
+            foreach (var (area, path) in _areas)
+            {
+                try
+                {
+                    await client.GetAsync<JsonElement>(path(collection), cancellationToken);
+                }
+                catch (AdoException error) when (error.Kind == AdoErrorKind.Forbidden)
+                {
+                    statuses[area] = Worse(statuses[area], NotPermitted);
+                }
+                catch (AdoException error) when (error.Kind == AdoErrorKind.NotFound && area != "core")
+                {
+                    statuses[area] = Worse(statuses[area], NotAvailable);
+                }
+                catch (AdoException error) when (error.Kind == AdoErrorKind.NotFound)
+                {
+                    return Failed(AdoErrorKind.NotFound, $"Collection '{collection}' was not found.");
+                }
+                catch (AdoException error)
+                {
+                    return Failed(error.Kind, FailureSummary(error.Kind));
+                }
+            }
+        }
+
+        var areas = _areas.Select(area => new ProbeAreaResult(area.Area, statuses[area.Area])).ToList();
+        var available = areas.Count(area => area.Status == Available);
+        return new ProbeReport(true, $"Connected. {available} of {areas.Count} areas available.", areas, Error: null);
+    }
+
+    private static ProbeReport Failed(AdoErrorKind kind, string summary) => new(false, summary, [], kind);
+
+    // notPermitted outranks notAvailable: it is the one an administrator can fix.
+    private static string Worse(string current, string found) =>
+        current == NotPermitted || found == Available ? current : found;
+
+    private static string FailureSummary(AdoErrorKind kind) => kind switch
+    {
+        AdoErrorKind.AuthFailed => "Sign-in to Azure DevOps failed. Check the account and its token or password.",
+        AdoErrorKind.Unavailable => "Azure DevOps is not reachable right now. Check the base URL, or try again later.",
+        AdoErrorKind.Timeout => "Azure DevOps did not answer in time. Try again later.",
+        AdoErrorKind.TlsFailed => "The server's certificate is not trusted. Check the base URL or the trusted CA bundle.",
+        AdoErrorKind.RateLimited => "Azure DevOps asked AdoPulse to slow down. Try again in a minute.",
+        _ => "Azure DevOps sent an answer AdoPulse does not understand. Check the base URL.",
+    };
+}

@@ -18,6 +18,7 @@ public static class RateLimiting
             .Bind(configuration.GetSection(RateLimitingOptions.SectionName))
             .Validate(options => options.PermitLimit >= 1, "RateLimiting:PermitLimit must be at least 1.")
             .Validate(options => options.WindowSeconds >= 1, "RateLimiting:WindowSeconds must be at least 1.")
+            .Validate(options => options.ConnectionTestPermitLimit >= 1, "RateLimiting:ConnectionTestPermitLimit must be at least 1.")
             .ValidateOnStart();
 
         services.AddRateLimiter(limiter =>
@@ -44,6 +45,17 @@ public static class RateLimiting
                 {
                     PermitLimit = settings.SignInPermitLimit,
                     Window = TimeSpan.FromSeconds(settings.SignInWindowSeconds),
+                    QueueLimit = 0,
+                });
+            });
+            // Test connection reaches out to Azure DevOps, so it has its own small window per user.
+            limiter.AddPolicy(RateLimitingOptions.ConnectionTestPolicy, context =>
+            {
+                var settings = context.RequestServices.GetRequiredService<IOptions<RateLimitingOptions>>().Value;
+                return RateLimitPartition.GetFixedWindowLimiter($"connection-test:{context.User.Identity?.Name}", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = settings.ConnectionTestPermitLimit,
+                    Window = TimeSpan.FromSeconds(settings.WindowSeconds),
                     QueueLimit = 0,
                 });
             });

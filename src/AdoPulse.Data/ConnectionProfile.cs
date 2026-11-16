@@ -19,8 +19,11 @@ public sealed class ConnectionProfile
 
     public required string ApiVersion { get; set; }
 
-    /// <summary>"Integrated" or "Pat".</summary>
+    /// <summary>"Integrated", "Pat", or "WindowsCredentials".</summary>
     public required string AuthMode { get; set; }
+
+    /// <summary>The Windows account for WindowsCredentials, as DOMAIN\user or user@domain; null otherwise.</summary>
+    public string? Username { get; set; }
 
     /// <summary>The secret, encrypted with ASP.NET Data Protection. Never returned by the API.</summary>
     public string? ProtectedSecret { get; set; }
@@ -30,6 +33,15 @@ public sealed class ConnectionProfile
 
     /// <summary>Areas the instance supports, set by the capability probe (F-021).</summary>
     public List<string> Capabilities { get; set; } = [];
+
+    /// <summary>When the capability probe last ran; null if it never has.</summary>
+    public DateTimeOffset? ProbedAt { get; set; }
+
+    /// <summary>A short, secret-free outcome of the last probe, shown in Settings.</summary>
+    public string? ProbeSummary { get; set; }
+
+    /// <summary>Each probed area and its status, from the last probe.</summary>
+    public List<ProbeArea> ProbeAreas { get; set; } = [];
 
     /// <summary>Changes on every save; a stale value means someone else saved first.</summary>
     public Guid Version { get; set; }

@@ -29,7 +29,7 @@ public sealed class ConnectionSeeder(IServiceScopeFactory scopes, IOptions<Conne
             }
 
             var request = new ConnectionRequest(seed.Name, seed.Kind, seed.BaseUrl, [.. seed.Collections], seed.ApiVersion,
-                seed.AuthMode, seed.Secret, ClearSecret: false, seed.TrustedCaBundlePath, Version: null);
+                seed.AuthMode, seed.Secret, ClearSecret: false, seed.TrustedCaBundlePath, Version: null, seed.Username);
             var outcome = await scope.ServiceProvider.GetRequiredService<ConnectionService>()
                 .CreateAsync(request, Actor, clientIp: null, cancellationToken);
             if (outcome.Errors is { } errors)

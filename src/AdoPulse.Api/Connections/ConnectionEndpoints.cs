@@ -65,6 +65,17 @@ public static class ConnectionEndpoints
             })
             .RequireAntiforgeryHeader();
 
+        // Runs the capability probe now and saves the result. It reaches out to Azure DevOps, so it has
+        // its own rate limit; a failed probe is a 200 whose body says what went wrong.
+        admin.MapPost("/{id:guid}/test", async Task<Results<Ok<ConnectionTestResponse>, ProblemHttpResult>> (
+                Guid id, ConnectionTester tester, CancellationToken cancellationToken) =>
+            {
+                var result = await tester.TestAsync(id, cancellationToken);
+                return result is null ? NotFound() : TypedResults.Ok(result);
+            })
+            .RequireAntiforgeryHeader()
+            .RequireRateLimiting(RateLimitingOptions.ConnectionTestPolicy);
+
         admin.MapDelete("/{id:guid}", async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> (
                 Guid id, Guid? version, HttpContext context, ConnectionService service, CancellationToken cancellationToken) =>
             {
@@ -82,7 +93,9 @@ public static class ConnectionEndpoints
 
     internal static ConnectionResponse ToResponse(ConnectionProfile profile) => new(
         profile.Id, profile.Name, profile.Kind, profile.BaseUrl, profile.Collections, profile.ApiVersion, profile.AuthMode,
-        HasSecret: profile.ProtectedSecret is not null, profile.TrustedCaBundlePath, profile.Capabilities, profile.Version);
+        HasSecret: profile.ProtectedSecret is not null, profile.TrustedCaBundlePath, profile.Capabilities, profile.Version,
+        profile.Username, profile.ProbedAt, profile.ProbeSummary,
+        [.. profile.ProbeAreas.Select(area => new ProbeAreaResponse(area.Area, area.Status))]);
 
     private static Results<TSuccess, ValidationProblem, ProblemHttpResult> Respond<TSuccess>(
         ConnectionOutcome outcome, Func<ConnectionProfile, TSuccess> success)

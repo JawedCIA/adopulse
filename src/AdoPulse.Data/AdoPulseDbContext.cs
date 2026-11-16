@@ -63,6 +63,9 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             profile.Property(p => p.AuthMode).HasMaxLength(32);
             profile.Property(p => p.ProtectedSecret).HasMaxLength(8192);
             profile.Property(p => p.TrustedCaBundlePath).HasMaxLength(1024);
+            profile.Property(p => p.Username).HasMaxLength(256);
+            profile.Property(p => p.ProbeSummary).HasMaxLength(500);
+            profile.OwnsMany(p => p.ProbeAreas, area => area.ToJson());
             profile.Property(p => p.Version).IsConcurrencyToken();
             profile.HasIndex(p => p.Name).IsUnique();
         });

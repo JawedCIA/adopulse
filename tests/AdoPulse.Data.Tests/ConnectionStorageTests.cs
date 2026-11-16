@@ -39,6 +39,53 @@ public sealed class ConnectionStorageTests
     }
 
     [Fact]
+    public async Task The_windows_username_and_the_probe_result_round_trip()
+    {
+        await using var database = await SqliteTestDatabase.CreateMigratedAsync();
+        var profile = Profile();
+        profile.AuthMode = "WindowsCredentials";
+        profile.Username = @"CONTOSO\svc-adopulse";
+        profile.ProbedAt = DateTimeOffset.UnixEpoch.AddHours(2);
+        profile.ProbeSummary = "Signed in. 1 of 2 areas available.";
+        profile.ProbeAreas = [new ProbeArea { Area = "core", Status = "available" }, new ProbeArea { Area = "distributedTask", Status = "notPermitted" }];
+        await using (var write = database.NewContext())
+        {
+            write.ConnectionProfiles.Add(profile);
+            await write.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var read = database.NewContext();
+        var stored = await read.ConnectionProfiles.SingleAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(@"CONTOSO\svc-adopulse", stored.Username);
+        Assert.Equal(profile.ProbedAt, stored.ProbedAt);
+        Assert.Equal("Signed in. 1 of 2 areas available.", stored.ProbeSummary);
+        Assert.Equal(
+            [("core", "available"), ("distributedTask", "notPermitted")],
+            stored.ProbeAreas.Select(area => (area.Area, area.Status)));
+    }
+
+    [Fact]
+    public async Task A_profile_saved_before_the_probe_existed_loads_with_no_probe_areas()
+    {
+        await using var database = await SqliteTestDatabase.CreateMigratedAsync();
+        await using (var write = database.NewContext())
+        {
+            write.ConnectionProfiles.Add(Profile());
+            await write.SaveChangesAsync(TestContext.Current.CancellationToken);
+            // Rows from before the ConnectionAuthAndProbe migration have no value in the new column.
+            await write.Database.ExecuteSqlAsync($"UPDATE ConnectionProfiles SET ProbeAreas = NULL", TestContext.Current.CancellationToken);
+        }
+
+        await using var read = database.NewContext();
+        var stored = await read.ConnectionProfiles.SingleAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(stored.ProbeAreas);
+        Assert.Empty(stored.ProbeAreas);
+        Assert.Null(stored.ProbedAt);
+    }
+
+    [Fact]
     public async Task Names_are_unique_regardless_of_case()
     {
         await using var database = await SqliteTestDatabase.CreateMigratedAsync();

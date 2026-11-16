@@ -1,0 +1,23 @@
+{
+  "count": 2,
+  "value": [
+    {
+      "id": "6f1b2c4a-0e1d-4a5b-9c8d-7e6f5a4b3c2d",
+      "name": "Platform",
+      "description": null,
+      "url": "https://ado.example.local/tfs/DefaultCollection/_apis/projects/6f1b2c4a-0e1d-4a5b-9c8d-7e6f5a4b3c2d",
+      "state": "someFutureState",
+      "revision": 42,
+      "visibility": "organization",
+      "lastUpdateTime": "2026-11-15T09:00:00Z",
+      "propertyFromANewerServer": { "nested": [1, 2, 3] }
+    },
+    {
+      "id": "0a9b8c7d-6e5f-4a3b-2c1d-0e9f8a7b6c5d",
+      "name": null,
+      "state": null,
+      "lastUpdateTime": null
+    }
+  ],
+  "extraEnvelopeProperty": true
+}

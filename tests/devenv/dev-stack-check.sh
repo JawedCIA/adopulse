@@ -51,7 +51,16 @@ test_a_connection_to_the_mock_can_be_added_and_listed() {
     -H 'Content-Type: application/json' -H 'X-AdoPulse-Request: 1' \
     -d "{\"name\":\"$name\",\"kind\":\"Server\",\"baseUrl\":\"$base\",\"collections\":[\"DefaultCollection\"],\"apiVersion\":\"7.0\",\"authMode\":\"Pat\",\"secret\":\"$pat\"}")"
   if [[ "$status" != 201 ]]; then echo "     POST returned $status: $(cat "$OUT.body")"; return 1; fi
+  CONNECTION_ID="$(sed -n 's/.*"id":"\([0-9a-f-]*\)".*/\1/p' "$OUT.body")"
   api -f "$WEB/api/connections" | grep -q "\"name\":\"$name\""
+}
+
+# F-021: the API's typed client reaches the real mock and the probe finds both areas.
+test_test_connection_reaches_the_mock() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local result
+  result="$(api -fsS -X POST "$WEB/api/admin/connections/$CONNECTION_ID/test" -H 'X-AdoPulse-Request: 1')" || return 1
+  echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 2 of 2 areas available.'     || { echo "     test returned: $result"; return 1; }
 }
 
 test_the_mock_accepts_the_printed_token() {
@@ -85,6 +94,7 @@ else
   check test_api_answers_through_the_proxy_as_the_dev_user
 fi
 check test_a_connection_to_the_mock_can_be_added_and_listed
+check test_test_connection_reaches_the_mock
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

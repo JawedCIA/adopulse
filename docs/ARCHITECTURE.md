@@ -53,7 +53,7 @@ A profile describes one Azure DevOps target:
 | BaseUrl | `https://ado.example.local` | https required outside the mock |
 | Collections | `["DefaultCollection"]` | Organization name for Services |
 | ApiVersion | `7.0` | `7.1` for Services |
-| Auth | `Integrated`, `Pat`, `EntraClientCredentials` | Secrets stored encrypted, write-only |
+| Auth | `Pat`, `WindowsCredentials` (a `DOMAIN\user` or `user@domain` account and its password), `Integrated`; `EntraClientCredentials` with F-062 | Secrets stored encrypted, write-only |
 | TrustedCaBundle | path to a PEM file | For internal CAs, optional |
 | Capabilities | detected | Set by the probe, can be overridden by Admin |
 
@@ -64,6 +64,8 @@ F-020 details: `api-version` is `7.0` and auth is `Integrated` or `Pat` until F-
 ### Capability detection
 
 On save and then daily, the probe calls a few cheap endpoints and records what works: build, distributed task, work items, Analytics OData, test, git, and for on-prem the optional activity log SQL connection. Features that need a missing capability are hidden in the UI with a short explanation, never shown as broken.
+
+F-021 probes `core` (projects) and `distributedTask` (pools) in every collection; each later feature adds its area together with the matching mock route. Per area it records `available`, `notPermitted` (403), or `notAvailable` (404), and an area is available only if every collection has it. A refused sign-in, a missing collection, or an unreachable server fails the whole probe with a message saying which. The result (time, summary, areas, and the available areas as capabilities) is saved on the profile. It runs when an Admin presses Test connection and after each save (Settings triggers it); the daily run comes with F-023.
 
 ## Collector
 
@@ -153,6 +155,7 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 | `GET /api/connections` (id and name) | Viewer | F-020 |
 | `GET /api/admin/connections`, `GET /api/admin/connections/{id}` | Admin | F-020 |
 | `POST /api/admin/connections`, `PUT /api/admin/connections/{id}`, `DELETE /api/admin/connections/{id}?version=` | Admin, antiforgery header; body at most 64 KB (413 beyond); updates and deletes need the loaded `version` (409 when stale) | F-020 |
+| `POST /api/admin/connections/{id}/test` | Admin, antiforgery header, own rate limit per user; runs the capability probe and saves the result; a failed probe is a 200 whose body says why | F-021 |
 | `GET /health/live`, `GET /health/ready` | anonymous (probes only) | F-025 |
 | `POST /api/auth/sign-in` | anonymous, LocalAccounts mode only; antiforgery header; own rate limit per client IP | F-027 |
 | `POST /api/auth/sign-out`, `POST /api/me/password` | Viewer, LocalAccounts mode only; antiforgery header; allowed while a password change is required; the password change shares sign-in's rate limit and lockout | F-027 |

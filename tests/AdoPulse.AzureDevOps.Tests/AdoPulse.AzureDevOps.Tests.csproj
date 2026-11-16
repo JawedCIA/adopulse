@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <!-- Kestrel, for real HTTP and HTTPS endpoints in transport and TLS tests. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/AdoPulse.AzureDevOps/AdoPulse.AzureDevOps.csproj" />
+    <!-- The real mock, for contract tests. The client and the mock never share DTOs. -->
+    <ProjectReference Include="../../src/AdoPulse.MockAdo/AdoPulse.MockAdo.csproj" />
   </ItemGroup>
 </Project>

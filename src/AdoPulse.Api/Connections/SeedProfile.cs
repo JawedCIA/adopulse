@@ -15,6 +15,9 @@ public sealed class SeedProfile
 
     public string? AuthMode { get; set; }
 
+    /// <summary>The Windows account for WindowsCredentials, as DOMAIN\user or user@domain.</summary>
+    public string? Username { get; set; }
+
     public string? Secret { get; set; }
 
     public string? TrustedCaBundlePath { get; set; }

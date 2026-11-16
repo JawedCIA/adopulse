@@ -487,15 +487,107 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: tests/devenv/dev-stack-check.sh runs in the dev container (`docker compose -f compose.dev.yaml run --rm -T dev bash tests/devenv/dev-stack-check.sh`), not in verify.sh; it passed twice in a row on 2026-11-15. Startup-failure tests for the API and the mock now start the real host (StartupProbe through ApiHost/MockHost) instead of WebApplicationFactory, whose deferred host intermittently reported ObjectDisposedException instead of the startup error; the mock's Program.cs moved into MockHost.cs unchanged in behavior, and its three single-purpose factories were removed. Collection names use a conservative character rule (open question in docs/MOCK-ADO.md). Deleting a profile has no foreign key to collected data; history stays until retention removes it. Dependencies: @tanstack/react-query 5.107.1 (MIT), zod 4.6.7 (MIT), msw 3.0.6 (MIT, dev only).
 
 ## F-021: Typed ADO client with resilience and capability probe
-- Status: planned
+- Status: done
 - Phase: 2
 - Acceptance:
-  - [ ] Typed HttpClient per profile with timeout, retry with jitter, circuit breaker, and Retry-After support
-  - [ ] Handles continuation tokens transparently through an async enumerable
-  - [ ] Supports Windows Integrated auth and PAT; outbound host allowlist enforced
-  - [ ] Capability probe records which areas the instance supports and the UI hides what is unavailable
-  - [ ] Deserialization tolerates unknown fields and nulls, verified against chaos fixtures
+  - [x] Connection auth modes `Pat`, `WindowsCredentials` (new: a username as `DOMAIN\user` or `user@domain` plus a password, kept encrypted and write-only like a PAT), and `Integrated` (the app's own Windows identity); a new migration adds the username; per-field validation; username changes are audited; the Settings form offers "Use a Windows username and password" with Username and Password (blank keeps the saved one), and the card shows "Windows account DOMAIN\user"
+  - [x] On the wire: a PAT is sent as Basic with an empty username; `WindowsCredentials` and `Integrated` use Negotiate (Kerberos, NTLM fallback) only, never Basic; credentials are bound to the profile's base URL and are never sent to another host
+  - [x] One typed client per profile in AdoPulse.AzureDevOps: a handler refuses any request whose scheme, host, or port differs from the profile's base URL before it is sent; redirects are not followed; 30-second timeout per request and a 16 MB response cap (both configurable); TLS validation always on, and the profile's PEM CA bundle is trusted for that profile only, in `Http/TlsValidation.cs`; a missing or invalid bundle gives a specific error; tested against a real HTTPS endpoint with a test CA
+  - [x] Resilience, hand-written (no new packages): GETs are retried on network errors, timeouts, 429, 502, 503, and 504, up to 3 attempts with exponential backoff and jitter; Retry-After is honored up to 60 seconds and a longer wait fails as rate limited; 400, 401, 403, and 404 are never retried; a circuit breaker per profile opens after 5 consecutive failures and fails fast for 30 seconds; timing uses TimeProvider and is tested deterministically
+  - [x] Paging through an async enumerable that follows `x-ms-continuationtoken`, stops when no token is returned, refuses a repeated token, stops at a maximum page count, and honors cancellation; tested against the mock with a small `$top`
+  - [x] Client DTOs for projects, pools, agents, and job requests written from the 7.0 spec, separate from the mock's; unknown fields are ignored, missing or null optional fields become null, and unknown enum values are kept as strings; chaos fixtures (extra fields, nulls, unknown enum values, empty lists) in tests/fixtures; contract tests against the running mock
+  - [x] Typed client errors (auth failed, not found, rate limited, unavailable, TLS failed, timeout, host not allowed, response too large) whose messages never contain secrets, headers, or raw response bodies; a log-capture test proves a PAT and a password never appear in logs, including HttpClient logging, or in errors
+  - [x] Capability probe: one cheap endpoint per area, core (projects) and distributed task (pools) for now (later features add theirs with the matching mock routes); records per area available, not permitted, or not available, plus the probe time and a sanitized summary on the profile; runs when an Admin presses Test connection (`POST /api/admin/connections/{id}/test`: Admin, antiforgery header, rate-limited) and after each save; the daily refresh comes with F-023
+  - [x] Settings: a Test connection button with loading, success (capabilities listed), and error states (for example "Sign-in to Azure DevOps failed"); the card shows the last test time and the capabilities; each state has a test. Hiding unavailable areas is done by each area's own feature (F-030 onward), since no area page shows data yet
 - Evidence:
+  - test: tests/AdoPulse.Data.Tests/ConnectionStorageTests.cs::The_windows_username_and_the_probe_result_round_trip
+  - test: tests/AdoPulse.Data.Tests/ConnectionStorageTests.cs::A_profile_saved_before_the_probe_existed_loads_with_no_probe_areas
+  - test: tests/AdoPulse.Data.Tests/MigrationTests.cs::Sqlite_migrations_match_the_model
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Windows_credentials_with_a_domain_account_and_a_password_pass
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Windows_credentials_need_a_DOMAIN_user_or_user_at_domain_username
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Windows_usernames_longer_than_256_characters_are_rejected
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Windows_credentials_need_a_password_unless_one_is_already_stored
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionValidatorTests.cs::Only_windows_credentials_take_a_username
+  - test: tests/AdoPulse.Api.Tests/Connections/WindowsCredentialsTests.cs::A_windows_account_is_saved_with_its_password_encrypted_and_never_returned
+  - test: tests/AdoPulse.Api.Tests/Connections/WindowsCredentialsTests.cs::Changing_between_secret_modes_needs_a_new_secret
+  - test: tests/AdoPulse.Api.Tests/Connections/WindowsCredentialsTests.cs::Leaving_the_password_blank_on_edit_keeps_it
+  - test: tests/AdoPulse.Api.Tests/Connections/WindowsCredentialsTests.cs::Switching_to_integrated_removes_the_account_and_its_password
+  - test: tests/AdoPulse.Api.Tests/Connections/WindowsCredentialsTests.cs::A_username_change_is_audited_without_the_password
+  - test: tests/AdoPulse.Api.Tests/Connections/SeedingTests.cs::Seeds_a_windows_account_with_its_username
+  - test: tests/AdoPulse.AzureDevOps.Tests/TransportTests.cs::A_pat_is_sent_as_basic_with_an_empty_username
+  - test: tests/AdoPulse.AzureDevOps.Tests/TransportTests.cs::Windows_credentials_are_offered_only_for_negotiate_and_ntlm_on_the_base_url
+  - test: tests/AdoPulse.AzureDevOps.Tests/TransportTests.cs::Integrated_offers_the_apps_own_identity_only_for_negotiate_and_ntlm_on_the_base_url
+  - test: tests/AdoPulse.AzureDevOps.Tests/TransportTests.cs::A_pat_connection_offers_no_windows_credentials_and_nothing_follows_redirects
+  - test: tests/AdoPulse.AzureDevOps.Tests/TransportTests.cs::A_windows_password_is_never_sent_to_a_server_that_asks_for_basic
+  - test: tests/AdoPulse.AzureDevOps.Tests/TransportTests.cs::Redirects_are_not_followed_and_the_target_never_hears_from_the_client
+  - test: tests/AdoPulse.AzureDevOps.Tests/LimitsTests.cs::Requests_to_any_other_scheme_host_or_port_are_refused_before_sending
+  - test: tests/AdoPulse.AzureDevOps.Tests/LimitsTests.cs::The_host_check_ignores_case
+  - test: tests/AdoPulse.AzureDevOps.Tests/LimitsTests.cs::Every_request_carries_the_api_version
+  - test: tests/AdoPulse.AzureDevOps.Tests/LimitsTests.cs::A_request_that_takes_too_long_times_out
+  - test: tests/AdoPulse.AzureDevOps.Tests/LimitsTests.cs::A_response_announced_as_too_large_is_refused_without_reading_it
+  - test: tests/AdoPulse.AzureDevOps.Tests/LimitsTests.cs::A_response_that_grows_past_the_cap_while_streaming_is_refused
+  - test: tests/AdoPulse.AzureDevOps.Tests/TlsTests.cs::A_server_signed_by_an_unknown_ca_is_refused
+  - test: tests/AdoPulse.AzureDevOps.Tests/TlsTests.cs::The_profiles_ca_bundle_makes_its_internal_ca_trusted
+  - test: tests/AdoPulse.AzureDevOps.Tests/TlsTests.cs::A_trusted_ca_does_not_excuse_a_certificate_for_another_host_name
+  - test: tests/AdoPulse.AzureDevOps.Tests/TlsTests.cs::A_missing_bundle_gives_a_specific_error
+  - test: tests/AdoPulse.AzureDevOps.Tests/TlsTests.cs::A_bundle_without_certificates_gives_a_specific_error
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::Transient_statuses_are_retried_until_one_succeeds
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::Network_errors_are_retried
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::After_three_attempts_the_last_failure_is_reported
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::Client_errors_are_never_retried
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::Backoff_doubles_with_jitter_inside_its_bounds
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::Retry_after_is_honored
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::A_retry_after_longer_than_60_seconds_fails_at_once_as_rate_limited
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::The_circuit_opens_after_five_failed_requests_and_fails_fast
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::The_circuit_lets_a_request_through_after_30_seconds_and_closes_on_success
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::Answers_like_401_and_404_do_not_count_toward_the_circuit
+  - test: tests/AdoPulse.AzureDevOps.Tests/PagingTests.cs::Every_project_arrives_exactly_once_across_pages_from_the_mock
+  - test: tests/AdoPulse.AzureDevOps.Tests/PagingTests.cs::Paging_stops_when_no_token_comes_back
+  - test: tests/AdoPulse.AzureDevOps.Tests/PagingTests.cs::The_token_is_passed_on_the_next_request
+  - test: tests/AdoPulse.AzureDevOps.Tests/PagingTests.cs::A_repeated_token_stops_paging_with_an_error
+  - test: tests/AdoPulse.AzureDevOps.Tests/PagingTests.cs::Paging_stops_at_the_page_limit
+  - test: tests/AdoPulse.AzureDevOps.Tests/PagingTests.cs::Cancellation_stops_paging
+  - test: tests/AdoPulse.AzureDevOps.Tests/ParsingTests.cs::Projects_with_unknown_fields_nulls_and_unknown_enum_values_are_read
+  - test: tests/AdoPulse.AzureDevOps.Tests/ParsingTests.cs::Pools_keep_unknown_types_as_text_and_nulls_as_null
+  - test: tests/AdoPulse.AzureDevOps.Tests/ParsingTests.cs::Agents_with_nested_requests_missing_fields_and_odd_capabilities_are_read
+  - test: tests/AdoPulse.AzureDevOps.Tests/ParsingTests.cs::Empty_or_missing_lists_read_as_empty
+  - test: tests/AdoPulse.AzureDevOps.Tests/ParsingTests.cs::A_body_that_is_not_json_is_an_invalid_response
+  - test: tests/AdoPulse.AzureDevOps.Tests/ContractTests.cs::Projects_are_read_with_their_fields
+  - test: tests/AdoPulse.AzureDevOps.Tests/ContractTests.cs::Pools_agents_and_job_requests_are_read_with_their_fields
+  - test: tests/AdoPulse.AzureDevOps.Tests/ContractTests.cs::A_wrong_pat_is_an_auth_failure
+  - test: tests/AdoPulse.AzureDevOps.Tests/ContractTests.cs::An_unknown_collection_is_not_found
+  - test: tests/AdoPulse.AzureDevOps.Tests/ErrorTests.cs::Each_status_maps_to_a_kind_and_the_text_holds_no_secret_or_body
+  - test: tests/AdoPulse.AzureDevOps.Tests/ErrorTests.cs::A_connection_never_prints_its_secret
+  - test: tests/AdoPulse.AzureDevOps.Tests/ErrorTests.cs::A_network_failure_is_unavailable_without_the_inner_details
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::Against_the_mock_every_area_is_available
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::A_wrong_pat_fails_the_probe_with_a_sign_in_message
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::An_unknown_collection_fails_the_probe_and_names_it
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::A_forbidden_area_is_not_permitted_and_a_missing_one_not_available
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::An_area_counts_as_available_only_when_every_collection_has_it
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::An_unreachable_server_fails_the_probe_with_the_kind_of_failure
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::Testing_runs_the_probe_with_the_saved_pat_and_saves_the_result
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::The_profile_shows_the_last_test
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::A_refused_sign_in_is_reported_and_saved
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::A_windows_account_is_handed_to_the_client_with_its_password
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::Secrets_never_reach_logs_or_responses_while_testing
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::Only_admins_with_the_antiforgery_header_may_test
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::An_unknown_profile_gets_404
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::Testing_is_rate_limited_per_user
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::A_secret_that_can_no_longer_be_decrypted_is_reported_without_calling_azure_devops
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_state_changing_endpoint_requires_the_antiforgery_header
+  - test: web/src/features/settings/settings-page.test.tsx::adds a connection that signs in with a Windows username and password
+  - test: web/src/features/settings/settings-page.test.tsx::shows the Windows account on the connection, never the password
+  - test: web/src/features/settings/settings-page.test.tsx::asks for a new secret when the sign-in method changes
+  - test: web/src/features/settings/settings-page.test.tsx::tests a connection and lists what it can read
+  - test: web/src/features/settings/settings-page.test.tsx::says why a test failed
+  - test: web/src/features/settings/settings-page.test.tsx::shows an error when the test cannot run
+  - test: web/src/features/settings/settings-page.test.tsx::disables the test button while testing
+  - test: web/src/features/settings/settings-page.test.tsx::says a connection has not been tested yet
+  - test: web/src/features/settings/settings-page.test.tsx::tests a connection right after it is saved
+  - test: web/src/features/settings/settings-page.test.tsx::keeps the form accessible
+  - test: tests/devenv/dev-stack-check.sh::test_test_connection_reaches_the_mock
+- Notes: Criteria refined and approved 2026-11-15. User sign-in to AdoPulse stays Windows (Negotiate, F-025); connections to Azure DevOps Server use a PAT or a Windows username and password, with Integrated kept as the credential-free option. The mock speaks only Basic (PAT), so a real Kerberos or NTLM handshake cannot be tested here: tests prove where and how credentials are offered, and the handshake is listed in docs/MOCK-ADO.md for the first run inside the real network. On Linux hosts NTLM needs the gss-ntlmssp package (documented). Resilience is hand-written to avoid importing Polly and its dependencies into the air-gapped network. Built 2026-11-15 and 2026-11-16. Client tests start the real mock on Kestrel (contract, paging, probe) and real HTTP/HTTPS endpoints with a test CA (redirects, Basic challenges, TLS); API tests swap in a scripted transport through IAdoTransportProvider, and tests/devenv/dev-stack-check.sh proves Test connection end to end against the mock (passed 2026-11-15). A mutation check disabled ten rules one at a time (allowlist, Basic offered, redirects followed, 401 retried, Retry-After uncapped, breaker ignoring 5xx, repeated token, TLS name mismatch, streaming size cap, secret reused across modes); all are caught, after the streaming size test was fixed to use a body of unknown length. Security review: no high findings; the medium one (an Admin can point a connection with Integrated or Windows credentials at any host, which would receive that account's Negotiate/NTLM exchange) is tracked as F-066 by the user's decision. Low follow-ups: recommend Kerberos over NTLM in the install guide (F-064); read the CA bundle with a size cap (about 1 MB); circuit breakers reset on restart (accepted). No new packages; the client test project adds the ASP.NET Core framework reference for Kestrel.
 
 ## F-022: Storage and migrations
 - Status: done
@@ -749,6 +841,16 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] Refine at start: when discovery is denied or unavailable, Settings says so and asks for the collections to be entered; Azure DevOps Services profiles never ask for collections (the organization is in the URL, F-062)
 - Evidence:
 - Notes: Requested 2026-11-15 after the F-020 UI review. Blocked until the collections-list endpoint is confirmed: it was not found in Microsoft's REST 7.0 reference (the pages tried return 404, and the Core index lists only projects and teams), and the project rules forbid building on unconfirmed ADO behavior. Until then Collections stays required (F-020).
+
+## F-066: Restrict which hosts connections may reach
+- Status: planned
+- Phase: 2
+- Acceptance:
+  - [ ] Refine at start: an optional operator setting `AzureDevOps:AllowedHosts` (configuration only, not editable in the UI); when set, a connection profile may target only those hosts (exact host names, optional port), enforced when a profile is saved or seeded and again in the client before any request
+  - [ ] Refine at start: when not set, behavior is unchanged, and the Settings page says that any host is allowed; profiles saved earlier that fall outside a newly set list are flagged and not called
+  - [ ] Refine at start: tests prove that Integrated and Windows credentials are never offered to a host outside the list
+- Evidence:
+- Notes: From the F-021 security review (2026-11-16, medium): with Integrated or Windows credentials, a compromised Admin account could point a connection at a host it controls and capture or relay the service account's NTLM exchange. The user chose to track it as a follow-up rather than fix it inside F-021.
 
 # Phase 3: Ops board
 

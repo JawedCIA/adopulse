@@ -14,4 +14,5 @@ public sealed record ConnectionRequest(
     string? Secret,
     bool ClearSecret,
     string? TrustedCaBundlePath,
-    Guid? Version);
+    Guid? Version,
+    string? Username = null);

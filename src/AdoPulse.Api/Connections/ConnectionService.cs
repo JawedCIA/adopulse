@@ -31,6 +31,7 @@ public sealed class ConnectionService(
             Collections = [.. request.Collections!],
             ApiVersion = request.ApiVersion!,
             AuthMode = request.AuthMode!,
+            Username = UsernameFor(request),
             TrustedCaBundlePath = EmptyToNull(request.TrustedCaBundlePath),
             Version = Guid.NewGuid(),
             CreatedAt = now,
@@ -57,7 +58,10 @@ public sealed class ConnectionService(
             return ConnectionOutcome.NotFound();
         }
 
-        var errors = ConnectionValidator.Validate(request, environment.IsDevelopment(), profile.ProtectedSecret is not null);
+        // A stored secret is kept only within the same auth mode: a PAT must never be reused as a
+        // Windows password, or the other way round.
+        var reusableSecret = profile.ProtectedSecret is not null && string.Equals(profile.AuthMode, request.AuthMode, StringComparison.Ordinal);
+        var errors = ConnectionValidator.Validate(request, environment.IsDevelopment(), reusableSecret);
         if (request.Version is null)
         {
             errors["version"] = [VersionRequired];
@@ -79,6 +83,7 @@ public sealed class ConnectionService(
         profile.Collections = [.. request.Collections!];
         profile.ApiVersion = request.ApiVersion!;
         profile.AuthMode = request.AuthMode!;
+        profile.Username = UsernameFor(request);
         profile.TrustedCaBundlePath = EmptyToNull(request.TrustedCaBundlePath);
         profile.Version = Guid.NewGuid();
         profile.UpdatedAt = time.GetUtcNow();
@@ -162,9 +167,14 @@ public sealed class ConnectionService(
         Compare("collections", string.Join('\n', profile.Collections), string.Join('\n', request.Collections ?? []));
         Compare("apiVersion", profile.ApiVersion, request.ApiVersion);
         Compare("authMode", profile.AuthMode, request.AuthMode);
+        Compare("username", profile.Username, UsernameFor(request));
         Compare("trustedCaBundlePath", profile.TrustedCaBundlePath, EmptyToNull(request.TrustedCaBundlePath));
         return changed;
     }
 
     private static string? EmptyToNull(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>Only a WindowsCredentials profile keeps a username.</summary>
+    private static string? UsernameFor(ConnectionRequest request) =>
+        request.AuthMode == "WindowsCredentials" ? EmptyToNull(request.Username) : null;
 }

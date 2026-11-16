@@ -10,7 +10,8 @@ import { FormField, inputClass } from './form-field';
 type ConnectionFormProps = {
   /** The profile being edited, or undefined to add a new one. */
   profile?: ConnectionProfile | undefined;
-  onDone: () => void;
+  /** Called with the saved profile after a save, or with nothing on cancel. */
+  onDone: (saved?: ConnectionProfile) => void;
   className?: string | undefined;
 };
 
@@ -25,6 +26,7 @@ export function ConnectionForm({ profile, onDone, className }: ConnectionFormPro
   const [baseUrl, setBaseUrl] = useState(profile?.baseUrl ?? '');
   const [collections, setCollections] = useState(profile?.collections.join(', ') ?? '');
   const [authMode, setAuthMode] = useState<ConnectionInput['authMode']>(profile?.authMode ?? 'Pat');
+  const [username, setUsername] = useState(profile?.username ?? '');
   const [secret, setSecret] = useState('');
   const [clearSecret, setClearSecret] = useState(false);
   const [caPath, setCaPath] = useState(profile?.trustedCaBundlePath ?? '');
@@ -45,7 +47,9 @@ export function ConnectionForm({ profile, onDone, className }: ConnectionFormPro
         : error !== undefined && Object.keys(error.fieldErrors).length > 0
           ? null
           : (error?.message ?? 'The connection could not be saved.');
-  const hasSavedSecret = profile?.hasSecret ?? false;
+  // A saved secret only carries over within the same sign-in method: a token is never reused as a password.
+  const hasSavedSecret = (profile?.hasSecret ?? false) && profile?.authMode === authMode;
+  const usesSecret = authMode !== 'Integrated';
 
   function submit() {
     const input: ConnectionInput = {
@@ -58,12 +62,20 @@ export function ConnectionForm({ profile, onDone, className }: ConnectionFormPro
         .filter((collection) => collection.length > 0),
       apiVersion: '7.0',
       authMode,
-      ...(authMode === 'Pat' && secret.length > 0 ? { secret } : {}),
-      ...(clearSecret ? { clearSecret: true } : {}),
+      ...(authMode === 'WindowsCredentials' ? { username: username.trim() } : {}),
+      ...(usesSecret && secret.length > 0 ? { secret } : {}),
+      ...(clearSecret && hasSavedSecret ? { clearSecret: true } : {}),
       ...(caPath.trim().length > 0 ? { trustedCaBundlePath: caPath.trim() } : {}),
       ...(profile === undefined ? {} : { version: profile.version }),
     };
-    save.mutate({ ...(profile === undefined ? {} : { id: profile.id }), input }, { onSuccess: onDone });
+    save.mutate(
+      { ...(profile === undefined ? {} : { id: profile.id }), input },
+      {
+        onSuccess: (saved) => {
+          onDone(saved);
+        },
+      },
+    );
   }
 
   return (
@@ -187,6 +199,18 @@ export function ConnectionForm({ profile, onDone, className }: ConnectionFormPro
             <input
               type="radio"
               name="authMode"
+              value="WindowsCredentials"
+              checked={authMode === 'WindowsCredentials'}
+              onChange={() => {
+                setAuthMode('WindowsCredentials');
+              }}
+            />
+            Use a Windows username and password
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="authMode"
               value="Integrated"
               checked={authMode === 'Integrated'}
               onChange={() => {
@@ -200,10 +224,31 @@ export function ConnectionForm({ profile, onDone, className }: ConnectionFormPro
           )}
         </fieldset>
 
-        {authMode === 'Pat' ? (
+        {authMode === 'WindowsCredentials' ? (
+          <FormField
+            label="Windows account"
+            hint="DOMAIN\user or user@domain. It signs in to Azure DevOps with Kerberos or NTLM, never Basic."
+            errors={fieldErrors.username}
+          >
+            {(props) => (
+              <input
+                {...props}
+                className={inputClass}
+                autoComplete="off"
+                spellCheck={false}
+                value={username}
+                onChange={(e) => {
+                  setUsername(e.target.value);
+                }}
+              />
+            )}
+          </FormField>
+        ) : null}
+
+        {usesSecret ? (
           <div className="grid gap-3 md:grid-cols-2">
             <FormField
-              label="Personal access token"
+              label={authMode === 'Pat' ? 'Personal access token' : 'Password'}
               hint="Stored encrypted. It is never shown again."
               errors={fieldErrors.secret}
             >
@@ -214,7 +259,11 @@ export function ConnectionForm({ profile, onDone, className }: ConnectionFormPro
                   autoComplete="new-password"
                   className={inputClass}
                   value={secret}
-                  placeholder={hasSavedSecret ? 'Leave blank to keep the saved token' : ''}
+                  placeholder={
+                    hasSavedSecret
+                      ? `Leave blank to keep the saved ${authMode === 'Pat' ? 'token' : 'password'}`
+                      : ''
+                  }
                   onChange={(e) => {
                     setSecret(e.target.value);
                   }}
@@ -230,7 +279,7 @@ export function ConnectionForm({ profile, onDone, className }: ConnectionFormPro
                     setClearSecret(e.target.checked);
                   }}
                 />
-                Remove the saved token
+                {authMode === 'Pat' ? 'Remove the saved token' : 'Remove the saved password'}
               </label>
             ) : null}
           </div>
@@ -242,7 +291,13 @@ export function ConnectionForm({ profile, onDone, className }: ConnectionFormPro
           <Button type="submit" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : 'Save connection'}
           </Button>
-          <Button type="button" variant="ghost" onClick={onDone}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              onDone();
+            }}
+          >
             Cancel
           </Button>
         </div>

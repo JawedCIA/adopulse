@@ -69,6 +69,16 @@ public static partial class ConnectionValidator
                     Add("secret", "Personal access token authentication needs a token.");
                 }
                 break;
+            case "WindowsCredentials":
+                if (WindowsUsernameProblem(request.Username) is { } usernameProblem)
+                {
+                    Add("username", usernameProblem);
+                }
+                if (secret.Length == 0 && (!hasStoredSecret || request.ClearSecret))
+                {
+                    Add("secret", "A Windows account needs its password.");
+                }
+                break;
             case "Integrated":
                 if (secret.Length > 0)
                 {
@@ -76,8 +86,12 @@ public static partial class ConnectionValidator
                 }
                 break;
             default:
-                Add("authMode", "Choose Integrated or Pat. Entra ID arrives with F-062.");
+                Add("authMode", "Choose Pat, WindowsCredentials, or Integrated. Entra ID arrives with F-062.");
                 break;
+        }
+        if (request.AuthMode is "Pat" or "Integrated" && !string.IsNullOrEmpty(request.Username))
+        {
+            Add("username", "Only a Windows username and password connection takes a username.");
         }
         if (secret.Length > MaxSecretLength)
         {
@@ -145,4 +159,19 @@ public static partial class ConnectionValidator
 
     [GeneratedRegex(@"^(?!\.)[A-Za-z0-9 _.\-]{1,64}(?<!\.)$")]
     private static partial Regex CollectionName();
+
+    public const int MaxUsernameLength = 256;
+
+    private static string? WindowsUsernameProblem(string? username) =>
+        username is { Length: > 0 and <= MaxUsernameLength } && (DownLevelLogon().IsMatch(username) || UserPrincipalName().IsMatch(username))
+            ? null
+            : @"Enter the account as DOMAIN\user or user@domain (at most 256 characters).";
+
+    // DOMAIN\user: a NetBIOS or DNS domain name, one backslash, and an account name.
+    [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9.\-]*\\[A-Za-z0-9._$\-]+$")]
+    private static partial Regex DownLevelLogon();
+
+    // user@domain: an account name, one @, and a DNS domain name.
+    [GeneratedRegex(@"^[A-Za-z0-9._$\-]+@[A-Za-z0-9][A-Za-z0-9.\-]*$")]
+    private static partial Regex UserPrincipalName();
 }

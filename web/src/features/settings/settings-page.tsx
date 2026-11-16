@@ -19,6 +19,14 @@ export function SettingsPage() {
   const profiles = useConnectionProfiles(admin);
   const [editing, setEditing] = useState<ConnectionProfile | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ConnectionProfile | null>(null);
+  // The connection saved last: its card runs Test connection once when it appears.
+  const [justSaved, setJustSaved] = useState<string | null>(null);
+  const finishEditing = (saved?: ConnectionProfile) => {
+    setEditing(null);
+    if (saved !== undefined) {
+      setJustSaved(saved.id);
+    }
+  };
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -39,15 +47,7 @@ export function SettingsPage() {
         ) : null}
       </div>
 
-      {editing === 'new' ? (
-        <ConnectionForm
-          key="new"
-          className="mb-6"
-          onDone={() => {
-            setEditing(null);
-          }}
-        />
-      ) : null}
+      {editing === 'new' ? <ConnectionForm key="new" className="mb-6" onDone={finishEditing} /> : null}
 
       {renderBody()}
     </div>
@@ -84,17 +84,12 @@ export function SettingsPage() {
           // Edit and delete open where the user clicked: the form replaces the card, and the
           // confirmation sits right below it.
           editing !== null && editing !== 'new' && editing.id === profile.id ? (
-            <ConnectionForm
-              key={profile.id}
-              profile={editing}
-              onDone={() => {
-                setEditing(null);
-              }}
-            />
+            <ConnectionForm key={profile.id} profile={editing} onDone={finishEditing} />
           ) : (
             <Fragment key={profile.id}>
               <ConnectionCard
                 profile={profile}
+                autoTest={justSaved === profile.id}
                 onEdit={() => {
                   setDeleting(null);
                   setEditing(profile);

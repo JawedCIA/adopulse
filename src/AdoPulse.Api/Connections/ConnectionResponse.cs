@@ -12,4 +12,11 @@ public sealed record ConnectionResponse(
     bool HasSecret,
     string? TrustedCaBundlePath,
     IReadOnlyList<string> Capabilities,
-    Guid Version);
+    Guid Version,
+    string? Username,
+    DateTimeOffset? ProbedAt,
+    string? ProbeSummary,
+    IReadOnlyList<ProbeAreaResponse> ProbeAreas);
+
+/// <summary>One area the capability probe checked: available, notPermitted, or notAvailable.</summary>
+public sealed record ProbeAreaResponse(string Area, string Status);
