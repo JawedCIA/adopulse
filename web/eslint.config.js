@@ -7,7 +7,8 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  globalIgnores(['dist', 'node_modules', 'coverage']),
+  // api-types.ts is generated from the API's OpenAPI document (npm run generate:api).
+  globalIgnores(['dist', 'node_modules', 'coverage', 'src/lib/api-types.ts']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

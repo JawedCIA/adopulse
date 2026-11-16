@@ -5,3 +5,4 @@ package-lock.json
 public/brand
 public/favicon.ico
 src/app/brand-tokens.css
+src/lib/api-types.ts

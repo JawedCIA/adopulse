@@ -4,8 +4,10 @@ using AdoPulse.Api.Auth.LocalAccounts;
 using AdoPulse.Api.CollectorHosting;
 using AdoPulse.Api.Connections;
 using AdoPulse.Api.Database;
+using AdoPulse.Api.Documentation;
 using AdoPulse.Api.Endpoints;
 using AdoPulse.Api.Health;
+using AdoPulse.Api.Ops;
 using AdoPulse.Api.Security;
 using AdoPulse.Collector;
 
@@ -39,12 +41,22 @@ public static class ApiHost
         services.AddScoped<ConnectionService>();
         AddAdoClients(services, configuration);
         services.AddScoped<ConnectionTester>();
+        services.AddScoped<OpsQueries>();
+        services.AddOptions<ResponseCompressionSettings>()
+            .Bind(configuration.GetSection(ResponseCompressionSettings.SectionName))
+            .Validate(settings => settings.MinimumBytes >= 0, "ResponseCompression:MinimumBytes must be 0 or more.")
+            .ValidateOnStart();
 
         // The collector runs here only in InProcess mode (the default); otherwise the status API still works.
         var collectorMode = configuration[$"{CollectorOptions.SectionName}:{nameof(CollectorOptions.Mode)}"] ?? CollectorModes.InProcess;
         services.AddAdoPulseCollector(configuration, runInBackground: collectorMode == CollectorModes.InProcess);
         // Errors are ProblemDetails; outside Development they carry no exception details.
         services.AddProblemDetails();
+        // Numbers are numbers: the web defaults would also accept "42" as a string, which nothing needs (F-024).
+        services.ConfigureHttpJsonOptions(options =>
+            options.SerializerOptions.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict);
+        // F-024: the API's OpenAPI description, written at build time to openapi/v1.json.
+        services.AddOpenApi(OpenApiConventions.Configure);
     }
 
     /// <summary>Clients for Azure DevOps with their limits, the per-profile circuit breakers, and the collector's client factory.</summary>
@@ -71,12 +83,22 @@ public static class ApiHost
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseAuthorization();
+        // ETags and compression for the Ops read endpoints only, after authorization (F-024).
+        app.UseWhen(
+            context => context.Request.Path.StartsWithSegments("/api/ops", StringComparison.OrdinalIgnoreCase),
+            ops => ops.UseMiddleware<OpsResponseMiddleware>());
         app.UsePasswordChangeGate();
 
         app.MapHealthEndpoints();
         app.MapMeEndpoints();
         app.MapConnectionEndpoints();
         app.MapCollectorEndpoints();
+        app.MapOpsEndpoints();
+        if (app.Environment.IsDevelopment())
+        {
+            // Served for reference in Development only, and only to signed-in users; never in production.
+            app.MapOpenApi().RequireAuthorization(AppPolicies.Viewer);
+        }
         if (app.Configuration[$"{AuthOptions.SectionName}:{nameof(AuthOptions.Mode)}"] == AuthModes.LocalAccounts)
         {
             app.MapLocalAccountAuthEndpoints();

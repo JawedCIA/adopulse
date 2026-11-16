@@ -11,7 +11,8 @@ public static class CollectorEndpoints
         app.MapGet("/api/collector/status", async (CollectorStatusQuery query, CancellationToken cancellationToken) =>
                 TypedResults.Ok(await query.GetAsync(cancellationToken)))
             .RequireAuthorization(AppPolicies.Viewer)
-            .WithName("GetCollectorStatus");
+            .WithName("GetCollectorStatus")
+            .WithSummary("Collection freshness and lag per profile, collection, and job.");
         return app;
     }
 }

@@ -45,6 +45,16 @@ fail() { printf '    %sFAIL%s %s\n' "$RED" "$RESET" "$1"; FAILURES+=("$1"); }
 have() { command -v "$1" >/dev/null 2>&1; }
 indent() { sed 's/^/         /'; }
 
+# generated_unchanged <label> <file> <how to regenerate>: a generated file must match its committed (staged) copy.
+generated_unchanged() {
+  if git diff --quiet -- "$2"; then
+    ok "$1"
+  else
+    fail "$1: $2 differs from the committed copy. $3, then commit the result."
+    git diff --stat -- "$2" | indent
+  fi
+}
+
 # run <label> <command...>: runs quietly, prints the tail of the output on failure.
 # Returns the command's status so callers can stop a section early.
 run() {
@@ -320,6 +330,8 @@ check_backend() {
   run "restore (locked mode)" dotnet restore "$sln" --locked-mode --nologo -v q || return
   run "format" dotnet format "$sln" --verify-no-changes --no-restore -v q || true
   run "build, warnings as errors" dotnet build "$sln" -c Release --no-restore -warnaserror --nologo -v q || return
+  # F-024: the build rewrites the OpenAPI document.
+  generated_unchanged "OpenAPI document up to date" src/AdoPulse.Api/openapi/v1.json "Build the API (dotnet build)"
 
   if [[ "$MODE" == "quick" ]]; then
     run "unit tests" dotnet test "$sln" -c Release --no-build --nologo -v q --filter "Category!=Integration" || true
@@ -356,6 +368,10 @@ check_frontend() {
   # Check for an actual install: in the dev container web/node_modules always exists as a volume mount point.
   if [[ ! -f web/node_modules/.package-lock.json ]]; then fail "web/node_modules is not installed. Run: npm --prefix web ci"; return; fi
 
+  # F-024: the API types are generated from the committed OpenAPI document.
+  if run "generate API types" npm --prefix web run --silent generate:api; then
+    generated_unchanged "API types up to date" web/src/lib/api-types.ts "Run npm --prefix web run generate:api"
+  fi
   run "lint" npm --prefix web run --silent lint || true
   run "typecheck" npm --prefix web run --silent typecheck || true
   run "unit tests" npm --prefix web test --silent || true

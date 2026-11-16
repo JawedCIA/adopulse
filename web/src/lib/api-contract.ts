@@ -1,0 +1,58 @@
+// Compile-time contract between the API and the frontend (F-024).
+//
+// api-types.ts is generated from the API's OpenAPI document (npm run generate:api). Every zod schema the
+// frontend uses at the API boundary is checked here against it: what the server sends must fit what the
+// frontend expects, field by field. A field renamed or removed on the server, or a type changed, fails
+// `tsc`. Extra server fields are allowed, so adding one never breaks the build. Where the frontend
+// narrows a server string to a fixed set of values, the check compares it as a string; the zod schema
+// still enforces the exact values at run time.
+
+import type { z } from 'zod';
+
+import type { currentUserSchema } from '@/features/auth/current-user';
+import type { collectorJobStatusSchema } from '@/features/collector/api';
+import type {
+  connectionProfileSchema,
+  connectionSummarySchema,
+  connectionTestResultSchema,
+} from '@/features/connections/api';
+import type { agentsResponseSchema, poolsResponseSchema } from '@/features/ops/api';
+
+import type { components } from './api-types';
+
+type Schemas = components['schemas'];
+
+/** Literal unions (from z.enum) widened to their base type, recursively. */
+type Widen<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T extends readonly (infer Item)[]
+        ? Widen<Item>[]
+        : T extends object
+          ? { [Key in keyof T]: Widen<T[Key]> }
+          : T;
+
+/** The fields the frontend reads that the server does not send. */
+type Missing<Expected, Sent> = Exclude<keyof Expected, keyof Sent>;
+
+/** True when every field the frontend reads is sent, with a type that fits. */
+type Fits<Expected, Sent> = [Missing<Expected, Sent>] extends [never]
+  ? Pick<Sent, keyof Expected & keyof Sent> extends Widen<Expected>
+    ? true
+    : false
+  : false;
+
+type Assert<Check extends true> = Check;
+
+export type ApiContract = [
+  Assert<Fits<z.infer<typeof currentUserSchema>, Schemas['CurrentUser']>>,
+  Assert<Fits<z.infer<typeof connectionSummarySchema>, Schemas['ConnectionSummary']>>,
+  Assert<Fits<z.infer<typeof connectionProfileSchema>, Schemas['ConnectionResponse']>>,
+  Assert<Fits<z.infer<typeof connectionTestResultSchema>, Schemas['ConnectionTestResponse']>>,
+  Assert<Fits<z.infer<typeof collectorJobStatusSchema>, Schemas['CollectorJobStatus']>>,
+  Assert<Fits<z.infer<typeof poolsResponseSchema>, Schemas['PoolsResponse']>>,
+  Assert<Fits<z.infer<typeof agentsResponseSchema>, Schemas['AgentsResponse']>>,
+];

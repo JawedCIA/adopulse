@@ -2,6 +2,7 @@ using AdoPulse.Api;
 using AdoPulse.Api.Auth.LocalAccounts;
 using AdoPulse.Api.CollectorHosting;
 using AdoPulse.Api.Database;
+using AdoPulse.Api.Documentation;
 
 if (args is [MigrateCommand.Name, ..])
 {
@@ -19,7 +20,17 @@ if (args is [CreateAdminCommand.Name, ..])
     return await CreateAdminCommand.RunAsync(args[1..], input, Console.Out, Console.Error, CancellationToken.None, interactive);
 }
 
-var builder = WebApplication.CreateBuilder(args);
+var generatingDocument = OpenApiDocumentGeneration.IsRunning;
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    // Build-time OpenAPI generation runs in Development with a throwaway setup (see OpenApiDocumentGeneration).
+    EnvironmentName = generatingDocument ? Environments.Development : null,
+});
+if (generatingDocument)
+{
+    builder.Configuration.AddInMemoryCollection(OpenApiDocumentGeneration.Settings);
+}
 ApiHost.ConfigureServices(builder);
 
 var app = builder.Build();

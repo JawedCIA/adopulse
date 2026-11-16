@@ -18,7 +18,8 @@ public static class MeEndpoints
             })
             .RequireAuthorization(AppPolicies.Viewer)
             .AllowDuringPasswordChange()
-            .WithName("GetCurrentUser");
+            .WithName("GetCurrentUser")
+            .WithSummary("The signed-in user, their roles, and whether they must change their password or can sign out.");
         return app;
     }
 }

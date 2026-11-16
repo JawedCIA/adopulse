@@ -137,6 +137,14 @@ web/src/
 
 API types are generated from the backend OpenAPI document. Responses are also validated with zod at the boundary, so a bad payload shows a clear error instead of a broken chart.
 
+How F-024 implements this:
+
+- The API describes itself with the built-in OpenAPI support (Microsoft.AspNetCore.OpenApi). Every build writes the description to `src/AdoPulse.Api/openapi/v1.json` (Microsoft.Extensions.ApiDescription.Server), which is committed. The build-time run starts the app with a throwaway offline setup (`Documentation/OpenApiDocumentGeneration.cs`) in LocalAccounts mode, so the document covers every endpoint. At run time the document is served only in Development, at `/openapi/v1.json`, and only to signed-in users.
+- Every operation has a summary, its response types, the role it requires, and the 401 and 403 answers (`Documentation/OpenApiConventions.cs`). A test fails if an /api endpoint lacks a summary or response types.
+- `npm --prefix web run generate:api` turns the document into `web/src/lib/api-types.ts` (openapi-typescript, dev only), also committed. `web/src/lib/api-contract.ts` checks every zod schema the frontend uses against those types at compile time: what the server sends must fit what the frontend reads, so a renamed, removed, or retyped field fails `tsc`. Extra server fields are allowed.
+- verify.sh fails when either generated file differs from its committed copy, with the command that regenerates it.
+- The API's JSON reads numbers strictly (a number sent as a string is refused), so the document and the generated types say `number`, not `number | string`.
+
 ## Hosting modes
 
 | Mode | How |
@@ -170,6 +178,9 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 |---|---|---|
 | `GET /api/me` | Viewer; allowed while a password change is required | F-025, F-027 |
 | `GET /api/collector/status` | Viewer | F-023 |
+| `GET /api/ops/pools?connectionId=&collection=` | Viewer; agent counts per pool (total, online, offline, busy, idle, disabled) from the latest snapshot, with freshness per collection; ETag and compression | F-024 |
+| `GET /api/ops/pools/{poolId}/agents?connectionId=&collection=` | Viewer; a pool's agents from the latest snapshot; `collection` is required when the connection has several; ETag and compression | F-024 |
+| `GET /openapi/v1.json` | Development only, signed-in users | F-024 |
 | `GET /api/connections` (id and name) | Viewer | F-020 |
 | `GET /api/admin/connections`, `GET /api/admin/connections/{id}` | Admin | F-020 |
 | `POST /api/admin/connections`, `PUT /api/admin/connections/{id}`, `DELETE /api/admin/connections/{id}?version=` | Admin, antiforgery header; body at most 64 KB (413 beyond); updates and deletes need the loaded `version` (409 when stale) | F-020 |

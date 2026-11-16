@@ -683,13 +683,42 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Criteria refined and approved 2026-11-16. The standalone worker is a command of the same program (one deployable) and runs as a plain process under systemd or in a container; running it as a Windows service needs Microsoft.Extensions.Hosting.WindowsServices and is left to F-064. Data freshness on every widget stays F-034. Built 2026-11-16. Status has a fifth state, `skipped` (the job does not apply, for example agents and pools not permitted), beyond the four in the criteria; flagged before closing and accepted when the user said to close. Runs are recorded with an outcome (succeeded, failed, stopped, skipped) through a new CollectorRunOutcome migration. The scheduler was made safe to stop after disposal (found by the API tests: the host disposed it before stopping it). A mutation check broke eight rules (overlap allowed, runs in series, skip reason ignored, stop recorded as failed, late threshold loosened, unexpected error message leaking, API collecting when Standalone, worker starting in any mode): seven failed tests outright and one (runs in series) made the slow-profile test hang until a timeout; the run time limit itself was not mutated, as that only hangs. tests/devenv/dev-stack-check.sh collected the mock's 18 agents in process on 2026-11-16. Security review: the status endpoint is Viewer-only and returns only the client's secret-free messages; secrets are decrypted in memory per run; the standalone worker needs the same Data Protection keys as the API (documented). No new packages: the Collector project references the ASP.NET Core shared framework.
 
 ## F-024: Dashboard API and typed frontend contract
-- Status: planned
+- Status: done
 - Phase: 2
 - Acceptance:
-  - [ ] Read endpoints for the Ops board, documented with built-in OpenAPI
-  - [ ] TypeScript types generated from OpenAPI and a check that fails if they are out of date
-  - [ ] ETag support and response compression on read endpoints
+  - [x] Ops read endpoints (Viewer) for the connection chosen in the header selector: `GET /api/ops/pools?connectionId=&collection=` returns per pool, from the latest agents snapshot, the counts of total, online, offline, busy, idle (online, enabled, not busy), and disabled agents, plus the snapshot time and the collector state; `GET /api/ops/pools/{poolId}/agents?connectionId=&collection=` returns the latest agents (id, name, status, enabled, busy, version, snapshot time); an unknown connection is 404, bad parameters are 400 with field errors, and no data yet is 200 with an empty list and no snapshot time. Queue, runs, and failures endpoints arrive with F-031 to F-033 through the same contract
+  - [x] Built-in OpenAPI (Microsoft.AspNetCore.OpenApi) describes every /api endpoint (request and response shapes, required policy, status codes); the document is written at build time (Microsoft.Extensions.ApiDescription.Server) to `src/AdoPulse.Api/openapi/v1.json`, committed, and not served at runtime outside Development; a test fails if an endpoint lacks a summary or its response types
+  - [x] `npm run generate:api` writes `web/src/lib/api-types.ts` from that document with openapi-typescript (dev only); verify.sh regenerates both files and fails if either differs from the committed one; the frontend's zod schemas are checked against the generated types at compile time, so a renamed field breaks the web build
+  - [x] `/api/ops` responses carry an ETag computed from the body; a matching If-None-Match gets 304 with no body, only after authorization; `Cache-Control: private, no-cache` keeps shared caches out while browsers revalidate
+  - [x] Brotli or gzip compression for `/api/ops` JSON responses over 1 KB, switchable by configuration; limited to these read endpoints so responses that depend on user input or carry security-relevant data are never compressed (BREACH)
 - Evidence:
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::Pools_are_summarized_from_the_latest_snapshot_only
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::The_collection_filter_limits_pools_to_one_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::A_pools_agents_come_from_the_latest_snapshot_sorted_by_name
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::With_no_data_yet_the_lists_are_empty_and_there_is_no_snapshot_time
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::An_unknown_connection_is_404
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::A_missing_or_malformed_connection_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::A_collection_the_connection_does_not_have_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::With_several_collections_the_agents_endpoint_needs_one
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::Viewers_may_read_and_anonymous_requests_are_refused
+  - test: tests/AdoPulse.Api.Tests/Documentation/OpenApiTests.cs::The_committed_document_describes_the_ops_endpoints_and_their_shapes
+  - test: tests/AdoPulse.Api.Tests/Documentation/OpenApiTests.cs::Every_operation_has_a_summary_its_role_and_its_sign_in_answers
+  - test: tests/AdoPulse.Api.Tests/Documentation/OpenApiTests.cs::Every_api_endpoint_declares_a_summary_and_its_responses
+  - test: tests/AdoPulse.Api.Tests/Documentation/OpenApiTests.cs::The_document_is_not_served_outside_development
+  - test: tests/AdoPulse.Api.Tests/Documentation/OpenApiTests.cs::In_development_the_document_is_served_only_to_signed_in_users
+  - test: web/src/lib/api-contract.ts::ApiContract
+  - test: verify.sh::generated_unchanged
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::Ops_responses_carry_an_etag_and_tell_caches_to_revalidate_privately
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::A_matching_if_none_match_gets_304_with_no_body
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::A_new_snapshot_changes_the_etag
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::A_valid_etag_without_sign_in_gets_401_never_304
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::Errors_and_other_endpoints_get_no_etag
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::Large_ops_responses_are_compressed
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::Small_ops_responses_are_not_compressed
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::Other_endpoints_are_never_compressed_however_large
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsCachingTests.cs::Compression_can_be_switched_off
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
+- Notes: Criteria refined and approved 2026-11-16, including three dependencies: Microsoft.AspNetCore.OpenApi 10.0.15 (MIT; brings Microsoft.OpenApi 2.13.x, MIT), Microsoft.Extensions.ApiDescription.Server 10.0.15 (MIT, build-time only), and openapi-typescript 7.13.0 (MIT, web dev dependency). No visible UI in this feature; F-030 builds the agents board on these endpoints and adds the fields it needs (current job, last result). Built 2026-11-16. openapi-typescript 7.13.0 declares TypeScript 5 as its peer and no release supports TypeScript 6 yet; web/package.json overrides that peer for this one dev-only tool, and its output is checked by tsc 6. The 27 packages it brings are dev-only: MIT, ISC, Apache-2.0, or MIT OR CC0, plus argparse (Python-2.0), which was already a dev dependency through ESLint. The API's JSON now reads numbers strictly, so the document says number, not number | string. The pools response carries the snapshot time but no lag (lag would change the ETag every second); the reader works out age from asOf. Build-time document generation runs the app with a throwaway offline setup (Documentation/OpenApiDocumentGeneration.cs). The contract check was proven by hand: renaming a field and retyping another in a scratch copy of api-types.ts failed tsc; and a changed endpoint summary failed the verify.sh drift check with the fix to apply. A mutation check broke seven rules (idle ignoring disabled, older snapshots included, ETag never matching, no minimum compression size, compression on every endpoint, unknown collection accepted, a missing summary); all were caught. Security: the document is not served outside Development; compression is limited to /api/ops, whose bodies carry no secrets or user input (BREACH); 304 only after authorization. No UI in this feature; F-030 builds the agents board on these endpoints.
 
 ## F-025: Authentication, authorization, and security headers
 - Status: done

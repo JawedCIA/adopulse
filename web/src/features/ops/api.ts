@@ -1,0 +1,91 @@
+import { useQuery } from '@tanstack/react-query';
+import { z } from 'zod';
+
+import { apiRequest } from '@/lib/api-client';
+
+// The Ops board's read endpoints (F-024). The board itself is built in F-030.
+
+export const poolSummarySchema = z.object({
+  collection: z.string(),
+  poolId: z.number(),
+  poolName: z.string(),
+  total: z.number(),
+  online: z.number(),
+  offline: z.number(),
+  busy: z.number(),
+  idle: z.number(),
+  disabled: z.number(),
+});
+
+export const collectionFreshnessSchema = z.object({
+  collection: z.string(),
+  asOf: z.string().nullable(),
+  collectorState: z.enum(['never', 'ok', 'late', 'failing', 'skipped']),
+});
+
+export const poolsResponseSchema = z.object({
+  connectionId: z.uuid(),
+  freshness: z.array(collectionFreshnessSchema),
+  pools: z.array(poolSummarySchema),
+});
+
+export const agentSummarySchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  status: z.string(),
+  enabled: z.boolean(),
+  busy: z.boolean(),
+  version: z.string(),
+  capturedAt: z.string(),
+});
+
+export const agentsResponseSchema = z.object({
+  connectionId: z.uuid(),
+  collection: z.string(),
+  poolId: z.number(),
+  asOf: z.string().nullable(),
+  agents: z.array(agentSummarySchema),
+});
+
+export type PoolsResponse = z.infer<typeof poolsResponseSchema>;
+export type AgentsResponse = z.infer<typeof agentsResponseSchema>;
+
+function query(params: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined) {
+      search.set(name, value);
+    }
+  }
+  return search.toString();
+}
+
+/** Agent counts per pool for a connection (GET /api/ops/pools). */
+export function usePools(connectionId: string | undefined, collection?: string) {
+  return useQuery({
+    queryKey: ['ops', 'pools', connectionId, collection],
+    queryFn: ({ signal }) =>
+      apiRequest(`/api/ops/pools?${query({ connectionId, collection })}`, {
+        schema: poolsResponseSchema,
+        signal,
+      }),
+    enabled: connectionId !== undefined,
+  });
+}
+
+/** One pool's agents (GET /api/ops/pools/{poolId}/agents). */
+export function usePoolAgents(
+  connectionId: string | undefined,
+  poolId: number | undefined,
+  collection?: string,
+) {
+  return useQuery({
+    queryKey: ['ops', 'agents', connectionId, poolId, collection],
+    queryFn: ({ signal }) =>
+      apiRequest(`/api/ops/pools/${String(poolId)}/agents?${query({ connectionId, collection })}`, {
+        schema: agentsResponseSchema,
+        signal,
+      }),
+    enabled: connectionId !== undefined && poolId !== undefined,
+  });
+}

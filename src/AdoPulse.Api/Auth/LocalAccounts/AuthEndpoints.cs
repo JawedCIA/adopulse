@@ -38,7 +38,10 @@ public static class AuthEndpoints
             .RequireAntiforgeryHeader()
             .RequireRateLimiting(SignInRateLimitPolicy)
             .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBodyBytes))
-            .WithName("SignIn");
+            .WithName("SignIn")
+            .WithSummary("Signs in with a local account and sets the session cookie.")
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         app.MapPost("/api/auth/sign-out", async (HttpContext context, LocalAccountService accounts, CancellationToken cancellationToken) =>
             {
@@ -53,7 +56,8 @@ public static class AuthEndpoints
             .RequireAuthorization(AppPolicies.Viewer)
             .RequireAntiforgeryHeader()
             .AllowDuringPasswordChange()
-            .WithName("SignOut");
+            .WithName("SignOut")
+            .WithSummary("Signs out, ending all of the user's sessions.");
 
         app.MapPost("/api/me/password", async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> (
                 PasswordChangeRequest request, HttpContext context, LocalAccountService accounts, TimeProvider time,
@@ -84,7 +88,9 @@ public static class AuthEndpoints
             // It checks a password, so it shares sign-in's small per-IP window.
             .RequireRateLimiting(SignInRateLimitPolicy)
             .WithMetadata(new RequestSizeLimitAttribute(MaxRequestBodyBytes))
-            .WithName("ChangeOwnPassword");
+            .WithName("ChangeOwnPassword")
+            .WithSummary("Changes the signed-in user's own password.")
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return app;
     }

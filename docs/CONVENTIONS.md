@@ -37,7 +37,7 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 ### API design
 
 - Minimal APIs grouped by feature: `app.MapGroup("/api/agents").MapAgentEndpoints()`.
-- Every endpoint: explicit `RequireAuthorization(AppPolicies.Viewer | Operator | Admin)`, typed results (`Results<Ok<T>, NotFound, ProblemHttpResult>`), OpenAPI metadata. Endpoints that change state also call `.RequireAntiforgeryHeader()`. A test enumerates every endpoint and enforces both.
+- Every endpoint: explicit `RequireAuthorization(AppPolicies.Viewer | Operator | Admin)`, typed results (`Results<Ok<T>, NotFound, ProblemHttpResult>`), and OpenAPI metadata: `.WithSummary(...)` always, and `.ProducesProblem(...)` for each status a `ProblemHttpResult` can carry (404, 409, 429). Endpoints that change state also call `.RequireAntiforgeryHeader()`. A test enumerates every endpoint and enforces both.
 - Integration tests sign users in with the test-only `TestSignInHandler` (headers `X-Test-User`, `X-Test-Groups`) through `ApiFactory.CreateClientAs(...)`; never add a test-only path to production code.
 - Routes are lowercase, plural nouns: `/api/pools/{poolId}/agents`.
 - Lists are paged with `limit` (max enforced) and a cursor; never return unbounded lists.
@@ -82,7 +82,7 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 - All API calls go through `src/lib/api-client.ts` (`apiRequest`): it sends `X-AdoPulse-Request: 1` on changes, validates responses with zod, and turns ProblemDetails into `ApiError` with `fieldErrors` for forms.
 - Component tests fake the API with MSW (`src/test/msw.ts`); unhandled requests fail the test (`onUnhandledFrame: 'error'`, msw 3).
 - Local UI state with `useState`/`useReducer`. No global state library unless an ADR says so.
-- API types come from the generated OpenAPI types; responses are parsed with zod schemas at the boundary.
+- API types come from the generated OpenAPI types; responses are parsed with zod schemas at the boundary. After changing an endpoint, build the API (it rewrites `src/AdoPulse.Api/openapi/v1.json`), run `npm --prefix web run generate:api`, and commit both files. Add each new zod schema to `web/src/lib/api-contract.ts`.
 - Function components only. Props typed with a `type`, not `interface`, unless extending.
 - Charts go through a small wrapper in `src/lib/charts/` that imports only the ECharts modules used and applies the theme. Components never import `echarts` directly.
 - Browser storage only via `src/lib/preferences.ts`, and only for UI preferences.

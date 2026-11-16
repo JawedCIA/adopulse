@@ -30,7 +30,8 @@ public static class ConnectionEndpoints
                 return TypedResults.Ok(profiles.OrderBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase).ToList());
             })
             .RequireAuthorization(AppPolicies.Viewer)
-            .WithName("ListConnections");
+            .WithName("ListConnections")
+            .WithSummary("Connection ids and names, for the connection selector.");
 
         var admin = app.MapGroup("/api/admin/connections")
             .RequireAuthorization(AppPolicies.Admin)
@@ -40,14 +41,17 @@ public static class ConnectionEndpoints
         {
             var profiles = await db.ConnectionProfiles.AsNoTracking().ToListAsync(cancellationToken);
             return TypedResults.Ok(profiles.OrderBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase).Select(ToResponse).ToList());
-        });
+        })
+            .WithSummary("All connection profiles, without their secrets.");
 
         admin.MapGet("/{id:guid}", async Task<Results<Ok<ConnectionResponse>, ProblemHttpResult>> (
             Guid id, AdoPulseDbContext db, CancellationToken cancellationToken) =>
         {
             var profile = await db.ConnectionProfiles.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
             return profile is null ? NotFound() : TypedResults.Ok(ToResponse(profile));
-        });
+        })
+            .WithSummary("One connection profile, without its secret.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         admin.MapPost("/", async Task<Results<Created<ConnectionResponse>, ValidationProblem, ProblemHttpResult>> (
                 ConnectionRequest request, HttpContext context, ConnectionService service, CancellationToken cancellationToken) =>
@@ -55,7 +59,8 @@ public static class ConnectionEndpoints
                 var outcome = await service.CreateAsync(request, Actor(context), ClientIp(context), cancellationToken);
                 return Respond(outcome, profile => TypedResults.Created($"/api/admin/connections/{profile.Id}", ToResponse(profile)));
             })
-            .RequireAntiforgeryHeader();
+            .RequireAntiforgeryHeader()
+            .WithSummary("Creates a connection profile; its secret is stored encrypted.");
 
         admin.MapPut("/{id:guid}", async Task<Results<Ok<ConnectionResponse>, ValidationProblem, ProblemHttpResult>> (
                 Guid id, ConnectionRequest request, HttpContext context, ConnectionService service, CancellationToken cancellationToken) =>
@@ -63,7 +68,10 @@ public static class ConnectionEndpoints
                 var outcome = await service.UpdateAsync(id, request, Actor(context), ClientIp(context), cancellationToken);
                 return Respond(outcome, profile => TypedResults.Ok(ToResponse(profile)));
             })
-            .RequireAntiforgeryHeader();
+            .RequireAntiforgeryHeader()
+            .WithSummary("Updates a connection profile; leave the secret empty to keep the saved one.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         // Runs the capability probe now and saves the result. It reaches out to Azure DevOps, so it has
         // its own rate limit; a failed probe is a 200 whose body says what went wrong.
@@ -74,7 +82,10 @@ public static class ConnectionEndpoints
                 return result is null ? NotFound() : TypedResults.Ok(result);
             })
             .RequireAntiforgeryHeader()
-            .RequireRateLimiting(RateLimitingOptions.ConnectionTestPolicy);
+            .RequireRateLimiting(RateLimitingOptions.ConnectionTestPolicy)
+            .WithSummary("Runs the capability probe now and saves what it found.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         admin.MapDelete("/{id:guid}", async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> (
                 Guid id, Guid? version, HttpContext context, ConnectionService service, CancellationToken cancellationToken) =>
@@ -86,7 +97,10 @@ public static class ConnectionEndpoints
                 var outcome = await service.DeleteAsync(id, version.Value, Actor(context), ClientIp(context), cancellationToken);
                 return Respond(outcome, _ => TypedResults.NoContent());
             })
-            .RequireAntiforgeryHeader();
+            .RequireAntiforgeryHeader()
+            .WithSummary("Deletes a connection profile.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return app;
     }

@@ -125,6 +125,8 @@ If a UI library needs inline styles, solve it with a nonce or a hash, never by a
 - HSTS is sent over HTTPS only, and never in Development.
 - CORS is off by default (same origin). If enabled, origins are listed explicitly.
 - Errors use ProblemDetails. Stack traces and exception messages are shown only in Development.
+- Compression (F-024) only for the Ops read endpoints under `/api/ops`, with Brotli or gzip for bodies of at least `ResponseCompression:MinimumBytes` (default 1024), switchable with `ResponseCompression:Enabled`. Their bodies carry no secrets and reflect no user input, so compression cannot leak anything through size (the BREACH class of attacks); every other response is sent uncompressed. The same endpoints send a weak ETag and `Cache-Control: private, no-cache`, and answer a matching If-None-Match with 304 only after authorization.
+- The OpenAPI document is not served outside Development (F-024): production gives no map of the API.
 
 ### Privacy
 

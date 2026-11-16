@@ -28,14 +28,17 @@ public static class UserEndpoints
             var now = time.GetUtcNow();
             return TypedResults.Ok(all.OrderBy(user => user.Username, StringComparer.OrdinalIgnoreCase)
                 .Select(user => UserResponse.From(user, now)).ToList());
-        });
+        })
+            .WithSummary("All local accounts, without password hashes.");
 
         users.MapGet("/{id:guid}", async Task<Results<Ok<UserResponse>, ProblemHttpResult>> (
             Guid id, AdoPulseDbContext db, TimeProvider time, CancellationToken cancellationToken) =>
         {
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(candidate => candidate.Id == id, cancellationToken);
             return user is null ? NotFound() : TypedResults.Ok(UserResponse.From(user, time.GetUtcNow()));
-        });
+        })
+            .WithSummary("One local account.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         users.MapPost("/", async Task<Results<Created<UserResponse>, ValidationProblem, ProblemHttpResult>> (
                 UserCreateRequest request, HttpContext context, LocalAccountService accounts, TimeProvider time,
@@ -45,7 +48,8 @@ public static class UserEndpoints
                     mustChangePassword: true, Actor(context), AuthEndpoints.ClientIp(context), cancellationToken);
                 return Respond(outcome, user => TypedResults.Created($"/api/admin/users/{user.Id}", UserResponse.From(user, time.GetUtcNow())));
             })
-            .RequireAntiforgeryHeader();
+            .RequireAntiforgeryHeader()
+            .WithSummary("Creates a local account that must change its password at first sign-in.");
 
         users.MapPut("/{id:guid}", async Task<Results<Ok<UserResponse>, ValidationProblem, ProblemHttpResult>> (
                 Guid id, UserUpdateRequest request, HttpContext context, LocalAccountService accounts, TimeProvider time,
@@ -55,7 +59,10 @@ public static class UserEndpoints
                     SessionCookie.UserId(context.User), Actor(context), AuthEndpoints.ClientIp(context), cancellationToken);
                 return Respond(outcome, user => TypedResults.Ok(UserResponse.From(user, time.GetUtcNow())));
             })
-            .RequireAntiforgeryHeader();
+            .RequireAntiforgeryHeader()
+            .WithSummary("Changes a local account's role or whether it is enabled.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         users.MapPost("/{id:guid}/password", async Task<Results<Ok<UserResponse>, ValidationProblem, ProblemHttpResult>> (
                 Guid id, PasswordResetRequest request, HttpContext context, LocalAccountService accounts, TimeProvider time,
@@ -65,7 +72,10 @@ public static class UserEndpoints
                     Actor(context), AuthEndpoints.ClientIp(context), cancellationToken);
                 return Respond(outcome, user => TypedResults.Ok(UserResponse.From(user, time.GetUtcNow())));
             })
-            .RequireAntiforgeryHeader();
+            .RequireAntiforgeryHeader()
+            .WithSummary("Sets a temporary password the user must change.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         users.MapDelete("/{id:guid}", async Task<Results<NoContent, ValidationProblem, ProblemHttpResult>> (
                 Guid id, Guid? version, HttpContext context, LocalAccountService accounts, CancellationToken cancellationToken) =>
@@ -78,7 +88,10 @@ public static class UserEndpoints
                     Actor(context), AuthEndpoints.ClientIp(context), cancellationToken);
                 return Respond(outcome, _ => TypedResults.NoContent());
             })
-            .RequireAntiforgeryHeader();
+            .RequireAntiforgeryHeader()
+            .WithSummary("Deletes a local account.")
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return app;
     }

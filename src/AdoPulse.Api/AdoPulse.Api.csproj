@@ -1,7 +1,18 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- Host: dashboard API, SignalR hubs, auth, serves the built SPA. Endpoints arrive with their features. -->
+  <PropertyGroup>
+    <!-- F-024: the OpenAPI document is written here on every build and committed; verify.sh fails if it drifts. -->
+    <OpenApiDocumentsDirectory>$(MSBuildProjectDirectory)/openapi</OpenApiDocumentsDirectory>
+    <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+    <OpenApiGenerateDocumentsOptions>--file-name v1</OpenApiGenerateDocumentsOptions>
+  </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.Negotiate" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.Extensions.ApiDescription.Server">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../AdoPulse.Core/AdoPulse.Core.csproj" />
