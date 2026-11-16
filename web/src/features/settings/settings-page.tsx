@@ -6,9 +6,10 @@ import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
+import { useCollectorStatus } from '@/features/collector/api';
 import { useConnectionProfiles, type ConnectionProfile } from '@/features/connections/api';
 
-import { ConnectionCard } from './connection-card';
+import { ConnectionCard, type CollectionState } from './connection-card';
 import { ConnectionForm } from './connection-form';
 import { DeleteConfirmation } from './delete-confirmation';
 
@@ -17,6 +18,13 @@ export function SettingsPage() {
   const user = useCurrentUser();
   const admin = isAdmin(user.data);
   const profiles = useConnectionProfiles(admin);
+  const collector = useCollectorStatus(admin);
+  const collectionFor = (profileId: string): CollectionState =>
+    collector.isPending
+      ? { kind: 'loading' }
+      : collector.isError
+        ? { kind: 'error' }
+        : { kind: 'data', statuses: collector.data.filter((status) => status.profileId === profileId) };
   const [editing, setEditing] = useState<ConnectionProfile | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ConnectionProfile | null>(null);
   // The connection saved last: its card runs Test connection once when it appears.
@@ -90,6 +98,7 @@ export function SettingsPage() {
               <ConnectionCard
                 profile={profile}
                 autoTest={justSaved === profile.id}
+                collection={collectionFor(profile.id)}
                 onEdit={() => {
                   setDeleting(null);
                   setEditing(profile);

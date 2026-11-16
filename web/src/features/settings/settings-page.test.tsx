@@ -3,7 +3,8 @@ import axe from 'axe-core';
 import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
-import { problem, profile, server, testResult, viewerUser } from '@/test/msw';
+import type { CollectorJobStatus } from '@/features/collector/api';
+import { collectorStatus, problem, profile, server, testResult, viewerUser } from '@/test/msw';
 import { renderApp } from '@/test/render-app';
 
 async function seriousViolations(): Promise<string[]> {
@@ -298,6 +299,51 @@ describe('settings page', () => {
     await waitFor(() => {
       expect(testedId).toBe(profile().id);
     });
+  });
+
+  it.each<[Partial<CollectorJobStatus>, string]>([
+    [{ state: 'ok', lagSeconds: 12, itemCount: 18 }, 'Agents: collected 12 s ago (18 agents)'],
+    [{ state: 'late', lagSeconds: 150, itemCount: 18 }, 'Agents: late, last collected 2 min ago'],
+    [
+      { state: 'failing', lastError: 'Azure DevOps refused the credentials (401).' },
+      'Agents: failing: Azure DevOps refused the credentials (401).',
+    ],
+    [
+      { state: 'skipped', lastError: 'Agents and pools are not permitted.' },
+      'Agents: skipped: Agents and pools are not permitted.',
+    ],
+    [{ state: 'never' }, 'Agents: not collected yet'],
+  ])('shows the collection status %o', async (overrides, text) => {
+    server.use(
+      http.get('*/api/admin/connections', () => HttpResponse.json([profile()])),
+      http.get('*/api/collector/status', () => HttpResponse.json([collectorStatus(overrides)])),
+    );
+
+    renderApp('/settings');
+
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('says so while the collection status loads, and when it cannot load', async () => {
+    let fail = false;
+    server.use(
+      http.get('*/api/admin/connections', () => HttpResponse.json([profile()])),
+      http.get('*/api/collector/status', async () => {
+        if (fail) {
+          return problem(500, 'An error occurred while processing your request.');
+        }
+        await delay('infinite');
+        return HttpResponse.json([]);
+      }),
+    );
+    const view = renderApp('/settings');
+
+    expect(await screen.findByText('Checking collection…')).toBeInTheDocument();
+
+    fail = true;
+    view.unmount();
+    renderApp('/settings');
+    expect(await screen.findByText('Collection status is unavailable.')).toBeInTheDocument();
   });
 
   it('keeps the saved token when the token field is left blank on edit', async () => {

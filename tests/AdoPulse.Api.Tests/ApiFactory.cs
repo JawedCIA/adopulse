@@ -33,6 +33,8 @@ public sealed class ApiFactory(
         builder.UseSetting("DataProtection:KeysPath", System.IO.Path.Combine(database.Folder, "keys"));
         builder.UseSetting("DataProtection:CertificatePath", TestCertificate.PfxPath);
         builder.UseSetting("Auth:Mode", "Negotiate");
+        // Tests never collect in the background unless they ask to, with a stand-in for Azure DevOps.
+        builder.UseSetting("Collector:Mode", "Disabled");
         builder.UseSetting("Auth:Roles:Viewer:0", "CONTOSO\\AdoPulse-Viewers");
         builder.UseSetting("Auth:Roles:Operator:0", "CONTOSO\\AdoPulse-Operators");
         builder.UseSetting("Auth:Roles:Admin:0", "CONTOSO\\AdoPulse-Admins");

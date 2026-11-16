@@ -38,6 +38,9 @@ public sealed class AdoClients(IOptions<AdoClientSettings> settings, TimeProvide
 {
     private readonly ConcurrentDictionary<Guid, CircuitBreaker> _breakers = new();
 
+    /// <summary>The breaker shared by every client for this profile, or null before the first client.</summary>
+    public CircuitBreaker? BreakerFor(Guid profileId) => _breakers.GetValueOrDefault(profileId);
+
     public AdoClient Create(ConnectionProfile profile, string? secret)
     {
         ArgumentNullException.ThrowIfNull(profile);

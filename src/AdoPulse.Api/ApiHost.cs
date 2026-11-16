@@ -1,11 +1,13 @@
 using AdoPulse.Api.Audit;
 using AdoPulse.Api.Auth;
 using AdoPulse.Api.Auth.LocalAccounts;
+using AdoPulse.Api.CollectorHosting;
 using AdoPulse.Api.Connections;
 using AdoPulse.Api.Database;
 using AdoPulse.Api.Endpoints;
 using AdoPulse.Api.Health;
 using AdoPulse.Api.Security;
+using AdoPulse.Collector;
 
 namespace AdoPulse.Api;
 
@@ -35,6 +37,20 @@ public static class ApiHost
         services.AddAdoPulseDataProtection(configuration);
         services.AddScoped<AuditWriter>();
         services.AddScoped<ConnectionService>();
+        AddAdoClients(services, configuration);
+        services.AddScoped<ConnectionTester>();
+
+        // The collector runs here only in InProcess mode (the default); otherwise the status API still works.
+        var collectorMode = configuration[$"{CollectorOptions.SectionName}:{nameof(CollectorOptions.Mode)}"] ?? CollectorModes.InProcess;
+        services.AddAdoPulseCollector(configuration, runInBackground: collectorMode == CollectorModes.InProcess);
+        // Errors are ProblemDetails; outside Development they carry no exception details.
+        services.AddProblemDetails();
+    }
+
+    /// <summary>Clients for Azure DevOps with their limits, the per-profile circuit breakers, and the collector's client factory.</summary>
+    public static void AddAdoClients(IServiceCollection services, IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(services);
         services.AddOptions<AdoClientSettings>()
             .Bind(configuration.GetSection(AdoClientSettings.SectionName))
             .Validate(settings => settings.TimeoutSeconds is >= 1 and <= 600, "AzureDevOps:Client:TimeoutSeconds must be between 1 and 600.")
@@ -42,9 +58,7 @@ public static class ApiHost
             .ValidateOnStart();
         services.AddSingleton<IAdoTransportProvider, DefaultAdoTransportProvider>();
         services.AddSingleton<AdoClients>();
-        services.AddScoped<ConnectionTester>();
-        // Errors are ProblemDetails; outside Development they carry no exception details.
-        services.AddProblemDetails();
+        services.AddSingleton<IAdoClientFactory, CollectorClientFactory>();
     }
 
     public static void ConfigurePipeline(WebApplication app)
@@ -62,6 +76,7 @@ public static class ApiHost
         app.MapHealthEndpoints();
         app.MapMeEndpoints();
         app.MapConnectionEndpoints();
+        app.MapCollectorEndpoints();
         if (app.Configuration[$"{AuthOptions.SectionName}:{nameof(AuthOptions.Mode)}"] == AuthModes.LocalAccounts)
         {
             app.MapLocalAccountAuthEndpoints();

@@ -29,6 +29,10 @@ docker compose -f compose.dev.yaml run --rm --service-ports dev npm --prefix web
 # password are created and printed (F-027).
 docker compose -f compose.dev.yaml run --rm --service-ports dev ./scripts/dev-stack.sh
 docker compose -f compose.dev.yaml run --rm -T dev bash tests/devenv/dev-stack-check.sh
+
+# The dev stack collects in the API process (Collector:Mode=InProcess). To try the standalone worker:
+# run the API with Collector__Mode=Disabled and, next to it, `dotnet run --project src/AdoPulse.Api -- collector`
+# with Collector__Mode=Standalone and the same database and DataProtection settings.
 ```
 
 Tip: `alias dev='docker compose -f compose.dev.yaml run --rm dev'` turns these into `dev ./verify.sh` and `dev dotnet test`.

@@ -60,7 +60,25 @@ test_test_connection_reaches_the_mock() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
   local result
   result="$(api -fsS -X POST "$WEB/api/admin/connections/$CONNECTION_ID/test" -H 'X-AdoPulse-Request: 1')" || return 1
-  echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 2 of 2 areas available.'     || { echo "     test returned: $result"; return 1; }
+  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 2 of 2 areas available.'; }; then
+    echo "     test returned: $result"
+    return 1
+  fi
+}
+
+# F-023: the in-process collector collects the mock's 18 agents (12 Windows, 6 Linux) for the new connection.
+test_the_collector_collects_the_mock_agents() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local entry=""
+  for _ in $(seq 1 90); do
+    entry="$(api -fsS "$WEB/api/collector/status" | sed 's/},{/}\n{/g' | grep "\"profileId\":\"$CONNECTION_ID\"")"
+    echo "$entry" | grep -q '"state":"ok"' && break
+    sleep 1
+  done
+  if ! { echo "$entry" | grep -q '"state":"ok"' && echo "$entry" | grep -q '"itemCount":18'; }; then
+    echo "     status: $entry"
+    return 1
+  fi
 }
 
 test_the_mock_accepts_the_printed_token() {
@@ -95,6 +113,7 @@ else
 fi
 check test_a_connection_to_the_mock_can_be_added_and_listed
 check test_test_connection_reaches_the_mock
+check test_the_collector_collects_the_mock_agents
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

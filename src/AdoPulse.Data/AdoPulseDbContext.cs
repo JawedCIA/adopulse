@@ -96,6 +96,7 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             run.Property(r => r.Collection).HasMaxLength(256);
             run.Property(r => r.Job).HasMaxLength(64);
             run.Property(r => r.Error).HasMaxLength(2000);
+            run.Property(r => r.Outcome).HasMaxLength(16);
             run.HasIndex(r => r.StartedAt);
             run.HasIndex(r => new { r.ProfileId, r.Job, r.StartedAt });
         });

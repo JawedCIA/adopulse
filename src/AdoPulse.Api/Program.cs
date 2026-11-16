@@ -1,10 +1,15 @@
 using AdoPulse.Api;
 using AdoPulse.Api.Auth.LocalAccounts;
+using AdoPulse.Api.CollectorHosting;
 using AdoPulse.Api.Database;
 
 if (args is [MigrateCommand.Name, ..])
 {
     return await MigrateCommand.RunAsync(args[1..], Console.Out, Console.Error, CancellationToken.None);
+}
+if (args is [CollectorCommand.Name, ..])
+{
+    return await CollectorCommand.RunAsync(args[1..], Console.Out, Console.Error, CancellationToken.None);
 }
 if (args is [CreateAdminCommand.Name, ..])
 {

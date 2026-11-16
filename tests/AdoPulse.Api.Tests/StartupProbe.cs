@@ -60,6 +60,7 @@ public static class StartupProbe
             ["DataProtection:KeysPath"] = Path.Combine(database.Folder, "keys"),
             ["DataProtection:CertificatePath"] = TestCertificate.PfxPath,
             ["Auth:Mode"] = "Negotiate",
+            ["Collector:Mode"] = "Disabled",
         });
         if (settings is not null)
         {

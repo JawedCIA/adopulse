@@ -75,9 +75,26 @@ F-021 probes `core` (projects) and `distributedTask` (pools) in every collection
 - One failing profile, collection, or project never stops the others.
 - Service hooks give near real time updates. Polling stays on as the reconciliation loop, because webhooks can be lost.
 
+How F-023 implements this (`src/AdoPulse.Collector`):
+
+| Setting | Meaning |
+|---|---|
+| `Collector:Mode` | `InProcess` (default: the API collects), `Standalone` (only `AdoPulse.Api collector` collects; set the API to `Disabled`), or `Disabled`. Anything else fails startup. |
+| `Collector:Jobs:Agents:IntervalSeconds`, `:Enabled` | The agents job's interval (default 30, 10 to 3600) and whether it runs. Later jobs get their own entries. |
+| `Collector:RunTimeoutSeconds` | A run that takes longer is stopped and recorded as failed (default 120). |
+| `Collector:MaxConcurrentRuns` | Runs going on at once across all profiles and jobs (default 4). |
+
+- The scheduler checks every second what is due, per profile, collection, and job. A run still going when the next is due makes that next one skip; the skip is logged and counted (`overlapSkips` in the status).
+- Each run has its own database scope and its own CollectorRun record, written at the start and again at the end with an outcome: `succeeded`, `failed`, `stopped` (the collector shut down mid-run), or `skipped` (the job does not apply, for example when the last Test connection found agents and pools not permitted). Errors are the client's secret-free messages; an unexpected exception is recorded by type only. A failed run saves none of its data.
+- The agents job reads pools and agents (with the assigned request) through the F-021 client and writes one AgentSnapshot per agent. The collector and Test connection share one circuit breaker per profile.
+- `GET /api/collector/status` (Viewer) returns per profile, collection, and job: last start, finish, and success, the last outcome and error, the item count of the last success, the lag in seconds since it, and a state: `never`, `ok`, `late` (no success within 3 intervals), `failing` (the last finished run failed), or `skipped`. Settings shows it on each connection.
+- The first run for a new profile comes at the next tick, within a second or two; after that, every interval.
+
 ### Hosting the collector
 
 By default the collector runs inside the API process (one deployable). That has one important catch on IIS: app pools stop idle sites, which stops the collector. The install guide sets `startMode=AlwaysRunning`, `preloadEnabled=true`, and idle timeout 0. For larger installs, the collector runs as its own worker (Windows service, systemd unit, or container) via `Collector:Mode = Standalone`, and the API runs with `Collector:Mode = Disabled`.
+
+The worker is the same program: `AdoPulse.Api collector`. It reads the same settings (appsettings, environment variables, arguments), needs the same database and the same Data Protection keys (to decrypt saved tokens), and refuses to start unless `Collector:Mode` is `Standalone`, so it and an API in `InProcess` mode never both collect. It runs as a plain process, which suits systemd and containers; running it as a Windows service needs Microsoft.Extensions.Hosting.WindowsServices and arrives with packaging (F-064).
 
 ## Data
 
@@ -152,6 +169,7 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 | Endpoint | Policy | Feature |
 |---|---|---|
 | `GET /api/me` | Viewer; allowed while a password change is required | F-025, F-027 |
+| `GET /api/collector/status` | Viewer | F-023 |
 | `GET /api/connections` (id and name) | Viewer | F-020 |
 | `GET /api/admin/connections`, `GET /api/admin/connections/{id}` | Admin | F-020 |
 | `POST /api/admin/connections`, `PUT /api/admin/connections/{id}`, `DELETE /api/admin/connections/{id}?version=` | Admin, antiforgery header; body at most 64 KB (413 beyond); updates and deletes need the loaded `version` (409 when stale) | F-020 |

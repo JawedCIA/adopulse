@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
+import type { CollectorJobStatus } from '@/features/collector/api';
 import { useTestConnection, type ConnectionProfile, type ProbeAreaStatus } from '@/features/connections/api';
 import { cn } from '@/lib/utils';
 
@@ -12,7 +13,45 @@ type ConnectionCardProps = {
   onDelete: () => void;
   /** Run Test connection once when the card appears (right after the connection was saved). */
   autoTest?: boolean;
+  /** This profile's collector jobs, or why they are not known. */
+  collection?: CollectionState;
 };
+
+export type CollectionState =
+  { kind: 'loading' } | { kind: 'error' } | { kind: 'data'; statuses: CollectorJobStatus[] };
+
+const jobNames: Record<string, { label: string; items: string }> = {
+  agents: { label: 'Agents', items: 'agents' },
+};
+
+function ago(seconds: number): string {
+  if (seconds < 60) {
+    return `${String(seconds)} s ago`;
+  }
+  if (seconds < 3600) {
+    return `${String(Math.floor(seconds / 60))} min ago`;
+  }
+  return `${String(Math.floor(seconds / 3600))} h ago`;
+}
+
+function describe(status: CollectorJobStatus, showCollection: boolean): string {
+  const job = jobNames[status.job] ?? { label: status.job, items: 'items' };
+  const label = showCollection ? `${job.label} in ${status.collection}` : job.label;
+  switch (status.state) {
+    case 'ok':
+      return `${label}: collected ${ago(status.lagSeconds ?? 0)} (${String(status.itemCount ?? 0)} ${job.items})`;
+    case 'late':
+      return status.lagSeconds === null
+        ? `${label}: late, not collected successfully yet`
+        : `${label}: late, last collected ${ago(status.lagSeconds)}`;
+    case 'failing':
+      return `${label}: failing: ${status.lastError ?? 'unknown error'}`;
+    case 'skipped':
+      return `${label}: skipped: ${status.lastError ?? 'does not apply'}`;
+    case 'never':
+      return `${label}: not collected yet`;
+  }
+}
 
 const areaNames: Record<string, string> = {
   core: 'Projects',
@@ -40,7 +79,13 @@ function authLabel(profile: ConnectionProfile): string {
  * One connection in the Settings list. Shows whether a secret is saved, never the secret, and what the
  * last Test connection found; Test connection runs the capability probe again.
  */
-export function ConnectionCard({ profile, onEdit, onDelete, autoTest = false }: ConnectionCardProps) {
+export function ConnectionCard({
+  profile,
+  onEdit,
+  onDelete,
+  autoTest = false,
+  collection,
+}: ConnectionCardProps) {
   const test = useTestConnection();
   const started = useRef(false);
 
@@ -99,6 +144,7 @@ export function ConnectionCard({ profile, onEdit, onDelete, autoTest = false }: 
           </div>
         </div>
         <TestStatus profile={profile} test={test} />
+        {collection === undefined ? null : <CollectionStatus collection={collection} profile={profile} />}
       </article>
     </GlassCard>
   );
@@ -156,5 +202,41 @@ function TestStatus({
         </ul>
       ) : null}
     </div>
+  );
+}
+
+function CollectionStatus({
+  collection,
+  profile,
+}: {
+  collection: CollectionState;
+  profile: ConnectionProfile;
+}) {
+  if (collection.kind === 'loading') {
+    return <p className="text-sm text-muted-foreground">Checking collection…</p>;
+  }
+  if (collection.kind === 'error') {
+    return <p className="text-sm text-warning">Collection status is unavailable.</p>;
+  }
+  if (collection.statuses.length === 0) {
+    return null;
+  }
+  const showCollection = profile.collections.length > 1;
+  return (
+    <ul className="flex flex-col gap-1 text-sm" aria-label={`Collection for ${profile.name}`}>
+      {collection.statuses.map((status) => (
+        <li
+          key={`${status.collection}/${status.job}`}
+          className={cn(
+            status.state === 'ok' && 'text-foreground',
+            status.state === 'never' && 'text-muted-foreground',
+            (status.state === 'late' || status.state === 'skipped') && 'text-warning',
+            status.state === 'failing' && 'text-failure',
+          )}
+        >
+          {describe(status, showCollection)}
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -19,4 +19,16 @@ public sealed class CollectorRun
 
     /// <summary>A short, sanitized error summary. Never a secret, stack trace, or raw response.</summary>
     public string? Error { get; set; }
+
+    /// <summary>
+    /// How the run ended: <see cref="Succeeded"/>, <see cref="Failed"/>, <see cref="Stopped"/> (the
+    /// collector shut down mid-run), or <see cref="Skipped"/> (the job does not apply, with the reason in
+    /// <see cref="Error"/>). Null while the run is still going.
+    /// </summary>
+    public string? Outcome { get; set; }
+
+    public const string Succeeded = "succeeded";
+    public const string Failed = "failed";
+    public const string Stopped = "stopped";
+    public const string Skipped = "skipped";
 }

@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Background collection jobs, hosted in the API by default. -->
   <ItemGroup>
+    <!-- Hosting, options, and logging come from the ASP.NET Core shared framework the app ships with; no extra packages. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../AdoPulse.Core/AdoPulse.Core.csproj" />
     <ProjectReference Include="../AdoPulse.AzureDevOps/AdoPulse.AzureDevOps.csproj" />
     <ProjectReference Include="../AdoPulse.Data/AdoPulse.Data.csproj" />

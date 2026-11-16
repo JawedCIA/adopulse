@@ -1,6 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
+import type { CollectorJobStatus } from '@/features/collector/api';
 import type { ConnectionProfile, ConnectionTestResult } from '@/features/connections/api';
 
 // The dashboard API, faked for component tests. Defaults: an Admin with no connections.
@@ -49,11 +50,33 @@ export function testResult(overrides: Partial<ConnectionTestResult> = {}): Conne
   };
 }
 
+/** One job's collection status for the default profile; never collected unless overridden. */
+export function collectorStatus(overrides: Partial<CollectorJobStatus> = {}): CollectorJobStatus {
+  return {
+    profileId: '11111111-1111-4111-8111-111111111111',
+    profileName: 'Local mock',
+    collection: 'DefaultCollection',
+    job: 'agents',
+    intervalSeconds: 30,
+    lastStartedAt: null,
+    lastFinishedAt: null,
+    lastSuccessAt: null,
+    lastOutcome: null,
+    lastError: null,
+    itemCount: null,
+    lagSeconds: null,
+    state: 'never',
+    overlapSkips: 0,
+    ...overrides,
+  };
+}
+
 export const defaultHandlers = [
   http.get('*/api/me', () => HttpResponse.json(adminUser)),
   http.get('*/api/connections', () => HttpResponse.json([])),
   http.get('*/api/admin/connections', () => HttpResponse.json([])),
   http.post('*/api/admin/connections/:id/test', () => HttpResponse.json(testResult())),
+  http.get('*/api/collector/status', () => HttpResponse.json([])),
 ];
 
 export const server = setupServer(...defaultHandlers);

@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <!-- Kestrel, to run the real mock for the agents job contract test. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/AdoPulse.Collector/AdoPulse.Collector.csproj" />
+    <ProjectReference Include="../../src/AdoPulse.MockAdo/AdoPulse.MockAdo.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,32 @@
+using AdoPulse.Collector.Jobs;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+
+namespace AdoPulse.Collector;
+
+public static class CollectorRegistration
+{
+    /// <summary>
+    /// The collector's settings, jobs, scheduler, and status query. With <paramref name="runInBackground"/>
+    /// the scheduler also runs on its own (the API in InProcess mode, or the standalone worker). The host
+    /// supplies <see cref="IAdoClientFactory"/> and the database context.
+    /// </summary>
+    public static IServiceCollection AddAdoPulseCollector(this IServiceCollection services, IConfiguration configuration, bool runInBackground)
+    {
+        services.AddOptions<CollectorOptions>()
+            .Bind(configuration.GetSection(CollectorOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<CollectorOptions>, CollectorOptionsValidator>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<ICollectorJob, AgentsJob>();
+        services.AddSingleton<CollectorScheduler>();
+        services.AddScoped<CollectorStatusQuery>();
+        if (runInBackground)
+        {
+            services.AddHostedService<CollectorService>();
+        }
+        return services;
+    }
+}

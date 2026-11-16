@@ -629,14 +629,58 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Criteria changed during the build by the user's decision (option C, 2026-11-14): the original criteria required SQL Server and SQLite migration sets. The license check of shipped packages found two Microsoft-licensed native packages behind the SQL Server driver, so SQL Server is deferred to F-065 (docs/adr/0005-sqlite-only-for-now.md). The earlier draft's SQL Server checks were removed with the provider. Dependencies: Microsoft.EntityFrameworkCore and .Sqlite 10.0.15 (MIT; SQLitePCLRaw 2.1.13, Apache-2.0), .Design 10.0.15 (MIT, design-time only, not shipped), dotnet-ef 10.0.15 (local tool). The API ships 12 third-party packages: 8 MIT, 4 Apache-2.0. Security check: no high or medium findings; low notes for F-064 (absolute database path under IIS, folder permissions for the SQLite file).
 
 ## F-023: Collector scheduler
-- Status: planned
+- Status: done
 - Phase: 2
 - Acceptance:
-  - [ ] Jobs run on configurable intervals per data type and never overlap with themselves
-  - [ ] Each run records start, end, items, and errors; collector lag is exposed through the API
-  - [ ] One failing profile or collection never stops the others
-  - [ ] Collector can run in-process or as a standalone worker by configuration
+  - [x] One scheduler runs jobs on a per-job-type interval (`Collector:Jobs:Agents:IntervalSeconds`, default 30, range 10-3600; each job can be disabled); a job never overlaps with itself for the same profile and collection: a run still going when the next is due makes that next run skip, be logged, and be counted; timing uses TimeProvider and is tested deterministically
+  - [x] An agents job: for every profile and collection it reads pools and agents (with the assigned request) through the F-021 client and writes one AgentSnapshot per agent (status, enabled, busy, version, captured at); a profile whose last probe found distributed task not available or not permitted is skipped with that reason recorded
+  - [x] Every run writes a CollectorRun (profile, collection, job, start, end, item count, and a secret-free error summary from the F-021 error messages); stopping the app marks an in-flight run as stopped
+  - [x] A failing profile or collection (refused sign-in, unreachable server, timeout) never stops or delays the others; the F-021 per-profile circuit breaker is shared with Test connection; a run has an overall time limit
+  - [x] `GET /api/collector/status` (Viewer) lists per profile, collection, and job: last start, last finish, last success, last error, lag in seconds, interval, and state (`ok`, `late` when there was no success within 3 intervals, `failing`, or `never`); Settings connection cards show it, with loading, empty, error, and data states each tested
+  - [x] `Collector:Mode` is `InProcess` (default), `Standalone`, or `Disabled`; the API runs the scheduler only in InProcess; `AdoPulse.Api collector` runs the worker and refuses to start unless the mode is Standalone, so the API and a worker never both collect; an unknown mode fails startup with a specific error
+  - [x] The dev stack runs the collector in process: after the mock connection is added, the status API reports a successful agents run with 18 agents, checked by tests/devenv/dev-stack-check.sh
 - Evidence:
+  - test: tests/AdoPulse.Collector.Tests/SchedulerTests.cs::Each_job_runs_for_every_profile_and_collection_as_soon_as_it_is_seen
+  - test: tests/AdoPulse.Collector.Tests/SchedulerTests.cs::A_job_runs_again_only_once_its_interval_has_passed
+  - test: tests/AdoPulse.Collector.Tests/SchedulerTests.cs::A_run_still_going_when_the_next_is_due_makes_that_next_run_skip_and_counts_it
+  - test: tests/AdoPulse.Collector.Tests/SchedulerTests.cs::A_disabled_job_never_runs
+  - test: tests/AdoPulse.Collector.Tests/SchedulerTests.cs::The_agents_interval_comes_from_configuration
+  - test: tests/AdoPulse.Collector.Tests/SchedulerTests.cs::Out_of_range_settings_are_refused_with_a_specific_error
+  - test: tests/AdoPulse.Collector.Tests/AgentsJobTests.cs::Writes_one_snapshot_per_agent_from_the_mock
+  - test: tests/AdoPulse.Collector.Tests/AgentsJobTests.cs::Busy_means_the_agent_had_an_assigned_request
+  - test: tests/AdoPulse.Collector.Tests/AgentsJobTests.cs::A_profile_without_agents_and_pools_is_skipped_with_the_reason
+  - test: tests/AdoPulse.Data.Tests/CollectorRunStorageTests.cs::A_run_is_stored_without_an_outcome_while_running_and_with_one_when_finished
+  - test: tests/AdoPulse.Data.Tests/CollectorRunStorageTests.cs::The_outcomes_are_the_documented_words
+  - test: tests/AdoPulse.Data.Tests/MigrationTests.cs::Sqlite_migrations_match_the_model
+  - test: tests/AdoPulse.Collector.Tests/RunRecordTests.cs::A_successful_run_records_start_end_count_and_outcome
+  - test: tests/AdoPulse.Collector.Tests/RunRecordTests.cs::A_failing_profile_records_a_secret_free_error_and_the_others_still_run
+  - test: tests/AdoPulse.Collector.Tests/RunRecordTests.cs::A_slow_profile_does_not_delay_the_others
+  - test: tests/AdoPulse.Collector.Tests/RunRecordTests.cs::A_run_that_hangs_is_ended_by_the_time_limit
+  - test: tests/AdoPulse.Collector.Tests/RunRecordTests.cs::Stopping_the_collector_marks_an_in_flight_run_as_stopped
+  - test: tests/AdoPulse.Collector.Tests/RunRecordTests.cs::An_unexpected_error_is_recorded_by_type_only
+  - test: tests/AdoPulse.Collector.Tests/RunRecordTests.cs::A_job_that_does_not_apply_is_recorded_as_skipped_with_its_reason
+  - test: tests/AdoPulse.Collector.Tests/StatusTests.cs::A_profile_not_collected_yet_is_never
+  - test: tests/AdoPulse.Collector.Tests/StatusTests.cs::A_recent_success_is_ok_with_its_lag_and_item_count
+  - test: tests/AdoPulse.Collector.Tests/StatusTests.cs::No_success_within_three_intervals_is_late
+  - test: tests/AdoPulse.Collector.Tests/StatusTests.cs::A_failed_last_run_is_failing_with_its_error
+  - test: tests/AdoPulse.Collector.Tests/StatusTests.cs::A_skipped_job_says_skipped_with_its_reason
+  - test: tests/AdoPulse.Collector.Tests/StatusTests.cs::Overlap_skips_are_reported
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::Viewers_see_each_job_for_each_profile_and_collection
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::Status_needs_a_signed_in_user
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::In_process_the_api_collects_agents_in_the_background
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::The_api_runs_the_scheduler_only_in_process
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::An_unknown_mode_stops_startup_with_a_specific_error
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::The_collector_and_test_connection_share_one_circuit_breaker_per_profile
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::A_secret_that_cannot_be_decrypted_fails_the_run_with_a_clear_message
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorCommandTests.cs::It_refuses_to_start_unless_the_mode_is_standalone
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorCommandTests.cs::It_points_to_the_migrate_command_when_the_database_is_not_migrated
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorCommandTests.cs::In_standalone_mode_it_runs_until_stopped
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
+  - test: web/src/features/settings/settings-page.test.tsx::shows the collection status %o
+  - test: web/src/features/settings/settings-page.test.tsx::says so while the collection status loads, and when it cannot load
+  - test: tests/devenv/dev-stack-check.sh::test_a_connection_to_the_mock_can_be_added_and_listed
+  - test: tests/devenv/dev-stack-check.sh::test_the_collector_collects_the_mock_agents
+- Notes: Criteria refined and approved 2026-11-16. The standalone worker is a command of the same program (one deployable) and runs as a plain process under systemd or in a container; running it as a Windows service needs Microsoft.Extensions.Hosting.WindowsServices and is left to F-064. Data freshness on every widget stays F-034. Built 2026-11-16. Status has a fifth state, `skipped` (the job does not apply, for example agents and pools not permitted), beyond the four in the criteria; flagged before closing and accepted when the user said to close. Runs are recorded with an outcome (succeeded, failed, stopped, skipped) through a new CollectorRunOutcome migration. The scheduler was made safe to stop after disposal (found by the API tests: the host disposed it before stopping it). A mutation check broke eight rules (overlap allowed, runs in series, skip reason ignored, stop recorded as failed, late threshold loosened, unexpected error message leaking, API collecting when Standalone, worker starting in any mode): seven failed tests outright and one (runs in series) made the slow-profile test hang until a timeout; the run time limit itself was not mutated, as that only hangs. tests/devenv/dev-stack-check.sh collected the mock's 18 agents in process on 2026-11-16. Security review: the status endpoint is Viewer-only and returns only the client's secret-free messages; secrets are decrypted in memory per run; the standalone worker needs the same Data Protection keys as the API (documented). No new packages: the Collector project references the ASP.NET Core shared framework.
 
 ## F-024: Dashboard API and typed frontend contract
 - Status: planned
