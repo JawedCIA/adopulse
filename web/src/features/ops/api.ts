@@ -15,6 +15,8 @@ export const poolSummarySchema = z.object({
   busy: z.number(),
   idle: z.number(),
   disabled: z.number(),
+  baselineVersion: z.string().nullable(),
+  driftedAgents: z.number(),
 });
 
 export const collectionFreshnessSchema = z.object({
@@ -37,6 +39,13 @@ export const agentSummarySchema = z.object({
   busy: z.boolean(),
   version: z.string(),
   capturedAt: z.string(),
+  currentJobName: z.string().nullable(),
+  currentRunName: z.string().nullable(),
+  currentJobStartedAt: z.string().nullable(),
+  lastJobResult: z.string().nullable(),
+  lastJobFinishedAt: z.string().nullable(),
+  statusChangedAt: z.string().nullable(),
+  versionDrift: z.enum(['older', 'newer']).nullable(),
 });
 
 export const agentsResponseSchema = z.object({
@@ -44,10 +53,13 @@ export const agentsResponseSchema = z.object({
   collection: z.string(),
   poolId: z.number(),
   asOf: z.string().nullable(),
+  baselineVersion: z.string().nullable(),
   agents: z.array(agentSummarySchema),
 });
 
 export type PoolsResponse = z.infer<typeof poolsResponseSchema>;
+export type PoolSummary = z.infer<typeof poolSummarySchema>;
+export type AgentSummary = z.infer<typeof agentSummarySchema>;
 export type AgentsResponse = z.infer<typeof agentsResponseSchema>;
 
 function query(params: Record<string, string | undefined>): string {
@@ -70,6 +82,10 @@ export function usePools(connectionId: string | undefined, collection?: string) 
         signal,
       }),
     enabled: connectionId !== undefined,
+    // Live push arrives with F-026; until then the board refreshes every 15 seconds.
+    refetchInterval: 15_000,
+    // Data loaded in the last 10 seconds is reused, so switching back and forth does not refetch.
+    staleTime: 10_000,
   });
 }
 
@@ -87,5 +103,8 @@ export function usePoolAgents(
         signal,
       }),
     enabled: connectionId !== undefined && poolId !== undefined,
+    refetchInterval: 15_000,
+    // Data loaded in the last 10 seconds is reused, so switching back and forth does not refetch.
+    staleTime: 10_000,
   });
 }

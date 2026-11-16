@@ -941,6 +941,7 @@ export interface components {
             poolId: number;
             /** Format: date-time */
             asOf: null | string;
+            baselineVersion: null | string;
             agents: components["schemas"]["AgentSummary"][];
         };
         AgentSummary: {
@@ -953,6 +954,16 @@ export interface components {
             version: string;
             /** Format: date-time */
             capturedAt: string;
+            currentJobName: null | string;
+            currentRunName: null | string;
+            /** Format: date-time */
+            currentJobStartedAt: null | string;
+            lastJobResult: null | string;
+            /** Format: date-time */
+            lastJobFinishedAt: null | string;
+            /** Format: date-time */
+            statusChangedAt: null | string;
+            versionDrift: null | string;
         };
         CollectionFreshness: {
             collection: string;
@@ -1079,6 +1090,9 @@ export interface components {
             idle: number;
             /** Format: int32 */
             disabled: number;
+            baselineVersion: null | string;
+            /** Format: int32 */
+            driftedAgents: number;
         };
         ProbeAreaResponse: {
             area: string;

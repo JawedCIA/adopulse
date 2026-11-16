@@ -1,24 +1,22 @@
 import { ChevronDown } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { Link } from 'react-router';
 
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
-import { useConnectionSummaries } from '@/features/connections/api';
-import { readConnectionPreference, writeConnectionPreference } from '@/lib/preferences';
+import { useSelectedConnection } from '@/features/connections/selected-connection';
 
 const selectClass =
   'h-10 appearance-none rounded-lg border border-control-border bg-glass pr-10 pl-4 text-sm text-foreground backdrop-blur-md transition-colors duration-(--app-duration-fast) disabled:cursor-not-allowed';
 
 /**
- * Chooses the Azure DevOps connection the dashboard shows. Loads the list from /api/connections and
- * remembers the choice through preferences.ts. While loading, on error, or with nothing configured,
+ * Chooses the Azure DevOps connection the dashboard shows. The list and the choice are shared with
+ * the pages through SelectedConnectionProvider, which remembers the choice through preferences.ts. While loading, on error, or with nothing configured,
  * the control is disabled and says why; Admins get a link to add a connection.
  */
 export function ConnectionSelector() {
   const id = useId();
   const user = useCurrentUser();
-  const connections = useConnectionSummaries();
-  const [remembered, setRemembered] = useState<string | null>(readConnectionPreference);
+  const { connections, current: selected, select } = useSelectedConnection();
 
   const list = connections.data ?? [];
   const status = connections.isPending
@@ -28,7 +26,7 @@ export function ConnectionSelector() {
       : list.length === 0
         ? 'No connections configured'
         : null;
-  const current = list.find((connection) => connection.id === remembered)?.id ?? list[0]?.id ?? '';
+  const current = selected?.id ?? '';
 
   return (
     <div className="flex items-center gap-3">
@@ -43,8 +41,7 @@ export function ConnectionSelector() {
             className={selectClass}
             value={current}
             onChange={(event) => {
-              setRemembered(event.target.value);
-              writeConnectionPreference(event.target.value);
+              select(event.target.value);
             }}
           >
             {list.map((connection) => (

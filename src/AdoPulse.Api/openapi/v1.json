@@ -1026,6 +1026,7 @@
           "collection",
           "poolId",
           "asOf",
+          "baselineVersion",
           "agents"
         ],
         "type": "object",
@@ -1048,6 +1049,12 @@
             ],
             "format": "date-time"
           },
+          "baselineVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "agents": {
             "type": "array",
             "items": {
@@ -1064,7 +1071,14 @@
           "enabled",
           "busy",
           "version",
-          "capturedAt"
+          "capturedAt",
+          "currentJobName",
+          "currentRunName",
+          "currentJobStartedAt",
+          "lastJobResult",
+          "lastJobFinishedAt",
+          "statusChangedAt",
+          "versionDrift"
         ],
         "type": "object",
         "properties": {
@@ -1090,6 +1104,51 @@
           "capturedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "currentJobName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "currentRunName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "currentJobStartedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastJobResult": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lastJobFinishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "statusChangedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "versionDrift": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1576,7 +1635,9 @@
           "offline",
           "busy",
           "idle",
-          "disabled"
+          "disabled",
+          "baselineVersion",
+          "driftedAgents"
         ],
         "type": "object",
         "properties": {
@@ -1611,6 +1672,16 @@
             "format": "int32"
           },
           "disabled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "baselineVersion": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "driftedAgents": {
             "type": "integer",
             "format": "int32"
           }

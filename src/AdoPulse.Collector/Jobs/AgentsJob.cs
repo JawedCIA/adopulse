@@ -47,6 +47,12 @@ public sealed class AgentsJob(IOptions<CollectorOptions> options) : ICollectorJo
                     Busy = agent.AssignedRequest is not null,
                     Version = agent.Version ?? "",
                     CapturedAt = context.Now,
+                    CurrentJobName = Truncate(agent.AssignedRequest?.Definition?.Name, 256),
+                    CurrentRunName = Truncate(agent.AssignedRequest?.Owner?.Name, 256),
+                    CurrentJobStartedAt = agent.AssignedRequest is { } job ? job.AssignTime ?? job.ReceiveTime ?? job.QueueTime : null,
+                    LastJobResult = Truncate(agent.LastCompletedRequest?.Result, 32),
+                    LastJobFinishedAt = agent.LastCompletedRequest?.FinishTime,
+                    StatusChangedAt = agent.StatusChangedOn,
                 });
                 count++;
             }
@@ -54,4 +60,8 @@ public sealed class AgentsJob(IOptions<CollectorOptions> options) : ICollectorJo
         await context.Db.SaveChangesAsync(cancellationToken);
         return count;
     }
+
+    /// <summary>Server text is kept to the column's length rather than failing the whole run.</summary>
+    private static string? Truncate(string? value, int length) =>
+        value is null || value.Length <= length ? value : value[..length];
 }

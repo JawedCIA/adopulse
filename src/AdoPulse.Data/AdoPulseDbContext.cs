@@ -50,6 +50,9 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             snapshot.Property(s => s.AgentName).HasMaxLength(256);
             snapshot.Property(s => s.Status).HasMaxLength(16);
             snapshot.Property(s => s.Version).HasMaxLength(64);
+            snapshot.Property(s => s.CurrentJobName).HasMaxLength(256);
+            snapshot.Property(s => s.CurrentRunName).HasMaxLength(256);
+            snapshot.Property(s => s.LastJobResult).HasMaxLength(32);
             snapshot.HasIndex(s => s.CapturedAt);
             snapshot.HasIndex(s => new { s.ProfileId, s.Collection, s.PoolId, s.CapturedAt });
         });

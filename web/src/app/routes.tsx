@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
 
+import { AgentsPage } from '@/features/agents/agents-page';
 import { AuthGate } from '@/features/auth/auth-gate';
 import { SettingsPage } from '@/features/settings/settings-page';
 
@@ -12,6 +13,7 @@ import { RootError } from './root-error';
 
 // Areas whose feature has been built get their real page; the rest show the empty area page.
 const builtPages: Record<string, ReactNode> = {
+  '/agents': <AgentsPage />,
   '/settings': <SettingsPage />,
 };
 

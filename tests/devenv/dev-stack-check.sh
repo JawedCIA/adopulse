@@ -81,6 +81,30 @@ test_the_collector_collects_the_mock_agents() {
   fi
 }
 
+# F-030: the agents board's data, through the proxy as the browser reads it: the mock's 2 pools with
+# 18 agents, and (once the simulation has run some jobs) agents with a current or last job.
+test_the_agents_board_shows_the_mock_pools_and_jobs() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local pools total pool_ids id found=""
+  pools="$(api -fsS "$WEB/api/ops/pools?connectionId=$CONNECTION_ID")" || return 1
+  total="$(echo "$pools" | grep -o '"total":[0-9]*' | cut -d: -f2 | awk '{ sum += $1 } END { print sum + 0 }')"
+  pool_ids="$(echo "$pools" | grep -o '"poolId":[0-9]*' | cut -d: -f2)"
+  if [[ "$(echo "$pool_ids" | grep -c .)" != 2 || "$total" != 18 ]]; then
+    echo "     pools: $pools"
+    return 1
+  fi
+  for _ in $(seq 1 180); do
+    for id in $pool_ids; do
+      if api -fsS "$WEB/api/ops/pools/$id/agents?connectionId=$CONNECTION_ID" | grep -qE '"(currentJobName|lastJobResult)":"'; then
+        found=1
+        break 2
+      fi
+    done
+    sleep 1
+  done
+  [[ -n "$found" ]] || { echo "     no agent had a current or last job within 3 minutes"; return 1; }
+}
+
 test_the_mock_accepts_the_printed_token() {
   local pat
   pat="$(sed -n 's/^ *Token *//p' "$OUT" | head -n 1)"
@@ -114,6 +138,7 @@ fi
 check test_a_connection_to_the_mock_can_be_added_and_listed
 check test_test_connection_reaches_the_mock
 check test_the_collector_collects_the_mock_agents
+check test_the_agents_board_shows_the_mock_pools_and_jobs
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

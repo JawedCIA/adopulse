@@ -42,8 +42,26 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CurrentJobName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("CurrentJobStartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CurrentRunName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Enabled")
                         .HasColumnType("INTEGER");
+
+                    b.Property<long?>("LastJobFinishedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastJobResult")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
 
                     b.Property<int>("PoolId")
                         .HasColumnType("INTEGER");
@@ -60,6 +78,9 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         .IsRequired()
                         .HasMaxLength(16)
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("StatusChangedAt")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Version")
                         .IsRequired()

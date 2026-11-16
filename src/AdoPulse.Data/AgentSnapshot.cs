@@ -29,4 +29,21 @@ public sealed class AgentSnapshot
     public required string Version { get; set; }
 
     public DateTimeOffset CapturedAt { get; set; }
+
+    /// <summary>The pipeline of the job the agent was running (assignedRequest.definition.name), when busy (F-030).</summary>
+    public string? CurrentJobName { get; set; }
+
+    /// <summary>The run of that job (assignedRequest.owner.name), for example a build number.</summary>
+    public string? CurrentRunName { get; set; }
+
+    /// <summary>When the agent got that job (assignedRequest.assignTime).</summary>
+    public DateTimeOffset? CurrentJobStartedAt { get; set; }
+
+    /// <summary>The result of the agent's last finished job (lastCompletedRequest.result), for example "failed".</summary>
+    public string? LastJobResult { get; set; }
+
+    public DateTimeOffset? LastJobFinishedAt { get; set; }
+
+    /// <summary>When the agent's status last changed (statusChangedOn): for an offline agent, since when.</summary>
+    public DateTimeOffset? StatusChangedAt { get; set; }
 }

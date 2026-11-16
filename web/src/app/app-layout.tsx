@@ -5,6 +5,7 @@ import { AmbientLight } from '@/components/ambient-light';
 import { ConnectionSelector } from '@/components/connection-selector';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { UserMenu } from '@/features/auth/user-menu';
+import { SelectedConnectionProvider } from '@/features/connections/selected-connection';
 import { cn } from '@/lib/utils';
 
 import { areas, type Area, type AreaGroup } from './areas';
@@ -19,38 +20,41 @@ export function AppLayout() {
   useFocusHeadingOnNavigation(pathname, mainRef);
 
   return (
-    <div className="relative min-h-dvh bg-background text-foreground md:flex">
-      <AmbientLight />
-      <a
-        href="#main"
-        onClick={(event) => {
-          // Move focus explicitly: browsers differ on focusing a fragment target.
-          event.preventDefault();
-          mainRef.current?.focus();
-        }}
-        className="sr-only rounded-md bg-surface px-4 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
-      >
-        Skip to main content
-      </a>
-      <Sidebar />
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-        <header className="flex h-16 items-center justify-end gap-3 border-b border-glass-border px-6 backdrop-blur-md lg:px-10">
-          <ConnectionSelector />
-          <ThemeToggle />
-          <UserMenu />
-        </header>
-        <main
-          id="main"
-          ref={mainRef}
-          tabIndex={-1}
-          className="flex-1 px-6 py-10 focus-visible:outline-hidden lg:px-10"
+    // The header's connection choice is shared with the page below it.
+    <SelectedConnectionProvider>
+      <div className="relative min-h-dvh bg-background text-foreground md:flex">
+        <AmbientLight />
+        <a
+          href="#main"
+          onClick={(event) => {
+            // Move focus explicitly: browsers differ on focusing a fragment target.
+            event.preventDefault();
+            mainRef.current?.focus();
+          }}
+          className="sr-only rounded-md bg-surface px-4 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
         >
-          <PageErrorBoundary key={pathname}>
-            <Outlet />
-          </PageErrorBoundary>
-        </main>
+          Skip to main content
+        </a>
+        <Sidebar />
+        <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+          <header className="flex h-16 items-center justify-end gap-3 border-b border-glass-border px-6 backdrop-blur-md lg:px-10">
+            <ConnectionSelector />
+            <ThemeToggle />
+            <UserMenu />
+          </header>
+          <main
+            id="main"
+            ref={mainRef}
+            tabIndex={-1}
+            className="flex-1 px-6 py-10 focus-visible:outline-hidden lg:px-10"
+          >
+            <PageErrorBoundary key={pathname}>
+              <Outlet />
+            </PageErrorBoundary>
+          </main>
+        </div>
       </div>
-    </div>
+    </SelectedConnectionProvider>
   );
 }
 

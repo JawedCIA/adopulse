@@ -178,8 +178,8 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 |---|---|---|
 | `GET /api/me` | Viewer; allowed while a password change is required | F-025, F-027 |
 | `GET /api/collector/status` | Viewer | F-023 |
-| `GET /api/ops/pools?connectionId=&collection=` | Viewer; agent counts per pool (total, online, offline, busy, idle, disabled) from the latest snapshot, with freshness per collection; ETag and compression | F-024 |
-| `GET /api/ops/pools/{poolId}/agents?connectionId=&collection=` | Viewer; a pool's agents from the latest snapshot; `collection` is required when the connection has several; ETag and compression | F-024 |
+| `GET /api/ops/pools?connectionId=&collection=` | Viewer; agent counts per pool (total, online, offline, busy, idle, disabled) from the latest snapshot, with freshness per collection; each pool's baseline version (its most common agent version, the highest on a tie) and how many agents differ; ETag and compression | F-024, F-030 |
+| `GET /api/ops/pools/{poolId}/agents?connectionId=&collection=` | Viewer; a pool's agents from the latest snapshot with their current job (pipeline, run, start), last job (result, finish), status-changed time, and version drift (`older` or `newer` than the baseline); `collection` is required when the connection has several; ETag and compression | F-024, F-030 |
 | `GET /openapi/v1.json` | Development only, signed-in users | F-024 |
 | `GET /api/connections` (id and name) | Viewer | F-020 |
 | `GET /api/admin/connections`, `GET /api/admin/connections/{id}` | Admin | F-020 |

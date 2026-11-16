@@ -138,6 +138,55 @@ public sealed class OpsEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Agents_come_with_their_current_job_last_job_and_status_change()
+    {
+        var profile = await ProfileAsync();
+        var busy = Agent(profile, _latest, 1, "online", busy: true);
+        busy.CurrentJobName = "Nightly";
+        busy.CurrentRunName = "20261116.3";
+        busy.CurrentJobStartedAt = _latest.AddMinutes(-12);
+        busy.LastJobResult = "failed";
+        busy.LastJobFinishedAt = _latest.AddMinutes(-40);
+        busy.StatusChangedAt = _latest.AddHours(-3);
+        var offline = Agent(profile, _latest, 2, "offline");
+        offline.StatusChangedAt = _latest.AddHours(-2);
+        await SnapshotsAsync(busy, offline);
+
+        var agents = (await GetAsync($"/api/ops/pools/1/agents?connectionId={profile}")).GetProperty("agents").EnumerateArray().ToList();
+
+        Assert.Equal("Nightly", agents[0].GetProperty("currentJobName").GetString());
+        Assert.Equal("20261116.3", agents[0].GetProperty("currentRunName").GetString());
+        Assert.Equal(_latest.AddMinutes(-12), agents[0].GetProperty("currentJobStartedAt").GetDateTimeOffset());
+        Assert.Equal("failed", agents[0].GetProperty("lastJobResult").GetString());
+        Assert.Equal(_latest.AddMinutes(-40), agents[0].GetProperty("lastJobFinishedAt").GetDateTimeOffset());
+        Assert.Equal(_latest.AddHours(-3), agents[0].GetProperty("statusChangedAt").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, agents[1].GetProperty("currentJobName").ValueKind);
+        Assert.Equal(JsonValueKind.Null, agents[1].GetProperty("lastJobResult").ValueKind);
+        Assert.Equal(_latest.AddHours(-2), agents[1].GetProperty("statusChangedAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task Version_drift_is_reported_per_pool_and_per_agent()
+    {
+        var profile = await ProfileAsync();
+        var older = Agent(profile, _latest, 3, "online");
+        older.Version = "3.229.0";
+        var newer = Agent(profile, _latest, 4, "online");
+        newer.Version = "3.231.0";
+        await SnapshotsAsync(Agent(profile, _latest, 1, "online"), Agent(profile, _latest, 2, "online"), older, newer);
+
+        var pool = Assert.Single((await GetAsync($"/api/ops/pools?connectionId={profile}")).GetProperty("pools").EnumerateArray());
+        var agents = await GetAsync($"/api/ops/pools/1/agents?connectionId={profile}");
+
+        Assert.Equal("3.230.0", pool.GetProperty("baselineVersion").GetString());
+        Assert.Equal(2, pool.GetProperty("driftedAgents").GetInt32());
+        Assert.Equal("3.230.0", agents.GetProperty("baselineVersion").GetString());
+        Assert.Equal(
+            [null, null, "older", "newer"],
+            agents.GetProperty("agents").EnumerateArray().Select(agent => agent.GetProperty("versionDrift").GetString()));
+    }
+
+    [Fact]
     public async Task With_no_data_yet_the_lists_are_empty_and_there_is_no_snapshot_time()
     {
         var profile = await ProfileAsync();

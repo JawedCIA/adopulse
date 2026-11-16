@@ -1,8 +1,12 @@
 namespace AdoPulse.Api.Ops;
 
-/// <summary>Agent counts for one pool, from the latest agents snapshot. Idle means online, enabled, and not busy.</summary>
+/// <summary>
+/// Agent counts for one pool, from the latest agents snapshot. Idle means online, enabled, and not busy.
+/// The baseline is the pool's most common agent version; DriftedAgents run another version (F-030).
+/// </summary>
 public sealed record PoolSummary(
-    string Collection, int PoolId, string PoolName, int Total, int Online, int Offline, int Busy, int Idle, int Disabled);
+    string Collection, int PoolId, string PoolName, int Total, int Online, int Offline, int Busy, int Idle, int Disabled,
+    string? BaselineVersion, int DriftedAgents);
 
 /// <summary>
 /// How fresh one collection's agent data is: when it was captured and what the collector says. Its age is
@@ -13,8 +17,26 @@ public sealed record CollectionFreshness(string Collection, DateTimeOffset? AsOf
 /// <summary>GET /api/ops/pools.</summary>
 public sealed record PoolsResponse(Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<PoolSummary> Pools);
 
-/// <summary>One agent as of the latest snapshot.</summary>
-public sealed record AgentSummary(int Id, string Name, string Status, bool Enabled, bool Busy, string Version, DateTimeOffset CapturedAt);
+/// <summary>
+/// One agent as of the latest snapshot: its current job (pipeline, run, and start) when busy, its last
+/// finished job, and when its status last changed (for an offline agent, since when).
+/// </summary>
+public sealed record AgentSummary(
+    int Id,
+    string Name,
+    string Status,
+    bool Enabled,
+    bool Busy,
+    string Version,
+    DateTimeOffset CapturedAt,
+    string? CurrentJobName,
+    string? CurrentRunName,
+    DateTimeOffset? CurrentJobStartedAt,
+    string? LastJobResult,
+    DateTimeOffset? LastJobFinishedAt,
+    DateTimeOffset? StatusChangedAt,
+    string? VersionDrift);
 
 /// <summary>GET /api/ops/pools/{poolId}/agents.</summary>
-public sealed record AgentsResponse(Guid ConnectionId, string Collection, int PoolId, DateTimeOffset? AsOf, IReadOnlyList<AgentSummary> Agents);
+public sealed record AgentsResponse(
+    Guid ConnectionId, string Collection, int PoolId, DateTimeOffset? AsOf, string? BaselineVersion, IReadOnlyList<AgentSummary> Agents);

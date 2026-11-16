@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 
 import type { CollectorJobStatus } from '@/features/collector/api';
+import type { AgentSummary, PoolSummary } from '@/features/ops/api';
 import type { ConnectionProfile, ConnectionTestResult } from '@/features/connections/api';
 
 // The dashboard API, faked for component tests. Defaults: an Admin with no connections.
@@ -67,6 +68,50 @@ export function collectorStatus(overrides: Partial<CollectorJobStatus> = {}): Co
     lagSeconds: null,
     state: 'never',
     overlapSkips: 0,
+    ...overrides,
+  };
+}
+
+/** An ISO time the given number of minutes before now. */
+export function minutesAgo(minutes: number): string {
+  return new Date(Date.now() - minutes * 60_000).toISOString();
+}
+
+/** A pool card's data; one online idle agent on 3.230.0 unless overridden. */
+export function pool(overrides: Partial<PoolSummary> = {}): PoolSummary {
+  return {
+    collection: 'DefaultCollection',
+    poolId: 1,
+    poolName: 'Linux',
+    total: 1,
+    online: 1,
+    offline: 0,
+    busy: 0,
+    idle: 1,
+    disabled: 0,
+    baselineVersion: '3.230.0',
+    driftedAgents: 0,
+    ...overrides,
+  };
+}
+
+/** One agent as of the latest snapshot; online, idle, on 3.230.0 unless overridden. */
+export function agent(overrides: Partial<AgentSummary> = {}): AgentSummary {
+  return {
+    id: 1,
+    name: 'agent-01',
+    status: 'online',
+    enabled: true,
+    busy: false,
+    version: '3.230.0',
+    capturedAt: minutesAgo(0),
+    currentJobName: null,
+    currentRunName: null,
+    currentJobStartedAt: null,
+    lastJobResult: null,
+    lastJobFinishedAt: null,
+    statusChangedAt: null,
+    versionDrift: null,
     ...overrides,
   };
 }

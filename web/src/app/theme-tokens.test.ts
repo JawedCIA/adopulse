@@ -84,6 +84,8 @@ describe('dependencies', () => {
         // Added later by F-020 with approval (data fetching and API validation); F-005 itself added none.
         '@tanstack/react-query',
         'zod',
+        // Added later by F-030 with approval (the agents table).
+        '@tanstack/react-table',
       ].sort(),
     );
   });

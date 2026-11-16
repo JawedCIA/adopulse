@@ -94,6 +94,45 @@ public sealed class AgentsJobTests : IAsyncLifetime
         Assert.Equal([true, false, false], snapshots.OrderBy(snapshot => snapshot.AgentId).Select(snapshot => snapshot.Busy));
     }
 
+    [Fact]
+    public async Task The_current_job_the_last_job_and_the_status_change_are_kept()
+    {
+        await using var harness = await CollectorHarness.StartAsync();
+        await harness.AddProfileAsync("Fake");
+        harness.Clients.Serve("Fake", () => new FakeAdo((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/pools", StringComparison.Ordinal)
+            ? FakeAdo.Json("{\"count\":1,\"value\":[{\"id\":1,\"name\":\"Linux\"}]}")
+            : FakeAdo.Json("""
+                {"count":2,"value":[
+                  {"id":1,"name":"busy-agent","status":"online","enabled":true,"version":"3.230.0",
+                   "statusChangedOn":"2026-11-16T08:00:00Z",
+                   "assignedRequest":{"requestId":7,"queueTime":"2026-11-16T08:58:00Z","assignTime":"2026-11-16T08:59:00Z",
+                     "definition":{"id":12,"name":"Nightly"},"owner":{"id":901,"name":"20261116.3"}},
+                   "lastCompletedRequest":{"requestId":6,"result":"failed","finishTime":"2026-11-16T08:40:00Z",
+                     "definition":{"id":12,"name":"Nightly"}}},
+                  {"id":2,"name":"offline-agent","status":"offline","enabled":true,"version":"3.229.0",
+                   "statusChangedOn":"2026-11-16T07:00:00Z"}
+                ]}
+                """))));
+
+        await harness.TickAsync();
+        var snapshots = (await harness.SnapshotsAsync()).OrderBy(snapshot => snapshot.AgentId).ToList();
+
+        var busy = snapshots[0];
+        Assert.Equal("Nightly", busy.CurrentJobName);
+        Assert.Equal("20261116.3", busy.CurrentRunName);
+        Assert.Equal(new DateTimeOffset(2026, 11, 16, 8, 59, 0, TimeSpan.Zero), busy.CurrentJobStartedAt);
+        Assert.Equal("failed", busy.LastJobResult);
+        Assert.Equal(new DateTimeOffset(2026, 11, 16, 8, 40, 0, TimeSpan.Zero), busy.LastJobFinishedAt);
+        Assert.Equal(new DateTimeOffset(2026, 11, 16, 8, 0, 0, TimeSpan.Zero), busy.StatusChangedAt);
+        var offline = snapshots[1];
+        Assert.Null(offline.CurrentJobName);
+        Assert.Null(offline.CurrentRunName);
+        Assert.Null(offline.CurrentJobStartedAt);
+        Assert.Null(offline.LastJobResult);
+        Assert.Null(offline.LastJobFinishedAt);
+        Assert.Equal(new DateTimeOffset(2026, 11, 16, 7, 0, 0, TimeSpan.Zero), offline.StatusChangedAt);
+    }
+
     [Theory]
     [InlineData("notPermitted", "Agents and pools are not permitted for this account (from the last Test connection).")]
     [InlineData("notAvailable", "Agents and pools are not available on this server (from the last Test connection).")]

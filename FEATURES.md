@@ -928,13 +928,49 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 # Phase 3: Ops board
 
 ## F-030: Agents and pools board
-- Status: planned
+- Status: done
 - Phase: 3
 - Acceptance:
-  - [ ] Per-pool summary of online, offline, busy, idle, and disabled agents
-  - [ ] Agent table with status, version, current job, last job result, and time offline
-  - [ ] Version drift highlighted against the most common version in the pool
+  - [x] The Agents page (`/agents`) shows the connection chosen in the header selector: one card per pool with total, online, offline, busy, idle, and disabled agents (from `GET /api/ops/pools`), grouped by collection when there are several, refreshed every 15 seconds; choosing a card shows that pool's agents, the first pool by default
+  - [x] Agent snapshots also keep the current job (pipeline name, run number, started at), the last finished job (result, finished at), and when the status last changed, from the 7.0 agent fields assignedRequest, lastCompletedRequest, and statusChangedOn (new migration); the agents job fills them and `GET /api/ops/pools/{poolId}/agents` returns them; the OpenAPI document, generated types, and contract are updated
+  - [x] An agent table for the chosen pool with name, status (online, offline, disabled), version, current job (pipeline and run, and since when), last job result with its finish time, and time offline (from when the status changed); sortable by each column and filterable by name (TanStack Table 8.21.3); keyboard-usable and axe-clean
+  - [x] Version drift: the most common version in a pool is its baseline (on a tie, the highest version); agents on another version are marked older or newer than the baseline, and the pool card shows how many differ
+  - [x] States, each with a test: no connection chosen (pointing to Settings), not collected yet, loading, error with retry, empty pool, data, and stale (collector late or failing: a banner with the data's age and the collector state, while the last data stays visible)
+  - [x] With the dev stack and the mock connection added, the API through the dev proxy reports the mock's 2 pools and 18 agents with jobs filled in, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+  - test: web/src/features/agents/agents-page.test.tsx::shows one card per pool with its counts and selects the first
+  - test: web/src/features/agents/agents-page.test.tsx::groups pools by collection when the connection has several
+  - test: web/src/features/agents/agents-page.test.tsx::switches to another pool when its card is chosen
+  - test: web/src/features/agents/agents-page.test.tsx::highlights only the chosen pool card
+  - test: web/src/features/agents/agents-page.test.tsx::reuses a pool seen moments ago instead of fetching it again
+  - test: web/src/features/agents/agents-page.test.tsx::switches between pools and back again without getting stuck
+  - test: web/src/features/agents/agents-page.test.tsx::follows the connection chosen in the header
+  - test: tests/AdoPulse.Collector.Tests/AgentsJobTests.cs::The_current_job_the_last_job_and_the_status_change_are_kept
+  - test: tests/AdoPulse.Collector.Tests/AgentsJobTests.cs::Writes_one_snapshot_per_agent_from_the_mock
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::Agents_come_with_their_current_job_last_job_and_status_change
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::Version_drift_is_reported_per_pool_and_per_agent
+  - test: tests/AdoPulse.Api.Tests/Documentation/OpenApiTests.cs::The_committed_document_describes_the_ops_endpoints_and_their_shapes
+  - test: tests/AdoPulse.Data.Tests/MigrationTests.cs::Sqlite_migrations_match_the_model
+  - test: web/src/lib/api-contract.ts::ApiContract
+  - test: tests/AdoPulse.Api.Tests/Ops/VersionDriftTests.cs::The_most_common_version_is_the_baseline
+  - test: tests/AdoPulse.Api.Tests/Ops/VersionDriftTests.cs::On_a_tie_the_highest_version_is_the_baseline
+  - test: tests/AdoPulse.Api.Tests/Ops/VersionDriftTests.cs::Versions_compare_number_by_number_not_as_text
+  - test: tests/AdoPulse.Api.Tests/Ops/VersionDriftTests.cs::Each_agent_is_older_newer_or_level_with_the_baseline
+  - test: tests/AdoPulse.Api.Tests/Ops/VersionDriftTests.cs::A_pool_with_no_readable_versions_has_no_baseline
+  - test: web/src/features/agents/agents-page.test.tsx::shows the chosen pool's agents with their job, last result, and time offline
+  - test: web/src/features/agents/agents-page.test.tsx::sorts by a column and says which way
+  - test: web/src/features/agents/agents-page.test.tsx::filters the agents by name
+  - test: web/src/features/agents/agents-page.test.tsx::is accessible with data
+  - test: web/src/features/agents/agents-page.test.tsx::marks agents on another version and counts them on the card
+  - test: web/src/features/agents/agents-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/agents/agents-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/agents/agents-page.test.tsx::says when the agents have not been collected yet
+  - test: web/src/features/agents/agents-page.test.tsx::shows a loading state while the pools load
+  - test: web/src/features/agents/agents-page.test.tsx::shows an error with a retry that recovers
+  - test: web/src/features/agents/agents-page.test.tsx::says when a pool has no agents
+  - test: web/src/features/agents/agents-page.test.tsx::warns when the collector is %s and keeps showing the last data
+  - test: tests/devenv/dev-stack-check.sh::test_the_agents_board_shows_the_mock_pools_and_jobs
+- Notes: Criteria refined and approved 2026-11-16, including one dependency: @tanstack/react-table 8.21.3 (MIT; brings @tanstack/table-core 8.21.3, MIT). The user chose the mature 8.x line over 9.3.1, which adds three more packages (@tanstack/react-store, @tanstack/store, use-sync-external-store) for no gain here; a later move to 9.x would be its own feature. Live push instead of polling comes with F-026. Built 2026-11-16. Version drift is computed in the API, a change from the plan: the pool card's count needs every agent's version, so the pools and agents endpoints return the baseline, the drifted count, and each agent's older/newer. The user found a freeze in the browser when switching back to a pool already shown: the table passed TanStack Table 8 a new column-filter array on every render, and each recompute queued a page-index reset and another render. Fixed by a stable filter value, autoResetPageIndex off (no pagination), and a fresh table per pool; the cause was confirmed in TanStack Table's source, but jsdom does not reproduce the loop, so the user's browser check on 2026-11-16 is the evidence (a jsdom test was tried, passed with the bug present, and was removed). At the user's suggestion the chosen pool card is clearly highlighted (accent border, glow, tint, and a Selected label); data loaded in the last 10 seconds is reused when switching pools (the user saw many requests in DevTools; the cancelled ones there are abandoned loads and StrictMode's development-only double mount). One lint rule (react-hooks/incompatible-library) is disabled on one line with the reason: the React Compiler cannot memoize TanStack Table 8, and the app does not use the compiler. A mutation check broke seven rules (current job dropped, tie-break lowest, older/newer swapped, no Selected label, no reuse, late not warned, filter ignored); all were caught. tests/devenv/dev-stack-check.sh passed on 2026-11-16 with 2 pools, 18 agents, and agents with jobs.
 
 ## F-031: Queue depth and wait time
 - Status: planned
