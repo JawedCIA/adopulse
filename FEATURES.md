@@ -359,7 +359,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Carried from the F-011 security review: add a timing test for the large scenario at the maximum /_mock/advance (one week, 120,960 steps under the engine lock) once agent and job steps exist, and lower the cap if it is too slow. Also confirm whether pools are server-level on ADO Server (open question in docs/MOCK-ADO.md). Decided at start: implement the undocumented pools/{poolId}/jobrequests route (option A), with no query parameters beyond api-version. Built: the 7.0 spec repository named in docs/MOCK-ADO.md no longer exists, so shapes come from Microsoft Learn, transcribed into tests/fixtures/ado-7.0 for contract tests. The large scenario advances a full week in about 3 s. F-010's empty-envelope test now filters on stateFilter=deleted, since projects are real; its intent is unchanged. No new dependencies.
 
 ## F-013: Mock builds, definitions, and timelines
-- Status: planned
+- Status: in-progress
 - Phase: 1
 - Acceptance:
   - [ ] `GET {project}/_apis/build/definitions` and `GET {project}/_apis/build/builds` with statusFilter, resultFilter, minTime, maxTime, definitions, $top, and continuation
@@ -369,7 +369,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
 
 ## F-014: Mock work items, WIQL, and attachments
-- Status: planned
+- Status: in-progress
 - Phase: 1
 - Acceptance:
   - [ ] `POST {project}/_apis/wit/wiql` supports the documented subset in docs/MOCK-ADO.md and rejects anything else with a clear error
@@ -1042,10 +1042,15 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 ## F-032: Running pipelines with stage progress
 - Status: planned
 - Phase: 3
+- Depends on: F-013
 - Acceptance:
-  - [ ] List of running runs with a stage strip showing each stage state
-  - [ ] Elapsed time versus typical duration, with stuck runs flagged
+  - [ ] A builds collector job (`Collector:Jobs:Builds`, default every 60 seconds) reads, per project of each profile and collection, the builds in progress (`statusFilter=inProgress`) with their timelines, and records each completed build once (project, definition id and name, build number, queue, start, and finish times, result) so typical durations come from history; the first run reads the last 7 days (`minTime`), later runs only what is new; the person who requested a build is not stored; new tables by migration, kept 90 days by default (configurable) through the retention service; profiles whose last probe found builds not available or not permitted are skipped
+  - [ ] `GET /api/ops/runs/running?connectionId=&collection=&project=` (Viewer; ETag and compression; field errors and 404 as the other Ops endpoints) returns per running build: project, pipeline name, build number, start time, its stages in timeline order each with state and result, the typical duration (median of the definition's last 20 succeeded builds, at least 3, otherwise none), a stuck flag (elapsed more than twice the typical duration; never without a typical duration), and a link to the run in Azure DevOps built from the profile's base URL, collection, and project (`/_build/results?buildId=`), with freshness per collection
+  - [ ] The Pipelines page (`/pipelines`) for the connection chosen in the header lists running pipelines, longest running first: a stage strip where each stage shows its state with an icon and text (pending, running, succeeded, failed, canceled, skipped), elapsed time against the typical duration, a "Stuck" mark (icon and text), the link to the run, and a project filter kept in the address (`?project=`); refreshed every 15 seconds
+  - [ ] States, each with a test: no connection, not collected yet, loading, error with retry, nothing running, data, and stale (collector late or failing, with the last data still shown); axe-clean in both themes
+  - [ ] With the dev stack and the mock connection added, the running-pipelines endpoint through the dev proxy reports mock builds with stages within 3 minutes, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+- Notes: Criteria refined and approved 2026-11-17 (parallel track with F-040, built after F-013). Typical duration and the stuck rule are defaults documented in docs/ARCHITECTURE.md. Who requested a build is left out on purpose (personal data; F-050 decides what named detail is shown and to whom).
 
 ## F-033: Failed pipelines
 - Status: planned
@@ -1156,9 +1161,16 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 ## F-040: Work item statistics
 - Status: planned
 - Phase: 4
+- Depends on: F-014
 - Acceptance:
-  - [ ] Refine at start: counts by type and state per project, using Analytics OData behind an interface
+  - [ ] Work item counts come from WIQL and work item reads (Analytics OData is not used: on Server 2022 it needs the Analytics extension), behind an interface so an OData source can be added later as its own feature
+  - [ ] A work items collector job (`Collector:Jobs:WorkItems`, default every 15 minutes) keeps one row per work item (id, project, type, state, changed date; no titles, no people): a full scan on the first run and once a day (which also drops deleted and moved items), and between them only items changed since the last run; WIQL queries are split by created-date range so no result exceeds the 20,000 limit, and work items are read in batches of at most 200 ids; new tables by migration; profiles whose last probe found work items not available or not permitted are skipped
+  - [ ] `GET /api/insights/work-items?connectionId=&collection=&project=` (Viewer; ETag and compression; field errors and 404 as the Ops endpoints) returns counts by type and by state per project with totals and freshness per collection
+  - [ ] The Work items page (`/work-items`) for the connection chosen in the header: a project filter kept in the address (`?project=`), a grid of counts by type and state with totals, and a stacked bar per type built with the existing ECharts wrapper, with a text label and a table view; theme colors checked for color-blind separation and contrast in both themes
+  - [ ] States, each with a test: no connection, not collected yet, loading, error with retry, no work items, data, and stale; axe-clean in both themes
+  - [ ] With the dev stack and the mock connection added, the endpoint through the dev proxy reports the mock's work item types within 3 minutes, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+- Notes: Criteria refined and approved 2026-11-17 (parallel track with F-032, built after F-014).
 
 ## F-041: Recently attached work items and test cases
 - Status: planned
