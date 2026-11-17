@@ -1,0 +1,9 @@
+{
+  "definition": "WorkItemFieldUpdate",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/updates/list?view=azure-devops-rest-7.0#workitemfieldupdate",
+  "note": "Learn types both properties as object, but its samples carry numbers, strings, dates, and identities, so the contract test checks property names only.",
+  "properties": {
+    "newValue": "object",
+    "oldValue": "object"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "definition": "IdentityReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/updates/list?view=azure-devops-rest-7.0#identityreference",
+  "properties": {
+    "_links": "object",
+    "descriptor": "string",
+    "directoryAlias": "string",
+    "displayName": "string",
+    "id": "uuid",
+    "imageUrl": "string",
+    "inactive": "boolean",
+    "isAadIdentity": "boolean",
+    "isContainer": "boolean",
+    "isDeletedInOrigin": "boolean",
+    "name": "string",
+    "profileUrl": "string",
+    "uniqueName": "string",
+    "url": "string"
+  }
+}

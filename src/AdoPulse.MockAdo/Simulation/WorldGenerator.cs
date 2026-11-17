@@ -60,8 +60,9 @@ internal static class WorldGenerator
                 definitions.ToImmutable()));
         }
 
-        return BuildHistoryGenerator.AddHistory(new SimulationState(scenario.Name, scenario.Seed, start, start, Step: 0,
-            TimeSpan.FromSeconds(scenario.StepSeconds), collections.MoveToImmutable()));
+        // Work items draw from their own random stream (F-014), so seeding them shifts nothing above.
+        return WorkItemSeeder.Seed(BuildHistoryGenerator.AddHistory(new SimulationState(scenario.Name, scenario.Seed, start, start, Step: 0,
+            TimeSpan.FromSeconds(scenario.StepSeconds), collections.MoveToImmutable())));
     }
 
     // Between one minute and a year before the start.

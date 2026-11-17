@@ -1,0 +1,8 @@
+{
+  "definition": "WorkItemReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.0#workitemreference",
+  "properties": {
+    "id": "integer",
+    "url": "string"
+  }
+}

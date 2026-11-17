@@ -23,6 +23,9 @@ public static class AdoRoutes
         projectScope.MapGroup("")
             .AddEndpointFilter<ApiVersionFilter>()
             .MapBuildRoutes();
+        // Work items (F-014): WIQL is served at collection and project scope, the rest at collection scope.
+        collectionScope.MapGroup("").AddEndpointFilter<ApiVersionFilter>().MapWorkItemRoutes();
+        projectScope.MapGroup("").AddEndpointFilter<ApiVersionFilter>().MapWorkItemProjectRoutes();
 
         // Anything else under _apis is an unknown route. Catch-alls have the lowest routing precedence.
         collectionScope.Map("/{**rest}", AdoErrors.RouteNotFound);

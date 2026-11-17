@@ -1,0 +1,9 @@
+{
+  "definition": "WorkItemRelation",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/list?view=azure-devops-rest-7.0#workitemrelation",
+  "properties": {
+    "attributes": "object",
+    "rel": "string",
+    "url": "string"
+  }
+}

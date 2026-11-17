@@ -1,0 +1,15 @@
+{
+  "definition": "WorkItemUpdate",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/updates/list?view=azure-devops-rest-7.0#workitemupdate",
+  "properties": {
+    "_links": "object",
+    "fields": "object",
+    "id": "integer",
+    "relations": "WorkItemRelationUpdates",
+    "rev": "integer",
+    "revisedBy": "IdentityReference",
+    "revisedDate": "date-time",
+    "url": "string",
+    "workItemId": "integer"
+  }
+}

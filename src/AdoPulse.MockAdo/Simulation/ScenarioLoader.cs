@@ -11,6 +11,8 @@ public static class ScenarioLoader
     private const int MaxStepSeconds = 3600;
     private const int MaxLatencyMs = 60_000;
     private const int MaxJobMinutes = 24 * 60;
+    private const double MaxWorkItemEventsPerHour = 10_000;
+    private const int MaxWorkItems = 500_000;
 
     private static readonly JsonSerializerOptions _options = new()
     {
@@ -111,8 +113,10 @@ public static class ScenarioLoader
         }
         else
         {
-            AtLeastZero(errors, $"{path}.workItems.count", collection.WorkItems.Count);
+            Range(errors, $"{path}.workItems.count", collection.WorkItems.Count, 0, MaxWorkItems);
             Rate(errors, $"{path}.workItems.attachmentRate", collection.WorkItems.AttachmentRate);
+            PerHour(errors, $"{path}.workItems.createdPerHour", collection.WorkItems.CreatedPerHour);
+            PerHour(errors, $"{path}.workItems.changesPerHour", collection.WorkItems.ChangesPerHour);
         }
     }
 
@@ -217,6 +221,14 @@ public static class ScenarioLoader
         if (value < minimum || value > maximum)
         {
             errors.Add($"{path}: must be from {minimum.ToString(CultureInfo.InvariantCulture)} to {maximum.ToString(CultureInfo.InvariantCulture)}, got {value.ToString(CultureInfo.InvariantCulture)}");
+        }
+    }
+
+    private static void PerHour(List<string> errors, string path, double value)
+    {
+        if (double.IsNaN(value) || value < 0 || value > MaxWorkItemEventsPerHour)
+        {
+            errors.Add($"{path}: must be from 0 to {MaxWorkItemEventsPerHour.ToString(CultureInfo.InvariantCulture)}, got {value.ToString(CultureInfo.InvariantCulture)}");
         }
     }
 

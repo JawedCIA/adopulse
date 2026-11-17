@@ -52,6 +52,7 @@ public static class MockHost
         services.AddSingleton<ProjectFilter>();
         services.AddSingleton<ISimulationStep, AgentJobStep>();
         services.AddSingleton<ISimulationStep, BuildStep>();
+        services.AddSingleton<ISimulationStep, WorkItemStep>();
         services.AddAuthentication(PatAuthenticationHandler.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, PatAuthenticationHandler>(PatAuthenticationHandler.SchemeName, configureOptions: null)
             .AddScheme<AuthenticationSchemeOptions, MockAdminAuthenticationHandler>(MockAdminAuthenticationHandler.SchemeName, configureOptions: null);

@@ -1,0 +1,13 @@
+{
+  "definition": "WorkItemQueryResult",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/wiql/query-by-wiql?view=azure-devops-rest-7.0#workitemqueryresult",
+  "properties": {
+    "asOf": "date-time",
+    "columns": "array",
+    "queryResultType": "QueryResultType",
+    "queryType": "QueryType",
+    "sortColumns": "array",
+    "workItemRelations": "array",
+    "workItems": "array"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "definition": "WorkItemRelationUpdates",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/updates/list?view=azure-devops-rest-7.0#workitemrelationupdates",
+  "properties": {
+    "added": "array",
+    "removed": "array",
+    "updated": "array"
+  }
+}

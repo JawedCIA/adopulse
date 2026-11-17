@@ -57,6 +57,26 @@ public static class AdoErrors
         message,
         "PlaceholderInvalidPagingParameter");
 
+    public static IResult WiqlNotSupported(string reason) => Result(
+        StatusCodes.Status400BadRequest,
+        $"The WIQL query is not supported by the mock (see the WIQL subset in docs/MOCK-ADO.md): {reason}",
+        "PlaceholderWiqlNotSupported");
+
+    public static IResult WiqlTooManyResults(int count) => Result(
+        StatusCodes.Status400BadRequest,
+        $"The query returned {count.ToString(System.Globalization.CultureInfo.InvariantCulture)} work items, more than the limit of 20,000. Narrow the query, for example by created date ranges.",
+        "PlaceholderWiqlTooManyResults");
+
+    public static IResult TooManyWorkItemIds(int count) => Result(
+        StatusCodes.Status400BadRequest,
+        $"The request asks for {count.ToString(System.Globalization.CultureInfo.InvariantCulture)} work items; at most 200 ids are allowed.",
+        "PlaceholderTooManyWorkItemIds");
+
+    public static IResult WorkItemNotFound(string id) => Result(
+        StatusCodes.Status404NotFound,
+        $"The work item '{id}' does not exist.",
+        "PlaceholderWorkItemNotFound");
+
     /// <summary>Body for unexpected failures. Deliberately says nothing about the cause.</summary>
     public static AdoError Unexpected { get; } = AdoError.Create(
         "The mock Azure DevOps Server could not process the request.",

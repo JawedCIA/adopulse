@@ -409,14 +409,49 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Built per Learn 7.0 (Builds - List and Get, Timeline - Get, Definitions - List; server and services views are identical), transcribed into tests/fixtures/ado-7.0 (ContractChecker now checks typed arrays such as `Issue[]`). Each build is the build-side view of its one agent job (same id, number, definition, project, plan, queue/assign/finish times); an abandoned job fails its build. Nullable fields are omitted, not written as null, following the mock convention. Spec-silent choices (default queueTimeDescending order, 1,000 default page size, minTime inclusive and maxTime exclusive on the order's time, keyset continuation token, timeline shape and skipped tasks, URL/URI formats, queue = pool) are listed under Open questions in docs/MOCK-ADO.md. History is generated from its own random sequence, so it never changes the live simulation. Mutation check: 10 mutations of BuildStep, BuildMapper, BuildQuery (order, order time, keyset, maxTime boundary), BuildTimeline, BuildHistoryGenerator, and BuildState were all killed; the maxTime boundary mutation survived at first and Min_time_is_inclusive_and_max_time_exclusive was added. No new dependencies.
 
 ## F-014: Mock work items, WIQL, and attachments
-- Status: in-progress
+- Status: done
 - Phase: 1
 - Acceptance:
-  - [ ] `POST {project}/_apis/wit/wiql` supports the documented subset in docs/MOCK-ADO.md and rejects anything else with a clear error
-  - [ ] `GET _apis/wit/workitems?ids=` enforces the 200 ID limit like the real API
-  - [ ] Work item updates include AttachedFile relation additions with resourceCreatedDate
-  - [ ] Seed data covers Bug, Task, User Story, Feature, Epic, Test Case with realistic state distributions
+  - [x] `POST {project}/_apis/wit/wiql` supports the documented subset in docs/MOCK-ADO.md and rejects anything else with a clear error
+  - [x] `GET _apis/wit/workitems?ids=` enforces the 200 ID limit like the real API
+  - [x] Work item updates include AttachedFile relation additions with resourceCreatedDate
+  - [x] Seed data covers Bug, Task, User Story, Feature, Epic, Test Case with realistic state distributions
 - Evidence:
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlParserTests.cs::Parses_the_documented_subset
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlParserTests.cs::Rejects_anything_outside_the_subset_with_a_clear_message
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlParserTests.cs::Errors_name_the_position_of_the_problem
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlParserTests.cs::Rejects_queries_longer_than_32000_characters
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlParserTests.cs::Random_garbage_never_throws
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlEvaluatorTests.cs::Conditions_filter_with_each_operator
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlEvaluatorTests.cs::Without_time_precision_dates_compare_by_utc_day
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlEvaluatorTests.cs::With_time_precision_dates_compare_exactly
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlEvaluatorTests.cs::Today_is_midnight_utc_of_the_simulated_day
+  - test: tests/AdoPulse.MockAdo.Tests/Wiql/WiqlEvaluatorTests.cs::Order_by_sorts_by_each_field_then_by_id
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WiqlTests.cs::Wiql_returns_references_to_the_matching_work_items
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WiqlTests.cs::Queries_outside_the_subset_return_an_ado_400_that_says_why
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WiqlTests.cs::Malformed_bodies_return_an_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WiqlTests.cs::Requests_need_a_pat_and_an_api_version
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WiqlTests.cs::Over_20000_results_return_the_ado_error_and_created_date_ranges_split_the_query
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WiqlTests.cs::Exactly_20000_results_are_allowed
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WiqlTests.cs::Changed_date_queries_find_what_the_running_simulation_changed
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WiqlTests.cs::Counts_by_type_and_state_through_wiql_and_batched_reads_match_the_simulation
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemsTests.cs::The_list_returns_up_to_200_ids_and_refuses_more
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemsTests.cs::Requested_fields_are_returned_in_the_requested_id_order
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemsTests.cs::Invalid_list_parameters_return_an_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemsTests.cs::Unknown_ids_fail_the_request_unless_the_error_policy_omits_them
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemsTests.cs::Updates_have_one_entry_per_revision_with_attached_file_additions
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemsTests.cs::Attachments_added_by_the_running_simulation_show_up_in_updates
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemsTests.cs::Attachments_appear_as_attached_file_relations_only_when_relations_are_expanded
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemContractTests.cs::Responses_match_the_learn_definitions
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemContractTests.cs::Fields_the_mock_leaves_out_are_listed_as_open_questions
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorkItemSimulationTests.cs::Seed_data_covers_the_six_types_with_realistic_state_distributions
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorkItemSimulationTests.cs::Seeded_states_are_agile_process_states_of_each_type
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorkItemSimulationTests.cs::Seeded_history_leads_to_each_state_in_workflow_order
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorkItemSimulationTests.cs::The_first_project_holds_the_most_work_items
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorkItemSimulationTests.cs::Work_items_are_created_changed_and_given_attachments_over_time
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorkItemSimulationTests.cs::Same_seed_gives_the_same_work_items_and_other_sequences_do_not_shift
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/WorkItemSimulationTests.cs::Large_scenario_work_items_load_and_advance_a_full_week_quickly
+- Notes: Shapes from Learn 7.0 (Query By Wiql, Work Items - List, Updates - List), transcribed into tests/fixtures/ado-7.0; states from Learn's Agile workflow pages. Spec choices, each listed under Open questions in docs/MOCK-ADO.md: over 20,000 WIQL results is a placeholder 400 (Learn says Services truncates silently; Server behavior undocumented); without timePrecision dates compare by UTC day and a literal with a time is refused; @today is midnight UTC of simulated time; string comparisons ignore case; errorPolicy=omit leaves unknown items out; fields with $expand is accepted. The subset in docs/MOCK-ADO.md was widened slightly (System.Id in WHERE, System.Title in SELECT/ORDER BY, several SELECT and ORDER BY fields, optional WHERE, collection-scope WIQL). Task's Active state has no text source on Learn (diagram only). large.json now has 70,000 work items and projects are weighted 1, 1/2, 1/3, ... so Platform (about 24,000) needs a split query. Work items use their own seeded random streams, so they do not shift agent, job, or build sequences. Tests were written right after the code rather than first; a mutation check compensated: 9 mutants (operator, day precision, @today offset, 200-id limit, 20,000 limit, relation additions, state step, WHERE field check, seeded attachment rate), all killed. Work items add about 3 s to loading and a one-week advance of the large scenario. Security review: no high or medium findings; low: a 32,000-character IN list over 70,000 items costs some CPU per request (mock only, behind the PAT). No new dependencies.
 
 ## F-015: Mock failure injection
 - Status: planned

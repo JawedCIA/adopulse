@@ -1,0 +1,13 @@
+{
+  "definition": "WorkItem",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-items/list?view=azure-devops-rest-7.0#workitem",
+  "properties": {
+    "_links": "object",
+    "commentVersionRef": "object",
+    "fields": "object",
+    "id": "integer",
+    "relations": "array",
+    "rev": "integer",
+    "url": "string"
+  }
+}

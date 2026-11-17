@@ -167,7 +167,7 @@ In every mode the API serves the built SPA from `wwwroot`, so there is one artif
 | Builds | `GET {collection}/{project}/_apis/build/builds` with statusFilter, resultFilter, minTime |
 | Timeline | `GET {collection}/{project}/_apis/build/builds/{buildId}/timeline` |
 | Definitions | `GET {collection}/{project}/_apis/build/definitions` |
-| Work items | `POST {collection}/{project}/_apis/wit/wiql`, `GET {collection}/_apis/wit/workitems?ids=` |
+| Work items | `POST {collection}/{project}/_apis/wit/wiql`, `GET {collection}/_apis/wit/workitems?ids=` (at most 200), `GET {collection}/_apis/wit/workitems/{id}/updates` (attachments); served by the mock since F-014 |
 | Analytics | `{collection}/{project}/_odata/v4.0-preview/` (behind an interface) |
 | Activity (on-prem) | Read-only SQL on the configuration database, optional and Admin-configured |
 

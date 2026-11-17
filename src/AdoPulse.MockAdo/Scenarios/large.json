@@ -37,8 +37,10 @@
       },
       "agentOfflineChancePerHour": 0.03,
       "workItems": {
-        "count": 50000,
-        "attachmentRate": 0.12
+        "count": 70000,
+        "attachmentRate": 0.12,
+        "createdPerHour": 40,
+        "changesPerHour": 200
       },
       "jobMinutes": [3, 15],
       "agentDisableChancePerHour": 0.005
