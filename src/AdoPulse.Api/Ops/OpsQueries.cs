@@ -10,7 +10,7 @@ namespace AdoPulse.Api.Ops;
 /// collection: the agents job writes every agent of a run with the same time, so that capture is one
 /// consistent picture.
 /// </summary>
-public sealed class OpsQueries(AdoPulseDbContext db, CollectorStatusQuery collector)
+public sealed class OpsQueries(AdoPulseDbContext db, CollectorStatusQuery collector, TimeProvider time)
 {
     public async Task<PoolsResponse> PoolsAsync(ConnectionProfile profile, IReadOnlyList<string> collections, CancellationToken cancellationToken)
     {
@@ -69,6 +69,70 @@ public sealed class OpsQueries(AdoPulseDbContext db, CollectorStatusQuery collec
                 VersionDrift.Compare(agent.Version, baseline)))
             .ToList();
         return new AgentsResponse(profile.Id, collection, poolId, asOf, baseline, agents);
+    }
+
+    public async Task<QueueResponse> QueueAsync(ConnectionProfile profile, IReadOnlyList<string> collections, CancellationToken cancellationToken)
+    {
+        var freshness = await QueueFreshnessAsync(profile, collections, cancellationToken);
+        var pools = new List<PoolQueueSummary>();
+        foreach (var entry in freshness.Where(entry => entry.AsOf is not null))
+        {
+            var snapshots = await db.QueueSnapshots.AsNoTracking()
+                .Where(queue => queue.ProfileId == profile.Id && queue.Collection == entry.Collection && queue.CapturedAt == entry.AsOf)
+                .ToListAsync(cancellationToken);
+            pools.AddRange(snapshots
+                .OrderBy(queue => queue.PoolName, StringComparer.OrdinalIgnoreCase)
+                .Select(queue => new PoolQueueSummary(
+                    entry.Collection, queue.PoolId, queue.PoolName, queue.Queued, queue.Running, queue.OldestQueuedAt,
+                    queue.OldestQueuedAt is { } oldest ? Math.Max(0, (queue.CapturedAt - oldest).TotalSeconds) : null)));
+        }
+        return new QueueResponse(profile.Id, freshness, pools);
+    }
+
+    public async Task<WaitsResponse> WaitsAsync(
+        ConnectionProfile profile, IReadOnlyList<string> collections, WaitSlices.RangeSpec range, int? poolId, CancellationToken cancellationToken)
+    {
+        var window = WaitSlices.Window(range, time.GetUtcNow());
+        var query = db.JobWaits.AsNoTracking()
+            .Where(wait => wait.ProfileId == profile.Id && collections.Contains(wait.Collection)
+                && wait.AssignedAt >= window.From && wait.AssignedAt < window.To);
+        if (poolId is { } pool)
+        {
+            query = query.Where(wait => wait.PoolId == pool);
+        }
+        var waits = (await query.Select(wait => new { wait.AssignedAt, wait.WaitSeconds }).ToListAsync(cancellationToken))
+            .Select(wait => (wait.AssignedAt, wait.WaitSeconds))
+            .ToList();
+        var slices = WaitSlices.Build(range, window, waits);
+        var all = waits.Select(wait => wait.WaitSeconds).ToList();
+        return new WaitsResponse(
+            profile.Id, range.Name, poolId, (int)range.Slice.TotalSeconds, window.From, window.To,
+            all.Count,
+            all.Count == 0 ? null : WaitSlices.Percentile(all, 50),
+            all.Count == 0 ? null : WaitSlices.Percentile(all, 95),
+            await QueueFreshnessAsync(profile, collections, cancellationToken),
+            slices);
+    }
+
+    /// <summary>Per collection: the latest queue capture and what the collector says about the queue job.</summary>
+    private async Task<List<CollectionFreshness>> QueueFreshnessAsync(
+        ConnectionProfile profile, IReadOnlyList<string> collections, CancellationToken cancellationToken)
+    {
+        var statuses = (await collector.GetAsync(cancellationToken))
+            .Where(status => status.ProfileId == profile.Id && status.Job == QueueJob.JobName)
+            .ToList();
+        var freshness = new List<CollectionFreshness>();
+        foreach (var collection in collections)
+        {
+            var asOf = await db.QueueSnapshots.AsNoTracking()
+                .Where(queue => queue.ProfileId == profile.Id && queue.Collection == collection)
+                .OrderByDescending(queue => queue.CapturedAt)
+                .Select(queue => (DateTimeOffset?)queue.CapturedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+            var status = statuses.FirstOrDefault(candidate => candidate.Collection == collection);
+            freshness.Add(new CollectionFreshness(collection, asOf, status?.State ?? "never"));
+        }
+        return freshness;
     }
 
     private async Task<DateTimeOffset?> LatestCaptureAsync(Guid profileId, string collection, CancellationToken cancellationToken) =>

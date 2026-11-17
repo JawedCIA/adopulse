@@ -313,6 +313,7 @@ describe('settings page', () => {
       'Agents: skipped: Agents and pools are not permitted.',
     ],
     [{ state: 'never' }, 'Agents: not collected yet'],
+    [{ job: 'queue', state: 'ok', lagSeconds: 5, itemCount: 3 }, 'Queue: collected 5 s ago (3 records)'],
   ])('shows the collection status %o', async (overrides, text) => {
     server.use(
       http.get('*/api/admin/connections', () => HttpResponse.json([profile()])),

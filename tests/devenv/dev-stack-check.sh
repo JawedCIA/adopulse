@@ -105,6 +105,25 @@ test_the_agents_board_shows_the_mock_pools_and_jobs() {
   [[ -n "$found" ]] || { echo "     no agent had a current or last job within 3 minutes"; return 1; }
 }
 
+# F-031: the queue job reads both mock pools, and job waits arrive as the mock assigns jobs (about 40 an hour).
+test_the_queue_shows_the_mock_pools_and_wait_times() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local queue="" waits="" jobs=0
+  for _ in $(seq 1 180); do
+    queue="$(api -fsS "$WEB/api/ops/queue?connectionId=$CONNECTION_ID")" || return 1
+    waits="$(api -fsS "$WEB/api/ops/queue/waits?connectionId=$CONNECTION_ID&range=1h")" || return 1
+    jobs="$(echo "$waits" | grep -o '"jobs":[0-9]*' | head -n 1 | cut -d: -f2)"
+    if [[ "$(echo "$queue" | grep -o '"poolId":[0-9]*' | sort -u | grep -c .)" == 2 && "${jobs:-0}" -gt 0 ]]; then
+      echo "$waits" | grep -q '"p95Seconds":[0-9]' || { echo "     waits without a p95: $waits"; return 1; }
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     queue: $queue"
+  echo "     waits: ${waits:0:300}"
+  return 1
+}
+
 test_the_mock_accepts_the_printed_token() {
   local pat
   pat="$(sed -n 's/^ *Token *//p' "$OUT" | head -n 1)"
@@ -139,6 +158,7 @@ check test_a_connection_to_the_mock_can_be_added_and_listed
 check test_test_connection_reaches_the_mock
 check test_the_collector_collects_the_mock_agents
 check test_the_agents_board_shows_the_mock_pools_and_jobs
+check test_the_queue_shows_the_mock_pools_and_wait_times
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

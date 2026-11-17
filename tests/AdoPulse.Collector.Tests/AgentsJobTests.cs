@@ -56,7 +56,7 @@ public sealed class AgentsJobTests : IAsyncLifetime
     [Fact]
     public async Task Writes_one_snapshot_per_agent_from_the_mock()
     {
-        await using var harness = await CollectorHarness.StartAsync();
+        await using var harness = await CollectorHarness.StartAsync(configure: CollectorHarness.AgentsJobOnly);
         var profile = await harness.AddProfileAsync("Mock");
         harness.Clients.Serve("Mock", _ => AdoClient.Create(new AdoConnection { BaseUrl = _mockUrl, AuthMode = AdoAuthMode.Pat, Secret = Pat }));
 
@@ -84,7 +84,7 @@ public sealed class AgentsJobTests : IAsyncLifetime
     [Fact]
     public async Task Busy_means_the_agent_had_an_assigned_request()
     {
-        await using var harness = await CollectorHarness.StartAsync();
+        await using var harness = await CollectorHarness.StartAsync(configure: CollectorHarness.AgentsJobOnly);
         await harness.AddProfileAsync("Fake");
         harness.Clients.Serve("Fake", () => FakeAdo.OnePool(3));
 
@@ -97,7 +97,7 @@ public sealed class AgentsJobTests : IAsyncLifetime
     [Fact]
     public async Task The_current_job_the_last_job_and_the_status_change_are_kept()
     {
-        await using var harness = await CollectorHarness.StartAsync();
+        await using var harness = await CollectorHarness.StartAsync(configure: CollectorHarness.AgentsJobOnly);
         await harness.AddProfileAsync("Fake");
         harness.Clients.Serve("Fake", () => new FakeAdo((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/pools", StringComparison.Ordinal)
             ? FakeAdo.Json("{\"count\":1,\"value\":[{\"id\":1,\"name\":\"Linux\"}]}")
@@ -138,7 +138,7 @@ public sealed class AgentsJobTests : IAsyncLifetime
     [InlineData("notAvailable", "Agents and pools are not available on this server (from the last Test connection).")]
     public async Task A_profile_without_agents_and_pools_is_skipped_with_the_reason(string status, string reason)
     {
-        await using var harness = await CollectorHarness.StartAsync();
+        await using var harness = await CollectorHarness.StartAsync(configure: CollectorHarness.AgentsJobOnly);
         await harness.AddProfileAsync("NoAgents", null, new ProbeArea { Area = "distributedTask", Status = status });
 
         await harness.TickAsync();

@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 namespace AdoPulse.Api.Ops;
 
 /// <summary>
-/// Read endpoints for the Ops board (Viewer), for the connection chosen in the header selector. Queue,
-/// runs, and failures arrive with F-031 to F-033 on the same pattern.
+/// Read endpoints for the Ops board (Viewer), for the connection chosen in the header selector: pools and
+/// agents (F-030) and the queue (F-031). Runs and failures arrive with F-032 and F-033 on the same pattern.
 /// </summary>
 public static class OpsEndpoints
 {
@@ -49,6 +49,51 @@ public static class OpsEndpoints
             })
             .WithName("GetPoolAgents")
             .WithSummary("The agents of one pool from the latest snapshot.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        ops.MapGet("/queue", async Task<Results<Ok<QueueResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
+            {
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.QueueAsync(target.Profile!, target.Collections, cancellationToken));
+            })
+            .WithName("GetQueue")
+            .WithSummary("Jobs queued and running per pool from the latest queue snapshot, with freshness per collection.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        ops.MapGet("/queue/waits", async Task<Results<Ok<WaitsResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, string? range, int? poolId,
+                AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
+            {
+                if (!WaitSlices.TryGetRange(range ?? WaitSlices.DefaultRange, out var spec))
+                {
+                    return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["range"] = [$"Choose a range: {string.Join(", ", WaitSlices.RangeNames)}."],
+                    });
+                }
+                // Pool ids are only unique within a collection.
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: poolId is not null, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.WaitsAsync(target.Profile!, target.Collections, spec, poolId, cancellationToken));
+            })
+            .WithName("GetQueueWaits")
+            .WithSummary("Job wait times (p50 and p95) per time slice over a range: 1h, 6h, 24h (the default), or 7d.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         return app;

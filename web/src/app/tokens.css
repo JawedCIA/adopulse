@@ -25,6 +25,9 @@
   /* Status and chart series */
   --app-success: #0a6e5a;
   --app-indigo: #4c58d9;
+  /* Chart series (F-031), checked for color-blind separation and contrast against the surface. */
+  --app-chart-1: #00876a;
+  --app-chart-2: #4c58d9;
   --app-warning: #945800;
   --app-failure: #c2352b;
 
@@ -57,6 +60,8 @@
   /* Status and chart series */
   --app-success: #2ef5c8;
   --app-indigo: #6475ff;
+  --app-chart-1: #0ea982;
+  --app-chart-2: #6475ff;
   --app-warning: #f5b544;
   --app-failure: #ff6b6b;
 

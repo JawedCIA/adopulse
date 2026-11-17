@@ -86,6 +86,8 @@ describe('dependencies', () => {
         'zod',
         // Added later by F-030 with approval (the agents table).
         '@tanstack/react-table',
+        // Added later by F-031 with approval (the wait time chart).
+        'echarts',
       ].sort(),
     );
   });

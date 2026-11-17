@@ -84,7 +84,7 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 - Local UI state with `useState`/`useReducer`. No global state library unless an ADR says so.
 - API types come from the generated OpenAPI types; responses are parsed with zod schemas at the boundary. After changing an endpoint, build the API (it rewrites `src/AdoPulse.Api/openapi/v1.json`), run `npm --prefix web run generate:api`, and commit both files. Add each new zod schema to `web/src/lib/api-contract.ts`.
 - Function components only. Props typed with a `type`, not `interface`, unless extending.
-- Charts go through a small wrapper in `src/lib/charts/` that imports only the ECharts modules used and applies the theme. Components never import `echarts` directly.
+- Charts go through a small wrapper in `src/lib/charts/` that imports only the ECharts modules used and applies the theme. Components never import `echarts` directly. Series colors come from the `--app-chart-1`, `--app-chart-2` tokens (stepped per theme and checked for color-blind separation and contrast against the surface); a second series also differs by more than color (dashed). Every chart has a text label and a table view with the same numbers. Tooltips use `renderMode: 'richText'`, because the CSP allows no inline styles in injected HTML.
 - Browser storage only via `src/lib/preferences.ts`, and only for UI preferences.
 
 ### Every data widget handles five states

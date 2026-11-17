@@ -4,14 +4,13 @@ import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
 import { EmptyState } from '@/components/empty-state';
-import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { usePoolAgents, usePools, type PoolsResponse } from '@/features/ops/api';
+import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 
 import { AgentTable } from './agent-table';
-import { durationSince } from './format';
 import { PoolCards, poolKey } from './pool-cards';
 
 const title = 'Agents';
@@ -76,7 +75,7 @@ function Board({ connectionId, data }: { connectionId: string; data: PoolsRespon
 
   return (
     <div className="flex flex-col gap-6">
-      <StaleBanner data={data} />
+      <StaleBanner freshness={data.freshness} />
       {data.pools.length === 0 ? (
         neverCollected ? (
           <EmptyState icon={Server} title="Not collected yet">
@@ -150,57 +149,4 @@ function PoolAgents({
       </section>
     </GlassCard>
   );
-}
-
-/** Warns, above the board, when a collection's data is old because the collector is late or failing. */
-function StaleBanner({ data }: { data: PoolsResponse }) {
-  const stale = data.freshness.filter(
-    (freshness) => freshness.collectorState === 'late' || freshness.collectorState === 'failing',
-  );
-  if (stale.length === 0) {
-    return null;
-  }
-  const several = data.freshness.length > 1;
-  return (
-    <div role="status" className="flex flex-col gap-1 rounded-lg border border-warning/50 px-4 py-3 text-sm">
-      {stale.map((freshness) => (
-        <p key={freshness.collection}>
-          {several ? `${freshness.collection}: ` : ''}
-          {freshness.asOf === null ? 'No data yet.' : `Data as of ${durationSince(freshness.asOf)} ago.`}{' '}
-          {`Collection is ${freshness.collectorState}.`}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-function Loading({ label, plain = false }: { label: string; plain?: boolean }) {
-  const bars = (
-    <div role="status" aria-label={label} aria-busy="true" className="flex flex-col gap-3 p-6">
-      <span className="sr-only">{`${label}…`}</span>
-      <div className="h-5 w-40 animate-pulse rounded bg-glass-border" />
-      <div className="h-4 w-64 animate-pulse rounded bg-glass-border" />
-    </div>
-  );
-  return plain ? bars : <GlassCard>{bars}</GlassCard>;
-}
-
-function ErrorPanel({
-  message,
-  onRetry,
-  plain = false,
-}: {
-  message: string;
-  onRetry: () => void;
-  plain?: boolean;
-}) {
-  const panel = (
-    <div role="alert" className="flex flex-col items-start gap-4 p-6">
-      <p className="text-sm">{message} Check that the AdoPulse API is running, then try again.</p>
-      <Button variant="outline" onClick={onRetry}>
-        Try again
-      </Button>
-    </div>
-  );
-  return plain ? panel : <GlassCard>{panel}</GlassCard>;
 }

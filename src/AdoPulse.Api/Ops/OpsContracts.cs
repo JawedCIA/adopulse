@@ -40,3 +40,37 @@ public sealed record AgentSummary(
 /// <summary>GET /api/ops/pools/{poolId}/agents.</summary>
 public sealed record AgentsResponse(
     Guid ConnectionId, string Collection, int PoolId, DateTimeOffset? AsOf, string? BaselineVersion, IReadOnlyList<AgentSummary> Agents);
+
+/// <summary>
+/// One pool's queue from the latest queue snapshot (F-031): jobs waiting for an agent and jobs running.
+/// LongestWaitSeconds is how long the oldest queued job had waited when the snapshot was taken; null
+/// when nothing is queued.
+/// </summary>
+public sealed record PoolQueueSummary(
+    string Collection, int PoolId, string PoolName, int Queued, int Running, DateTimeOffset? OldestQueuedAt, double? LongestWaitSeconds);
+
+/// <summary>GET /api/ops/queue.</summary>
+public sealed record QueueResponse(Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<PoolQueueSummary> Pools);
+
+/// <summary>
+/// Jobs assigned to an agent in one time slice [Start, Start + slice), with the p50 and p95 of how long
+/// they waited (nearest rank). Both are null when the slice has no jobs.
+/// </summary>
+public sealed record WaitSlice(DateTimeOffset Start, int Jobs, double? P50Seconds, double? P95Seconds);
+
+/// <summary>
+/// GET /api/ops/queue/waits: the slices of one range, oldest first, from From (inclusive) to To (exclusive),
+/// with the totals over the whole range. PoolId is null for all pools.
+/// </summary>
+public sealed record WaitsResponse(
+    Guid ConnectionId,
+    string Range,
+    int? PoolId,
+    int SliceSeconds,
+    DateTimeOffset From,
+    DateTimeOffset To,
+    int Jobs,
+    double? P50Seconds,
+    double? P95Seconds,
+    IReadOnlyList<CollectionFreshness> Freshness,
+    IReadOnlyList<WaitSlice> Slices);

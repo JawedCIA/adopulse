@@ -22,6 +22,8 @@ export type CollectionState =
 
 const jobNames: Record<string, { label: string; items: string }> = {
   agents: { label: 'Agents', items: 'agents' },
+  // F-031: one queue snapshot per pool plus each newly assigned job's wait.
+  queue: { label: 'Queue', items: 'records' },
 };
 
 function ago(seconds: number): string {

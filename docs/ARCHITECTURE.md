@@ -81,6 +81,7 @@ How F-023 implements this (`src/AdoPulse.Collector`):
 |---|---|
 | `Collector:Mode` | `InProcess` (default: the API collects), `Standalone` (only `AdoPulse.Api collector` collects; set the API to `Disabled`), or `Disabled`. Anything else fails startup. |
 | `Collector:Jobs:Agents:IntervalSeconds`, `:Enabled` | The agents job's interval (default 30, 10 to 3600) and whether it runs. Later jobs get their own entries. |
+| `Collector:Jobs:Queue:IntervalSeconds`, `:Enabled` | The queue job (F-031): default 30, 10 to 3600. Each run stores one queue snapshot per pool (jobs queued, that is not yet assigned, and running) and the wait of every job request the first time it is seen assigned (queued until assigned, never negative), once per request. |
 | `Collector:RunTimeoutSeconds` | A run that takes longer is stopped and recorded as failed (default 120). |
 | `Collector:MaxConcurrentRuns` | Runs going on at once across all profiles and jobs (default 4). |
 
@@ -111,7 +112,7 @@ How F-022 implements this (`src/AdoPulse.Data`, `src/AdoPulse.Api/Database`):
 | `ConnectionStrings:AdoPulse` | Runtime connection. Comes only from configuration (for example `ConnectionStrings__AdoPulse`); never logged or echoed in errors. |
 | `ConnectionStrings:AdoPulseMigrations` | Optional. Used by `AdoPulse.Api migrate`, so a separate identity can own schema changes. |
 | `Database:MigrateOnStartup` | Default `false`. When false and migrations are pending, the app refuses to start and names the migrate command. |
-| `Database:Retention:AgentSnapshotDays`, `CollectorRunDays`, `BatchSize` | Defaults 90, 30, 1000. A background job purges older rows daily, in batches. |
+| `Database:Retention:AgentSnapshotDays`, `CollectorRunDays`, `QueueSnapshotDays`, `JobWaitDays`, `BatchSize` | Defaults 90, 30, 90, 90, 1000. A background job purges older rows daily, in batches. |
 
 - `AdoPulseDbContext` is the base type everything depends on; each provider subclass owns a migration set. Today that is `SqliteAdoPulseDbContext` with `Migrations/Sqlite`; a test fails if it lags the model. SQL Server (F-065) and PostgreSQL (F-063) add their own subclass and set.
 - SQLite cannot compare or sort `DateTimeOffset` in queries, so times are stored as UTC ticks and read back as UTC.
@@ -180,6 +181,8 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 | `GET /api/collector/status` | Viewer | F-023 |
 | `GET /api/ops/pools?connectionId=&collection=` | Viewer; agent counts per pool (total, online, offline, busy, idle, disabled) from the latest snapshot, with freshness per collection; each pool's baseline version (its most common agent version, the highest on a tie) and how many agents differ; ETag and compression | F-024, F-030 |
 | `GET /api/ops/pools/{poolId}/agents?connectionId=&collection=` | Viewer; a pool's agents from the latest snapshot with their current job (pipeline, run, start), last job (result, finish), status-changed time, and version drift (`older` or `newer` than the baseline); `collection` is required when the connection has several; ETag and compression | F-024, F-030 |
+| `GET /api/ops/queue?connectionId=&collection=` | Viewer; per pool, jobs queued and running from the latest queue snapshot, the oldest queued time and the longest wait at that snapshot, with freshness per collection (the queue job's state); ETag and compression | F-031 |
+| `GET /api/ops/queue/waits?connectionId=&collection=&range=&poolId=` | Viewer; job waits per time slice with the job count and p50 and p95 (nearest rank; null for an empty slice), plus totals over the range. `range` is `1h`, `6h`, `24h` (default), or `7d`, with 5-minute, 15-minute, 1-hour, or 6-hour slices aligned to the UTC clock; the window ends with the slice that holds now. Any other range is a 400 field error. `poolId` needs `collection` when the connection has several; ETag and compression | F-031 |
 | `GET /openapi/v1.json` | Development only, signed-in users | F-024 |
 | `GET /api/connections` (id and name) | Viewer | F-020 |
 | `GET /api/admin/connections`, `GET /api/admin/connections/{id}` | Admin | F-020 |

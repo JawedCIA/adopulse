@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace AdoPulse.Api.Tests;
@@ -17,7 +18,8 @@ public sealed class ApiFactory(
     TestDatabaseFile database,
     IReadOnlyDictionary<string, string?>? settings = null,
     string environment = "Production",
-    bool testSignIn = false)
+    bool testSignIn = false,
+    Action<IServiceCollection>? testServices = null)
     : WebApplicationFactory<Program>
 {
     public const string ThrowPath = "/__test/throw";
@@ -58,6 +60,10 @@ public sealed class ApiFactory(
                 });
             }
         });
+        if (testServices is not null)
+        {
+            builder.ConfigureTestServices(testServices);
+        }
     }
 
     /// <summary>A client signed in through the test handler as <paramref name="user"/> with the given groups.</summary>

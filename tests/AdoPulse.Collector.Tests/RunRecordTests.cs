@@ -32,7 +32,7 @@ public sealed class RunRecordTests
     [Fact]
     public async Task A_failing_profile_records_a_secret_free_error_and_the_others_still_run()
     {
-        await using var harness = await CollectorHarness.StartAsync();
+        await using var harness = await CollectorHarness.StartAsync(configure: CollectorHarness.AgentsJobOnly);
         await harness.AddProfileAsync("Refused");
         await harness.AddProfileAsync("Down");
         await harness.AddProfileAsync("Healthy");

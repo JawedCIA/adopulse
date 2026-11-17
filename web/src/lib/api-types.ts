@@ -540,6 +540,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Jobs queued and running per pool from the latest queue snapshot, with freshness per collection.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ops/queue/waits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Job wait times (p50 and p95) per time slice over a range: 1h, 6h, 24h (the default), or 7d.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetQueueWaits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1067,6 +1107,20 @@ export interface components {
             /** Format: uuid */
             version: null | string;
         };
+        PoolQueueSummary: {
+            collection: string;
+            /** Format: int32 */
+            poolId: number;
+            poolName: string;
+            /** Format: int32 */
+            queued: number;
+            /** Format: int32 */
+            running: number;
+            /** Format: date-time */
+            oldestQueuedAt: null | string;
+            /** Format: double */
+            longestWaitSeconds: null | number;
+        };
         PoolsResponse: {
             /** Format: uuid */
             connectionId: string;
@@ -1106,6 +1160,12 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        QueueResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            pools: components["schemas"]["PoolQueueSummary"][];
+        };
         SignInRequest: {
             username: null | string;
             password: null | string;
@@ -1135,6 +1195,37 @@ export interface components {
             enabled: null | boolean;
             /** Format: uuid */
             version: null | string;
+        };
+        WaitSlice: {
+            /** Format: date-time */
+            start: string;
+            /** Format: int32 */
+            jobs: number;
+            /** Format: double */
+            p50Seconds: null | number;
+            /** Format: double */
+            p95Seconds: null | number;
+        };
+        WaitsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            range: string;
+            /** Format: int32 */
+            poolId: null | number;
+            /** Format: int32 */
+            sliceSeconds: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** Format: int32 */
+            jobs: number;
+            /** Format: double */
+            p50Seconds: null | number;
+            /** Format: double */
+            p95Seconds: null | number;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            slices: components["schemas"]["WaitSlice"][];
         };
     };
     responses: never;
@@ -1449,6 +1540,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetQueue: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetQueueWaits: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                range?: string;
+                poolId?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WaitsResponse"];
                 };
             };
             /** @description Bad Request */

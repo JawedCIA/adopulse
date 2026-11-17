@@ -57,6 +57,7 @@ export const agentsResponseSchema = z.object({
   agents: z.array(agentSummarySchema),
 });
 
+export type CollectionFreshness = z.infer<typeof collectionFreshnessSchema>;
 export type PoolsResponse = z.infer<typeof poolsResponseSchema>;
 export type PoolSummary = z.infer<typeof poolSummarySchema>;
 export type AgentSummary = z.infer<typeof agentSummarySchema>;

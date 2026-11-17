@@ -7,6 +7,12 @@ public sealed class RetentionOptions
 
     public int CollectorRunDays { get; set; } = 30;
 
+    /// <summary>Queue depth history (F-031).</summary>
+    public int QueueSnapshotDays { get; set; } = 90;
+
+    /// <summary>Job wait times (F-031).</summary>
+    public int JobWaitDays { get; set; } = 90;
+
     /// <summary>Rows deleted per statement, so a large purge never locks a table for long.</summary>
     public int BatchSize { get; set; } = 1000;
 }

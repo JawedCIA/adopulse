@@ -15,16 +15,7 @@ public sealed class AgentsJob(IOptions<CollectorOptions> options) : ICollectorJo
 
     public JobSettings Settings => options.Value.Jobs.Agents;
 
-    public string? SkipReason(ConnectionProfile profile)
-    {
-        ArgumentNullException.ThrowIfNull(profile);
-        return profile.ProbeAreas.FirstOrDefault(area => area.Area == "distributedTask")?.Status switch
-        {
-            "notPermitted" => "Agents and pools are not permitted for this account (from the last Test connection).",
-            "notAvailable" => "Agents and pools are not available on this server (from the last Test connection).",
-            _ => null,
-        };
-    }
+    public string? SkipReason(ConnectionProfile profile) => DistributedTaskAccess.SkipReason(profile);
 
     public async Task<int> RunAsync(CollectorJobContext context, CancellationToken cancellationToken)
     {

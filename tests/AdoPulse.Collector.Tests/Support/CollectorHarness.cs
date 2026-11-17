@@ -61,6 +61,15 @@ public sealed class CollectorHarness : IAsyncDisposable
         }
     };
 
+    /// <summary>Keeps only the real agents job, for tests that count its runs.</summary>
+    public static Action<IServiceCollection> AgentsJobOnly => services =>
+    {
+        foreach (var other in services.Where(d => d.ServiceType == typeof(ICollectorJob) && d.ImplementationType != typeof(Jobs.AgentsJob)).ToList())
+        {
+            services.Remove(other);
+        }
+    };
+
     public async Task<ConnectionProfile> AddProfileAsync(string name, string[]? collections = null, params ProbeArea[] probeAreas)
     {
         await using var scope = _services.CreateAsyncScope();

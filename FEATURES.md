@@ -973,11 +973,71 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Criteria refined and approved 2026-11-16, including one dependency: @tanstack/react-table 8.21.3 (MIT; brings @tanstack/table-core 8.21.3, MIT). The user chose the mature 8.x line over 9.3.1, which adds three more packages (@tanstack/react-store, @tanstack/store, use-sync-external-store) for no gain here; a later move to 9.x would be its own feature. Live push instead of polling comes with F-026. Built 2026-11-16. Version drift is computed in the API, a change from the plan: the pool card's count needs every agent's version, so the pools and agents endpoints return the baseline, the drifted count, and each agent's older/newer. The user found a freeze in the browser when switching back to a pool already shown: the table passed TanStack Table 8 a new column-filter array on every render, and each recompute queued a page-index reset and another render. Fixed by a stable filter value, autoResetPageIndex off (no pagination), and a fresh table per pool; the cause was confirmed in TanStack Table's source, but jsdom does not reproduce the loop, so the user's browser check on 2026-11-16 is the evidence (a jsdom test was tried, passed with the bug present, and was removed). At the user's suggestion the chosen pool card is clearly highlighted (accent border, glow, tint, and a Selected label); data loaded in the last 10 seconds is reused when switching pools (the user saw many requests in DevTools; the cancelled ones there are abandoned loads and StrictMode's development-only double mount). One lint rule (react-hooks/incompatible-library) is disabled on one line with the reason: the React Compiler cannot memoize TanStack Table 8, and the app does not use the compiler. A mutation check broke seven rules (current job dropped, tie-break lowest, older/newer swapped, no Selected label, no reuse, late not warned, filter ignored); all were caught. tests/devenv/dev-stack-check.sh passed on 2026-11-16 with 2 pools, 18 agents, and agents with jobs.
 
 ## F-031: Queue depth and wait time
-- Status: planned
+- Status: done
 - Phase: 3
 - Acceptance:
-  - [ ] Live queued-jobs count per pool and a wait time chart (p50, p95) over a selectable range
+  - [x] A queue collector job (default every 30 seconds, `Collector:Jobs:Queue`) reads each pool's job requests (`pools/{poolId}/jobrequests`) for every profile and collection and records a queue snapshot per pool (jobs queued, that is not yet assigned, and jobs running) and each job's wait (queued until assigned) once, when it is assigned; new tables by migration, kept 90 days by default (configurable) through the retention service; profiles whose last probe found distributed task not available or not permitted are skipped
+  - [x] `GET /api/ops/queue?connectionId=&collection=` (Viewer) returns per pool the jobs queued now, running now, and the longest current wait, with the snapshot time and freshness; `GET /api/ops/queue/waits?connectionId=&collection=&range=1h|6h|24h|7d&poolId=` returns p50 and p95 wait per slice (5 minutes, 15 minutes, 1 hour, or 6 hours for the four ranges) with the job count, no percentiles for empty slices, and a 400 field error for an unknown range; both with the F-024 ETag and compression
+  - [x] The Queue page (`/queue`) for the connection chosen in the header: a card per pool with queued now, running, and longest wait, refreshed every 15 seconds; a line chart of p50 and p95 wait over a chosen range (1h, 6h, 24h by default, 7d) for all pools or one pool, built with Apache ECharts from modular imports; the chart has a text label and a "Show as table" view with the same numbers
+  - [x] States, each with a test: no connection, not collected yet, loading, error with retry, no jobs in the range, data, and stale (collector late or failing, with the last data still shown)
+  - [x] With the dev stack and the mock connection added, the queue endpoints through the dev proxy report the mock's 2 pools and wait data within 3 minutes, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+  - test: tests/AdoPulse.Collector.Tests/QueueJobTests.cs::Counts_queued_and_running_jobs_per_pool_and_the_oldest_queued_time
+  - test: tests/AdoPulse.Collector.Tests/QueueJobTests.cs::Records_each_assigned_jobs_wait_once_and_never_again
+  - test: tests/AdoPulse.Collector.Tests/QueueJobTests.cs::A_queued_job_gets_its_wait_once_an_agent_takes_it
+  - test: tests/AdoPulse.Collector.Tests/QueueJobTests.cs::A_clock_skewed_assignment_before_queueing_counts_as_no_wait
+  - test: tests/AdoPulse.Collector.Tests/QueueJobTests.cs::A_profile_without_agents_and_pools_is_skipped
+  - test: tests/AdoPulse.Collector.Tests/QueueJobTests.cs::Is_registered_with_a_30_second_default_and_its_own_settings
+  - test: tests/AdoPulse.Collector.Tests/QueueJobTests.cs::Refuses_an_interval_out_of_range
+  - test: tests/AdoPulse.Collector.Tests/QueueJobTests.cs::Reads_both_pools_from_the_mock
+  - test: tests/AdoPulse.Data.Tests/QueueStorageTests.cs::Queue_snapshots_and_job_waits_round_trip
+  - test: tests/AdoPulse.Data.Tests/QueueStorageTests.cs::A_job_request_is_stored_once_per_pool
+  - test: tests/AdoPulse.Data.Tests/QueueStorageTests.cs::The_same_request_id_may_appear_in_another_pool
+  - test: tests/AdoPulse.Data.Tests/QueueStorageTests.cs::Retention_removes_old_queue_snapshots_and_job_waits
+  - test: tests/AdoPulse.Data.Tests/QueueStorageTests.cs::Retention_windows_must_be_at_least_a_day
+  - test: tests/AdoPulse.Data.Tests/QueueStorageTests.cs::Both_windows_default_to_90_days
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::Viewers_see_each_job_for_each_profile_and_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/WaitSlicesTests.cs::Percentiles_use_the_nearest_rank
+  - test: tests/AdoPulse.Api.Tests/Ops/WaitSlicesTests.cs::Each_range_has_its_slice_length_and_count
+  - test: tests/AdoPulse.Api.Tests/Ops/WaitSlicesTests.cs::The_window_ends_with_the_slice_that_holds_now_aligned_to_the_clock
+  - test: tests/AdoPulse.Api.Tests/Ops/WaitSlicesTests.cs::Six_hour_slices_start_at_midnight_and_every_six_hours_utc
+  - test: tests/AdoPulse.Api.Tests/Ops/WaitSlicesTests.cs::Unknown_ranges_are_refused
+  - test: tests/AdoPulse.Api.Tests/Ops/WaitSlicesTests.cs::Waits_fall_into_their_slice_and_empty_slices_have_no_percentiles
+  - test: tests/AdoPulse.Api.Tests/Ops/WaitSlicesTests.cs::Waits_outside_the_window_are_ignored
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::The_queue_comes_from_the_latest_snapshot_per_pool
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::A_connection_never_collected_has_no_pools_and_no_as_of
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Waits_are_sliced_with_p50_and_p95_over_the_chosen_range
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::The_range_defaults_to_24_hours
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Waits_can_be_narrowed_to_one_pool
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Other_connections_and_collections_are_not_mixed_in
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::An_unknown_range_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::A_pool_in_a_connection_with_several_collections_needs_a_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::A_missing_connection_is_a_field_error_and_an_unknown_one_is_404
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Viewers_may_read_with_an_etag_and_anonymous_requests_are_refused
+  - test: web/src/features/queue/queue-page.test.tsx::shows a card per pool with queued, running, and the longest wait
+  - test: web/src/features/queue/queue-page.test.tsx::draws the wait chart with a label that says what it shows
+  - test: web/src/features/queue/queue-page.test.tsx::shows the same numbers as a table on request
+  - test: web/src/features/queue/queue-page.test.tsx::asks for the chosen range, 24 hours by default
+  - test: web/src/features/queue/queue-page.test.tsx::narrows the chart to one pool
+  - test: web/src/features/queue/queue-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/features/queue/wait-chart-options.test.ts::draws p50 solid and p95 dashed in the theme colors
+  - test: web/src/features/queue/wait-chart-options.test.ts::plots each slice at its start and leaves empty slices as gaps
+  - test: web/src/features/queue/wait-chart-options.test.ts::uses one time axis over the whole range and one value axis labelled as waits
+  - test: web/src/features/queue/wait-chart-options.test.ts::has a legend for both lines and a tooltip drawn in the chart, not as injected HTML
+  - test: web/src/features/queue/format.test.ts::shows %f seconds as %s
+  - test: web/src/features/queue/queue-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/queue/queue-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/queue/queue-page.test.tsx::shows a loading state while the queue loads
+  - test: web/src/features/queue/queue-page.test.tsx::offers a retry when the queue fails to load
+  - test: web/src/features/queue/queue-page.test.tsx::says when the queue has not been collected yet
+  - test: web/src/features/queue/queue-page.test.tsx::says when no jobs were assigned in the range
+  - test: web/src/features/queue/queue-page.test.tsx::offers a retry when the wait times fail to load
+  - test: web/src/features/queue/queue-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/settings/settings-page.test.tsx::Queue: collected 5 s ago (3 records)
+  - test: tests/devenv/dev-stack-check.sh::test_the_queue_shows_the_mock_pools_and_wait_times
+  - review: the Queue page was offered for review in the dev stack preview at the UI checkpoint; the user approved closing with no changes requested (2026-11-17)
+  - gate: ./verify.sh full mode VERIFIED (2026-11-17)
+- Notes: Criteria refined and approved 2026-11-17, including dependencies echarts 6.1.0 (Apache-2.0), zrender 6.1.0 (BSD-3-Clause), and tslib 2.3.0 (0BSD), which ships at run time inside the web bundle (ADR 0004 amended to cover that). The job requests route is not documented on Microsoft Learn for 7.0; it is used as the mock implements it (F-012) and stays an open question in docs/MOCK-ADO.md. The default mock scenario usually has free agents, so waits are short; the `large` scenario shows real queues. Security review 2026-11-17: no high or medium findings; low notes: the 7-day wait query loads the range's rows into memory (fine at expected volumes; pre-aggregate per slice if needed), the job requests list size on a real server is unknown (bounded by the response size cap), and pool names are not trimmed to their 256-character column (as in the agents job; matters for SQL Server, ADR 0005). Existing tests that assumed the agents job was the only job now scope to it or expect both jobs, with no assertion removed. Settings labels the new job "Queue". Mutation check 2026-11-17: 8 of 8 caught, after two tests were strengthened (every run must succeed when waits repeat; a job wait inside its own window but outside the queue window must be kept).
 
 ## F-032: Running pipelines with stage progress
 - Status: planned
@@ -995,12 +1055,55 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] Deep link to the run in Azure DevOps
 - Evidence:
 
-## F-034: Data freshness indicators
+## F-034: Data freshness indicators and live status
 - Status: planned
 - Phase: 3
 - Acceptance:
-  - [ ] Every widget shows "as of" time and turns to a warning state when collector lag exceeds its threshold
+  - [ ] Every Ops widget shows its data's "as of" time ("updated 12 s ago", ticking each second without refetching) and turns to a warning state when the collector for its data is late or failing (from the collector status, F-023)
+  - [ ] The header shows one status for the chosen connection: a dot plus a word, "Live" (all jobs ok), "Late" (any late), "Failing" (any failing), or "Not collected yet"; never color alone; hovering or focusing it lists each job and collection with its state and last collection time
+  - [ ] The header shows the current time and date next to the breadcrumb, in the viewer's time zone, updated each minute
+  - [ ] States, each with a test: no connection, loading, error (status unknown, shown as such, never as Live), and each of the four statuses; axe-clean in both themes
 - Evidence:
+- Notes: Refined and approved 2026-11-17 from the Ref/UIRef screenshots (the "Live" pill and clock in the header). When F-026 lands, "Live" also requires the live connection to be up.
+
+## F-035: Collapsible icon-rail sidebar with count badges
+- Status: planned
+- Phase: 3
+- Acceptance:
+  - [ ] The sidebar collapses to an icon rail and expands again with a button (aria-expanded) and the shortcut Ctrl+B / Cmd+B; the choice is kept per browser (localStorage, read safely), and below 768 px the sidebar is the rail by default
+  - [ ] In the rail, every item keeps its accessible name (the area title) and shows a tooltip on hover and keyboard focus; the active area stays marked by more than color
+  - [ ] Count badges, from data the app already loads for the chosen connection (no new endpoint, refreshed with the existing 15-second queries): Agents shows offline agents, Queue shows queued jobs; a badge is hidden at zero and while loading or on error, shows "99+" above 99, and is part of the link's accessible name ("Agents, 3 offline")
+  - [ ] Badges for areas built later (Failures, F-033) are added by those features; this one documents the pattern in docs/CONVENTIONS.md
+  - [ ] Render tests for expanded, collapsed, persisted, and small-screen states and for each badge rule; keyboard-only use and axe-clean in both themes
+- Evidence:
+- Notes: Approved 2026-11-17, from the Ref/UIRef screenshots (slim dark icon rail with tooltips and badges). Adapted to the AdoPulse brand, not copied.
+
+## F-036: Pool filter chips and pool capacity donut
+- Status: planned
+- Phase: 3
+- Depends on: F-030, F-031
+- Acceptance:
+  - [ ] On the Agents and Queue pages, pool choice is a row of filter chips ("All" plus one chip per pool, each with its count: agents on Agents, queued jobs on Queue), keyboard-usable as a single-choice group (radio semantics), wrapping on small screens; with several collections the chips are grouped by collection
+  - [ ] The Agents page has a capacity donut for the chosen pool, or all pools: busy, idle, offline, and disabled agents with the total in the middle and a "Live" or stale badge from the pool's freshness; built with Apache ECharts (the existing modular wrapper, plus the pie chart module; no new package)
+  - [ ] Beside the donut, a legend list with each state's count and a small bar; the donut has a text label and the legend is the text equivalent; status colors follow docs/CONVENTIONS.md and are never the only signal
+  - [ ] States, each with a test: no agents, one state only (a full ring), data, and stale; chip selection changes the agents table, the donut, and on Queue the wait chart request
+  - [ ] axe-clean in both themes; the user reviews the page as the UI checkpoint
+- Evidence:
+- Notes: Approved 2026-11-17, from the Ref/UIRef screenshots ("Shift coverage" donut and filter chips with counts). Replaces the Queue page's pool dropdown from F-031.
+
+## F-037: Overview with live platform flow and health checklist
+- Status: planned
+- Phase: 3
+- Depends on: F-030, F-031, F-032, F-033, F-034
+- Acceptance:
+  - [ ] `GET /api/ops/overview?connectionId=` (Viewer; ETag and compression) returns, from data already collected: queued jobs and p95 wait (last hour), agents busy, idle, and offline, pipelines running, runs succeeded and failed in the last hour, each with its "as of" time, plus a list of health checks each with status ok, warning, or unknown and the measured value; field errors and 404 as the other Ops endpoints; tests for each value and the denied paths
+  - [ ] Health checks with documented defaults (docs/ARCHITECTURE.md): every pool has an idle online agent; p95 wait in the last hour under 5 minutes; no failed runs in the last hour; every collector job ok. A check with no data is unknown, never ok
+  - [ ] The Overview page (`/`) draws the flow Queue → Agents → Running → Results as connected stages with live counts, each stage colored and labeled by its health and linking to its page; dots move along the links at a rate that follows real activity (none when idle); plain SVG with CSS animation, no new package
+  - [ ] Motion respects prefers-reduced-motion (no moving dots, counts still shown); the flow has a text label and a "Show as list" view with every stage's numbers; the health checklist shows each check with an icon and text (✓ ok, ⚠ warning, ? unknown), never color alone
+  - [ ] KPI tiles: success rate (last 24 hours), p95 wait, agent usage (busy / online), and failed runs today, each with its "as of" time
+  - [ ] States, each with a test: no connection, not collected yet, loading, error with retry, partial data (stages whose feature has no data show "Not collected yet"), data, and stale; axe-clean in both themes; the user reviews the page as the UI checkpoint
+- Evidence:
+- Notes: Approved 2026-11-17, from the Ref/UIRef screenshots ("Live Flow" system map with animated connectors, outcome checklist, and KPI bars). Adapted to the AdoPulse brand and to real collected data only, not copied. "System Layer" chips (Build & Release, Code, Work & Tests, Platform) are left for when F-040 to F-051 add those areas. Suggested order: F-036, F-035, F-032, F-033, F-034, then F-037.
 
 # Phase 4 and later (refine at start)
 
@@ -1064,8 +1167,9 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Status: planned
 - Phase: 6
 - Acceptance:
-  - [ ] Refine at start: api-version 7.1, PAT and Entra ID auth, capability differences
+  - [ ] Refine at start: api-version 7.1 and later beside the 7.0 baseline, chosen per connection (ideally detected by the capability probe), each version built from its own Microsoft Learn reference with its own fixtures and mock routes; PAT and Entra ID auth; capability differences
 - Evidence:
+- Notes: Approach agreed 2026-11-17: the app keeps its own models (pools, agents, job requests) and the collector maps into them; AdoPulse.AzureDevOps gets one adapter per api-version, each from its own Microsoft Learn reference; the capability probe negotiates the newest version a connection allows and falls back on the server's version-out-of-range error; tolerant parsing keeps older adapters working against newer servers. Built when the second version arrives, not before.
 
 ## F-063: PostgreSQL provider
 - Status: planned

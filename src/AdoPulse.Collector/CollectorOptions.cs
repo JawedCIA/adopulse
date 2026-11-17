@@ -37,6 +37,9 @@ public sealed class CollectorOptions
 public sealed class CollectorJobsOptions
 {
     public JobSettings Agents { get; set; } = new();
+
+    /// <summary>Queue depth and job waits (F-031).</summary>
+    public JobSettings Queue { get; set; } = new();
 }
 
 public sealed class JobSettings
@@ -70,9 +73,12 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        if (options.Jobs.Agents.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue) })
         {
-            errors.Add($"Collector:Jobs:Agents:IntervalSeconds must be between {JobSettings.MinimumIntervalSeconds} and {JobSettings.MaximumIntervalSeconds}.");
+            if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
+            {
+                errors.Add($"Collector:Jobs:{job}:IntervalSeconds must be between {JobSettings.MinimumIntervalSeconds} and {JobSettings.MaximumIntervalSeconds}.");
+            }
         }
         return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
     }

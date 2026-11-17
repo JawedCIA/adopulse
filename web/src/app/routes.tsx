@@ -3,6 +3,7 @@ import type { RouteObject } from 'react-router';
 
 import { AgentsPage } from '@/features/agents/agents-page';
 import { AuthGate } from '@/features/auth/auth-gate';
+import { QueuePage } from '@/features/queue/queue-page';
 import { SettingsPage } from '@/features/settings/settings-page';
 
 import { AppLayout } from './app-layout';
@@ -14,6 +15,7 @@ import { RootError } from './root-error';
 // Areas whose feature has been built get their real page; the rest show the empty area page.
 const builtPages: Record<string, ReactNode> = {
   '/agents': <AgentsPage />,
+  '/queue': <QueuePage />,
   '/settings': <SettingsPage />,
 };
 

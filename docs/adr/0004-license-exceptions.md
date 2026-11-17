@@ -17,6 +17,7 @@ These licenses are accepted for the packages listed:
 | MPL-2.0 | axe-core | No (tests only) | File-level copyleft that applies only if we modify and distribute axe-core files. We do neither. |
 | MPL-2.0 | lightningcss and its platform binaries (via Tailwind) | No (build only) | Same as above. Its output, our CSS, is not covered by the license. |
 | 0BSD, BlueOak-1.0.0, Python-2.0, CC0-1.0 | tslib, minimatch, lru-cache, graceful-fs, argparse, language-subtag-registry | No (build and test tooling) | Permissive licenses with no conditions beyond keeping the notice. |
+| 0BSD | tslib (as a dependency of echarts, F-031) | Yes (in the web bundle) | Amended 2026-11-17: Apache ECharts imports tslib's helpers at run time. 0BSD is more permissive than MIT: it allows use and redistribution with no conditions at all, not even keeping the notice. |
 | CC-BY-4.0 | caniuse-lite | No (build only) | Browser-support data used while building; attribution is kept in the package. |
 
 Any other package under one of these licenses still needs approval as a new dependency (AGENTS.md rule 7). A shipped package under any license outside the SECURITY.md list needs its own ADR.

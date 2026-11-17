@@ -17,7 +17,7 @@ Anyone should be able to install it, configure a connection to their Azure DevOp
 5. **Tests first for logic.** Write the failing test, then the code. UI components need at least a render test for each state (loading, empty, error, data).
 6. **Small, focused changes.** One feature per branch and per session. Don't refactor unrelated code while you're in there; propose it as a new feature instead.
 7. **No new dependencies without approval.** Ask first and give: package name, version, license, why the standard library or an existing package isn't enough. This app ships into an air-gapped network where every package has to be imported and vetted.
-8. **Never talk to a real Azure DevOps instance.** Use the mock. ADO response shapes come from Microsoft's official REST specs for api-version 7.0 (see docs/MOCK-ADO.md), not from memory.
+8. **Never talk to a real Azure DevOps instance.** Use the mock. ADO response shapes come from Microsoft's official REST specs, not from memory: api-version 7.0 is the baseline (see docs/MOCK-ADO.md), and a newer version (7.1 and later) is used only from its own Microsoft Learn reference, with its own fixtures and mock routes (F-062).
 9. **Security rules are not optional.** See the non-negotiables below and docs/SECURITY.md.
 10. **Keep docs true.** If you change behavior, config, an endpoint, or a decision, update the matching doc in the same change.
 

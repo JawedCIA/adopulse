@@ -66,12 +66,15 @@ public sealed class CollectorApiTests : IDisposable
 
         var status = await StatusAsync(viewer);
 
-        var agents = Assert.Single(status.EnumerateArray());
-        Assert.Equal("Mock ADO", agents.GetProperty("profileName").GetString());
-        Assert.Equal("DefaultCollection", agents.GetProperty("collection").GetString());
-        Assert.Equal("agents", agents.GetProperty("job").GetString());
-        Assert.Equal("never", agents.GetProperty("state").GetString());
-        Assert.Equal(30, agents.GetProperty("intervalSeconds").GetInt32());
+        var jobs = status.EnumerateArray().ToList();
+        Assert.Equal(["agents", "queue"], jobs.Select(job => job.GetProperty("job").GetString()).Order());
+        Assert.All(jobs, job =>
+        {
+            Assert.Equal("Mock ADO", job.GetProperty("profileName").GetString());
+            Assert.Equal("DefaultCollection", job.GetProperty("collection").GetString());
+            Assert.Equal("never", job.GetProperty("state").GetString());
+            Assert.Equal(30, job.GetProperty("intervalSeconds").GetInt32());
+        });
     }
 
     [Fact]
@@ -95,7 +98,7 @@ public sealed class CollectorApiTests : IDisposable
         JsonElement agents = default;
         for (var attempt = 0; attempt < 100; attempt++)
         {
-            agents = Assert.Single((await StatusAsync(admin)).EnumerateArray());
+            agents = Assert.Single((await StatusAsync(admin)).EnumerateArray(), job => job.GetProperty("job").GetString() == "agents");
             if (agents.GetProperty("state").GetString() == "ok")
             {
                 break;

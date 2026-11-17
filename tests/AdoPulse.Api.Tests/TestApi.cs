@@ -5,13 +5,15 @@ public sealed class TestApi : IDisposable
 {
     private readonly TestDatabaseFile _database = new();
 
-    public TestApi(IReadOnlyDictionary<string, string?>? settings = null, string environment = "Production", bool testSignIn = true)
+    public TestApi(
+        IReadOnlyDictionary<string, string?>? settings = null, string environment = "Production", bool testSignIn = true,
+        Action<Microsoft.Extensions.DependencyInjection.IServiceCollection>? testServices = null)
     {
         var all = new Dictionary<string, string?>(settings ?? new Dictionary<string, string?>())
         {
             ["Database:MigrateOnStartup"] = "true",
         };
-        Factory = new ApiFactory(_database, all, environment, testSignIn);
+        Factory = new ApiFactory(_database, all, environment, testSignIn, testServices);
     }
 
     public ApiFactory Factory { get; }

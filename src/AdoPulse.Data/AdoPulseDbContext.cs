@@ -18,6 +18,10 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<AppUser> Users => Set<AppUser>();
 
+    public DbSet<QueueSnapshot> QueueSnapshots => Set<QueueSnapshot>();
+
+    public DbSet<JobWait> JobWaits => Set<JobWait>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -92,6 +96,22 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             entry.Property(e => e.ClientIp).HasMaxLength(64);
             entry.Property(e => e.Details).HasMaxLength(2000);
             entry.HasIndex(e => e.At);
+        });
+
+        modelBuilder.Entity<QueueSnapshot>(queue =>
+        {
+            queue.Property(q => q.Collection).HasMaxLength(256);
+            queue.Property(q => q.PoolName).HasMaxLength(256);
+            queue.HasIndex(q => q.CapturedAt);
+            queue.HasIndex(q => new { q.ProfileId, q.Collection, q.CapturedAt });
+        });
+
+        modelBuilder.Entity<JobWait>(wait =>
+        {
+            wait.Property(w => w.Collection).HasMaxLength(256);
+            wait.HasIndex(w => new { w.ProfileId, w.Collection, w.PoolId, w.RequestId }).IsUnique();
+            wait.HasIndex(w => new { w.ProfileId, w.Collection, w.AssignedAt });
+            wait.HasIndex(w => w.AssignedAt);
         });
 
         modelBuilder.Entity<CollectorRun>(run =>

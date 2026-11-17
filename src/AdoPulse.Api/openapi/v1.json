@@ -673,6 +673,149 @@
         }
       }
     },
+    "/api/ops/queue": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "Jobs queued and running per pool from the latest queue snapshot, with freshness per collection.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetQueue",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueueResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/ops/queue/waits": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "Job wait times (p50 and p95) per time slice over a range: 1h, 6h, 24h (the default), or 7d.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetQueueWaits",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "poolId",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -1599,6 +1742,52 @@
           }
         }
       },
+      "PoolQueueSummary": {
+        "required": [
+          "collection",
+          "poolId",
+          "poolName",
+          "queued",
+          "running",
+          "oldestQueuedAt",
+          "longestWaitSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "poolId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "poolName": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "oldestQueuedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "longestWaitSeconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "PoolsResponse": {
         "required": [
           "connectionId",
@@ -1738,6 +1927,32 @@
           }
         }
       },
+      "QueueResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "pools"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PoolQueueSummary"
+            }
+          }
+        }
+      },
       "SignInRequest": {
         "required": [
           "username",
@@ -1863,6 +2078,113 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "WaitSlice": {
+        "required": [
+          "start",
+          "jobs",
+          "p50Seconds",
+          "p95Seconds"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "jobs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "p50Seconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p95Seconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "WaitsResponse": {
+        "required": [
+          "connectionId",
+          "range",
+          "poolId",
+          "sliceSeconds",
+          "from",
+          "to",
+          "jobs",
+          "p50Seconds",
+          "p95Seconds",
+          "freshness",
+          "slices"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "range": {
+            "type": "string"
+          },
+          "poolId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sliceSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "jobs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "p50Seconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p95Seconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "slices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WaitSlice"
+            }
           }
         }
       }
