@@ -7,7 +7,7 @@ namespace AdoPulse.Api.Ops;
 
 /// <summary>
 /// Read endpoints for the Ops board (Viewer), for the connection chosen in the header selector: pools and
-/// agents (F-030) and the queue (F-031). Runs and failures arrive with F-032 and F-033 on the same pattern.
+/// agents (F-030, F-036) and the queue (F-031). Runs and failures arrive with F-032 and F-033 on the same pattern.
 /// </summary>
 public static class OpsEndpoints
 {
@@ -49,6 +49,24 @@ public static class OpsEndpoints
             })
             .WithName("GetPoolAgents")
             .WithSummary("The agents of one pool from the latest snapshot.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        ops.MapGet("/agents", async Task<Results<Ok<AllAgentsResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
+            {
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.AllAgentsAsync(target.Profile!, target.Collections, cancellationToken));
+            })
+            .WithName("GetAllAgents")
+            .WithSummary("Every agent of the latest snapshot with its pool, sorted by pool and agent name, with freshness per collection.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         ops.MapGet("/queue", async Task<Results<Ok<QueueResponse>, ValidationProblem, ProblemHttpResult>> (

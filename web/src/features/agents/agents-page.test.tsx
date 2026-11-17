@@ -20,7 +20,10 @@ function fresh(
   return { collection, asOf, collectorState };
 }
 
-/** One connection, with the given pools and, per pool id, its agents. */
+/**
+ * One connection, with the given pools and, per pool id, its agents (served by GET /api/ops/agents
+ * with each agent's pool). Returns the URLs of the all-agents requests.
+ */
 function board(
   pools: ReturnType<typeof pool>[],
   agentsByPool: Record<number, ReturnType<typeof agent>[]> = {},
@@ -30,17 +33,17 @@ function board(
   server.use(
     http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
     http.get('*/api/ops/pools', () => HttpResponse.json({ connectionId, freshness, pools })),
-    http.get('*/api/ops/pools/:poolId/agents', ({ params, request }) => {
+    http.get('*/api/ops/agents', ({ request }) => {
       agentRequests.push(request.url);
-      const poolId = Number(params.poolId);
-      return HttpResponse.json({
-        connectionId,
-        collection: new URL(request.url).searchParams.get('collection') ?? 'DefaultCollection',
-        poolId,
-        asOf: minutesAgo(0),
-        baselineVersion: '3.230.0',
-        agents: agentsByPool[poolId] ?? [],
-      });
+      const agents = pools.flatMap((candidate) =>
+        (agentsByPool[candidate.poolId] ?? []).map((item) => ({
+          ...item,
+          collection: candidate.collection,
+          poolId: candidate.poolId,
+          poolName: candidate.poolName,
+        })),
+      );
+      return HttpResponse.json({ connectionId, freshness, agents });
     }),
   );
   return agentRequests;
@@ -55,6 +58,10 @@ function rowNames(): string[] {
     .getAllByRole('row')
     .slice(1)
     .map((row) => within(row).getAllByRole('cell')[0]?.textContent ?? '');
+}
+
+function chip(name: RegExp) {
+  return within(screen.getByRole('radiogroup', { name: 'Pool' })).getByRole('radio', { name });
 }
 
 describe('agents page', () => {
@@ -106,7 +113,37 @@ describe('agents page', () => {
     fail = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByRole('button', { name: /Linux/ })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: /^Linux/ })).toBeInTheDocument();
+  });
+
+  it('shows an error with a retry when the agent list fails', async () => {
+    board([pool()], { 1: [agent({ name: 'back-again' })] });
+    let fail = true;
+    server.use(
+      http.get('*/api/ops/agents', () =>
+        fail
+          ? problem(500, 'An error occurred while processing your request.')
+          : HttpResponse.json({
+              connectionId,
+              freshness: [fresh()],
+              agents: [
+                {
+                  ...agent({ name: 'back-again' }),
+                  collection: 'DefaultCollection',
+                  poolId: 1,
+                  poolName: 'Linux',
+                },
+              ],
+            }),
+      ),
+    );
+    const { user } = renderApp('/agents');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Agents could not be loaded.');
+    fail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('back-again')).toBeInTheDocument();
   });
 
   it('says when the agents have not been collected yet', async () => {
@@ -116,37 +153,50 @@ describe('agents page', () => {
     expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
   });
 
-  it('shows one card per pool with its counts and selects the first', async () => {
+  it('shows a chip per pool sorted by name with its agent count, and All by default', async () => {
     board(
       [
-        pool({
-          poolName: 'Linux',
-          poolId: 1,
-          total: 6,
-          online: 5,
-          offline: 1,
-          busy: 2,
-          idle: 3,
-          disabled: 0,
-        }),
-        pool({ poolName: 'Windows', poolId: 2, total: 12, online: 12, busy: 0, idle: 12 }),
+        pool({ poolName: 'Windows', poolId: 2, total: 12, online: 12, offline: 0 }),
+        pool({ poolName: 'linux', poolId: 1, total: 6, online: 5, offline: 1 }),
       ],
       { 1: [agent()] },
     );
     renderApp('/agents');
 
-    const linux = await screen.findByRole('button', { name: /Linux/ });
-    expect(linux).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /Windows/ })).toHaveAttribute('aria-pressed', 'false');
-    expect(within(linux).getByText('6 agents')).toBeInTheDocument();
-    expect(within(linux).getByText('5 online')).toBeInTheDocument();
-    expect(within(linux).getByText('1 offline')).toBeInTheDocument();
-    expect(within(linux).getByText('2 busy')).toBeInTheDocument();
-    expect(within(linux).getByText('3 idle')).toBeInTheDocument();
-    expect(within(linux).getByText('0 disabled')).toBeInTheDocument();
+    const all = await screen.findByRole('radio', { name: 'All, 18 agents' });
+    expect(all).toHaveAttribute('aria-checked', 'true');
+    const radios = within(screen.getByRole('radiogroup', { name: 'Pool' })).getAllByRole('radio');
+    expect(radios.map((radio) => radio.getAttribute('aria-label'))).toEqual([
+      'All, 18 agents',
+      'linux, 6 agents, 1 offline',
+      'Windows, 12 agents',
+    ]);
+    expect(within(chip(/^linux/)).getByText('1 offline')).toBeInTheDocument();
+    expect(radios.slice(1).map((radio) => radio.getAttribute('aria-checked'))).toEqual(['false', 'false']);
   });
 
-  it('groups pools by collection when the connection has several', async () => {
+  it('moves the choice with the arrow keys, keeping only the chosen chip in the tab order', async () => {
+    board([pool({ poolId: 1, poolName: 'Linux' }), pool({ poolId: 2, poolName: 'Windows' })], {
+      1: [agent({ name: 'linux-agent' })],
+      2: [agent({ id: 9, name: 'windows-agent' })],
+    });
+    const { user } = renderApp('/agents');
+
+    await screen.findByText('linux-agent');
+    await user.click(chip(/^All/));
+    await user.keyboard('{ArrowRight}');
+
+    expect(chip(/^Linux/)).toHaveAttribute('aria-checked', 'true');
+    expect(chip(/^Linux/)).toHaveFocus();
+    expect(chip(/^Linux/)).toHaveAttribute('tabindex', '0');
+    expect(chip(/^All/)).toHaveAttribute('tabindex', '-1');
+    await user.keyboard('{End}');
+    expect(chip(/^Windows/)).toHaveAttribute('aria-checked', 'true');
+    await user.keyboard('{ArrowRight}');
+    expect(chip(/^All/)).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('groups the chips by collection when the connection has several', async () => {
     board(
       [
         pool({ collection: 'DefaultCollection', poolName: 'Linux' }),
@@ -157,11 +207,11 @@ describe('agents page', () => {
     );
     renderApp('/agents');
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'DefaultCollection' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Second' })).toBeInTheDocument();
+    expect(await screen.findByRole('group', { name: 'DefaultCollection' })).toHaveTextContent('Linux');
+    expect(screen.getByRole('group', { name: 'Second' })).toHaveTextContent('Mac');
   });
 
-  it("shows the chosen pool's agents with their job, last result, and time offline", async () => {
+  it("shows the agents' job, last result, and time offline", async () => {
     board([pool({ total: 3 })], {
       1: [
         agent({
@@ -191,62 +241,69 @@ describe('agents page', () => {
     expect(disabled).toHaveTextContent('Disabled');
   });
 
-  it('switches to another pool when its card is chosen', async () => {
-    const requests = board(
-      [pool({ poolId: 1, poolName: 'Linux' }), pool({ poolId: 2, poolName: 'Windows' })],
-      {
-        1: [agent({ name: 'linux-agent' })],
-        2: [agent({ id: 9, name: 'windows-agent' })],
-      },
-    );
-    const { user } = renderApp('/agents');
-
-    await screen.findByText('linux-agent');
-    await user.click(screen.getByRole('button', { name: /Windows/ }));
-
-    expect(await screen.findByText('windows-agent')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Windows/ })).toHaveAttribute('aria-pressed', 'true');
-    expect(requests.at(-1)).toContain('/pools/2/agents');
-  });
-
-  it('reuses a pool seen moments ago instead of fetching it again', async () => {
-    const requests = board(
-      [pool({ poolId: 1, poolName: 'Linux' }), pool({ poolId: 2, poolName: 'Windows' })],
-      {
-        1: [agent({ name: 'linux-agent' })],
-        2: [agent({ id: 9, name: 'windows-agent' })],
-      },
-    );
-    const { user } = renderApp('/agents');
-
-    await screen.findByText('linux-agent');
-    await user.click(screen.getByRole('button', { name: /Windows/ }));
-    await screen.findByText('windows-agent');
-    await user.click(screen.getByRole('button', { name: /Linux/ }));
-    await screen.findByText('linux-agent');
-
-    expect(requests.filter((url) => url.includes('/pools/1/agents'))).toHaveLength(1);
-  });
-
-  it('highlights only the chosen pool card', async () => {
+  it('shows every pool with a Pool column under All, and one pool without it', async () => {
     board([pool({ poolId: 1, poolName: 'Linux' }), pool({ poolId: 2, poolName: 'Windows' })], {
       1: [agent({ name: 'linux-agent' })],
       2: [agent({ id: 9, name: 'windows-agent' })],
     });
     const { user } = renderApp('/agents');
 
-    const linux = await screen.findByRole('button', { name: /Linux/ });
-    expect(within(linux).getByText('Selected')).toBeInTheDocument();
-    expect(
-      within(screen.getByRole('button', { name: /Windows/ })).queryByText('Selected'),
-    ).not.toBeInTheDocument();
+    await screen.findByText('linux-agent');
+    expect(screen.getByText('windows-agent')).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Agents in all pools' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /Pool/ })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Windows/ }));
+    await user.click(chip(/^Windows/));
 
-    expect(within(screen.getByRole('button', { name: /Windows/ })).getByText('Selected')).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Windows agents' })).toBeInTheDocument();
+    expect(screen.queryByText('linux-agent')).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: /Pool/ })).not.toBeInTheDocument();
+  });
+
+  it('switching pools makes no new request: one list serves every pool', async () => {
+    const requests = board(
+      [pool({ poolId: 1, poolName: 'Linux' }), pool({ poolId: 2, poolName: 'Windows' })],
+      {
+        1: [agent({ name: 'linux-agent' })],
+        2: [agent({ id: 9, name: 'windows-agent' })],
+      },
+    );
+    const { user } = renderApp('/agents');
+
+    await screen.findByText('linux-agent');
+    await user.click(chip(/^Windows/));
+    await user.click(chip(/^Linux/));
+    await user.click(chip(/^All/));
+
+    expect(requests).toHaveLength(1);
+  });
+
+  it('keeps the chosen pool in the address and reads it back', async () => {
+    board([pool({ poolId: 1, poolName: 'Linux' }), pool({ poolId: 2, poolName: 'Windows' })], {
+      1: [agent({ name: 'linux-agent' })],
+      2: [agent({ id: 9, name: 'windows-agent' })],
+    });
+    const first = renderApp('/agents');
+
+    await screen.findByText('linux-agent');
+    await first.user.click(chip(/^Windows/));
+    expect(first.router.state.location.search).toBe('?pool=DefaultCollection%2F2');
+    first.unmount();
+
+    renderApp('/agents?pool=DefaultCollection%2F2');
+    expect(await screen.findByRole('radio', { name: /^Windows/ })).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByText('windows-agent')).toBeInTheDocument();
+    expect(screen.queryByText('linux-agent')).not.toBeInTheDocument();
+  });
+
+  it('falls back to all pools with a note when the linked pool is gone', async () => {
+    board([pool({ poolId: 1, poolName: 'Linux' })], { 1: [agent({ name: 'linux-agent' })] });
+    renderApp('/agents?pool=DefaultCollection%2F99');
+
     expect(
-      within(screen.getByRole('button', { name: /Linux/ })).queryByText('Selected'),
-    ).not.toBeInTheDocument();
+      await screen.findByText('The pool in the link is no longer listed, so all pools are shown.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^All/ })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('switches between pools and back again without getting stuck', async () => {
@@ -264,14 +321,53 @@ describe('agents page', () => {
     const { user } = renderApp('/agents');
 
     await screen.findByText('linux-01');
-    await user.click(screen.getByRole('button', { name: /Linux/ }));
-    await user.click(screen.getByRole('button', { name: /Windows/ }));
+    await user.click(chip(/^Linux/));
+    await user.click(chip(/^Windows/));
     expect(await screen.findByText('windows-03')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Linux/ }));
+    await user.click(chip(/^Linux/));
 
     expect(await screen.findByText('linux-02')).toBeInTheDocument();
     expect(screen.queryByText('windows-01')).not.toBeInTheDocument();
   }, 10_000);
+
+  it('shows 25 agents per page with paging that resets when the filter changes', async () => {
+    const many = Array.from({ length: 30 }, (_, index) =>
+      agent({ id: index + 1, name: `agent-${String(index + 1).padStart(2, '0')}` }),
+    );
+    board([pool({ total: 30 })], { 1: many });
+    const { user } = renderApp('/agents');
+
+    await screen.findByText('agent-01');
+    expect(rowNames()).toHaveLength(25);
+    expect(screen.getByText('1–25 of 30')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(rowNames()).toEqual(['agent-26', 'agent-27', 'agent-28', 'agent-29', 'agent-30']);
+    expect(screen.getByText('26–30 of 30')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('Filter agents by name'), 'agent-0');
+    expect(rowNames()[0]).toBe('agent-01');
+    expect(screen.queryByRole('navigation', { name: 'Agent pages' })).not.toBeInTheDocument();
+  });
+
+  it('goes back to the first page when a filter still spans several pages', async () => {
+    const many = Array.from({ length: 60 }, (_, index) =>
+      agent({ id: index + 1, name: `agent-${String(index + 1).padStart(2, '0')}` }),
+    );
+    board([pool({ total: 60 })], { 1: many });
+    const { user } = renderApp('/agents');
+
+    await screen.findByText('agent-01');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(rowNames()[0]).toBe('agent-26');
+
+    // Still 60 matches, so only an explicit reset brings back the first page.
+    await user.type(screen.getByLabelText('Filter agents by name'), 'agent-');
+
+    expect(rowNames()[0]).toBe('agent-01');
+    expect(screen.getByText('1–25 of 60')).toBeInTheDocument();
+  });
 
   it('sorts by a column and says which way', async () => {
     board([pool({ total: 3 })], {
@@ -308,26 +404,89 @@ describe('agents page', () => {
     expect(rowNames()).toEqual(['deploy-01']);
   });
 
-  it('marks agents on another version and counts them on the card', async () => {
-    board([pool({ total: 3, driftedAgents: 2 })], {
+  it("marks agents on another version against their own pool's baseline and counts them", async () => {
+    board(
+      [
+        pool({ poolId: 1, poolName: 'Linux', total: 3, driftedAgents: 2, baselineVersion: '3.230.0' }),
+        pool({ poolId: 2, poolName: 'Windows', total: 2, driftedAgents: 1, baselineVersion: '3.225.0' }),
+      ],
+      {
+        1: [
+          agent({ id: 1, name: 'level' }),
+          agent({ id: 2, name: 'behind', version: '3.229.0', versionDrift: 'older' }),
+          agent({ id: 3, name: 'ahead', version: '3.231.0', versionDrift: 'newer' }),
+        ],
+        2: [
+          agent({ id: 4, name: 'win-level', version: '3.225.0' }),
+          agent({ id: 5, name: 'win-ahead', version: '3.226.0', versionDrift: 'newer' }),
+        ],
+      },
+    );
+    const { user } = renderApp('/agents');
+
+    expect(await screen.findByText('3 on another version')).toBeInTheDocument();
+    expect(screen.getByText('Older than 3.230.0')).toBeInTheDocument();
+    expect(screen.getByText('Newer than 3.230.0')).toBeInTheDocument();
+    expect(screen.getByText('Newer than 3.225.0')).toBeInTheDocument();
+
+    await user.click(chip(/^Linux/));
+    expect(await screen.findByText('2 on another version')).toBeInTheDocument();
+  });
+
+  it('draws the capacity donut with a label and a legend that give the same numbers', async () => {
+    board([pool({ total: 5 })], {
       1: [
-        agent({ id: 1, name: 'level' }),
-        agent({ id: 2, name: 'behind', version: '3.229.0', versionDrift: 'older' }),
-        agent({ id: 3, name: 'ahead', version: '3.231.0', versionDrift: 'newer' }),
+        agent({ id: 1, name: 'a', busy: true }),
+        agent({ id: 2, name: 'b', busy: true }),
+        agent({ id: 3, name: 'c' }),
+        agent({ id: 4, name: 'd', status: 'offline' }),
+        agent({ id: 5, name: 'e', enabled: false }),
       ],
     });
     renderApp('/agents');
 
-    expect(await screen.findByText('2 on another version')).toBeInTheDocument();
-    expect(await screen.findByText('Older than 3.230.0')).toBeInTheDocument();
-    expect(screen.getByText('Newer than 3.230.0')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('img', {
+        name: 'Agent capacity for all pools: 5 agents, 2 busy, 1 idle, 1 offline, 1 disabled',
+      }),
+    ).toBeInTheDocument();
+    const legend = within(screen.getByRole('list', { name: 'Agents by state' }));
+    expect(legend.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Busy2',
+      'Idle1',
+      'Offline1',
+      'Disabled1',
+    ]);
   });
 
-  it('says when a pool has no agents', async () => {
+  it('draws one state as a full ring and names the chosen pool', async () => {
+    board([pool({ poolId: 1, poolName: 'Linux', total: 2 }), pool({ poolId: 2, poolName: 'Windows' })], {
+      1: [agent({ id: 1, name: 'a' }), agent({ id: 2, name: 'b' })],
+      2: [agent({ id: 3, name: 'c', busy: true })],
+    });
+    renderApp('/agents?pool=DefaultCollection%2F1');
+
+    expect(
+      await screen.findByRole('img', {
+        name: 'Agent capacity for Linux: 2 agents, 0 busy, 2 idle, 0 offline, 0 disabled',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('says when there are no agents, without a donut', async () => {
     board([pool({ total: 0, online: 0, idle: 0 })], { 1: [] });
     renderApp('/agents');
 
-    expect(await screen.findByText('No agents in this pool.')).toBeInTheDocument();
+    expect(await screen.findByText('No agents in any pool.')).toBeInTheDocument();
+    expect(screen.getByText('No agents to show.')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: /^Agent capacity/ })).not.toBeInTheDocument();
+  });
+
+  it('marks the capacity Live when the collector is ok', async () => {
+    board([pool()], { 1: [agent()] });
+    renderApp('/agents');
+
+    expect(await screen.findByText('Live')).toBeInTheDocument();
   });
 
   it.each([
@@ -341,6 +500,8 @@ describe('agents page', () => {
 
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(await screen.findByText('still-shown')).toBeInTheDocument();
+    expect(screen.getByText('Stale')).toBeInTheDocument();
+    expect(screen.queryByText('Live')).not.toBeInTheDocument();
   });
 
   it('follows the connection chosen in the header', async () => {
@@ -373,14 +534,15 @@ describe('agents page', () => {
   });
 
   it('is accessible with data', async () => {
-    board([pool({ total: 2, driftedAgents: 1 })], {
+    board([pool({ total: 2, driftedAgents: 1, offline: 1 }), pool({ poolId: 2, poolName: 'Windows' })], {
       1: [
         agent({ id: 1, name: 'agent-01' }),
-        agent({ id: 2, name: 'agent-02', version: '3.229.0', versionDrift: 'older' }),
+        agent({ id: 2, name: 'agent-02', version: '3.229.0', versionDrift: 'older', status: 'offline' }),
       ],
     });
     renderApp('/agents');
     await screen.findByText('agent-02');
+    await screen.findByRole('img', { name: /^Agent capacity/ });
 
     const results = await axe.run(document.body, {
       resultTypes: ['violations'],

@@ -71,6 +71,43 @@ public sealed class OpsQueries(AdoPulseDbContext db, CollectorStatusQuery collec
         return new AgentsResponse(profile.Id, collection, poolId, asOf, baseline, agents);
     }
 
+    public async Task<AllAgentsResponse> AllAgentsAsync(ConnectionProfile profile, IReadOnlyList<string> collections, CancellationToken cancellationToken)
+    {
+        var statuses = (await collector.GetAsync(cancellationToken))
+            .Where(status => status.ProfileId == profile.Id && status.Job == AgentsJob.JobName)
+            .ToList();
+        var freshness = new List<CollectionFreshness>();
+        var agents = new List<PooledAgentSummary>();
+        foreach (var collection in collections)
+        {
+            var asOf = await LatestCaptureAsync(profile.Id, collection, cancellationToken);
+            var status = statuses.FirstOrDefault(candidate => candidate.Collection == collection);
+            freshness.Add(new CollectionFreshness(collection, asOf, status?.State ?? "never"));
+            if (asOf is null)
+            {
+                continue;
+            }
+
+            var snapshots = await Latest(profile.Id, collection, asOf.Value).ToListAsync(cancellationToken);
+            foreach (var pool in snapshots.GroupBy(agent => agent.PoolId))
+            {
+                var baseline = VersionDrift.Baseline(pool.Select(agent => agent.Version));
+                agents.AddRange(pool.Select(agent => new PooledAgentSummary(
+                    collection, agent.PoolId, agent.PoolName,
+                    agent.AgentId, agent.AgentName, agent.Status, agent.Enabled, agent.Busy, agent.Version, agent.CapturedAt,
+                    agent.CurrentJobName, agent.CurrentRunName, agent.CurrentJobStartedAt,
+                    agent.LastJobResult, agent.LastJobFinishedAt, agent.StatusChangedAt,
+                    VersionDrift.Compare(agent.Version, baseline))));
+            }
+        }
+        var sorted = agents
+            .OrderBy(agent => agent.PoolName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(agent => agent.Collection, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(agent => agent.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return new AllAgentsResponse(profile.Id, freshness, sorted);
+    }
+
     public async Task<QueueResponse> QueueAsync(ConnectionProfile profile, IReadOnlyList<string> collections, CancellationToken cancellationToken)
     {
         var freshness = await QueueFreshnessAsync(profile, collections, cancellationToken);

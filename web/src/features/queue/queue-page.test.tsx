@@ -4,7 +4,7 @@ import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import type { CollectionFreshness } from '@/features/ops/api';
-import { minutesAgo, problem, server, viewerUser } from '@/test/msw';
+import { minutesAgo, pool as agentPool, problem, server, viewerUser } from '@/test/msw';
 import { renderApp } from '@/test/render-app';
 
 import type { PoolQueue, WaitSlice, WaitsResponse } from './api';
@@ -67,11 +67,27 @@ function queueBoard(
   pools: PoolQueue[],
   waitsBody: WaitsResponse | ((url: URL) => WaitsResponse) = waits(),
   freshness: Freshness[] = [fresh()],
+  offlineByPool: Record<number, number> = {},
 ) {
   const waitRequests: URL[] = [];
   server.use(
     http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
     http.get('*/api/ops/queue', () => HttpResponse.json({ connectionId, freshness, pools })),
+    // The agents' pools, for the chips' offline marks.
+    http.get('*/api/ops/pools', () =>
+      HttpResponse.json({
+        connectionId,
+        freshness,
+        pools: pools.map((candidate) =>
+          agentPool({
+            collection: candidate.collection,
+            poolId: candidate.poolId,
+            poolName: candidate.poolName,
+            offline: offlineByPool[candidate.poolId] ?? 0,
+          }),
+        ),
+      }),
+    ),
     http.get('*/api/ops/queue/waits', ({ request }) => {
       const url = new URL(request.url);
       waitRequests.push(url);
@@ -221,16 +237,45 @@ describe('queue page', () => {
     expect(screen.getByRole('button', { name: '7d' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('narrows the chart to one pool', async () => {
+  it('narrows the chart to the pool chosen with the chips, and keeps it in the address', async () => {
     const requests = queueBoard([poolQueue(), poolQueue({ poolId: 2, poolName: 'Windows' })]);
-    const { user } = renderApp('/queue');
+    const { user, router } = renderApp('/queue');
 
-    await user.selectOptions(await screen.findByLabelText('Pool'), 'Windows');
+    await user.click(await screen.findByRole('radio', { name: /^Windows/ }));
 
     await waitFor(() => {
       expect(requests.at(-1)?.searchParams.get('poolId')).toBe('2');
     });
     expect(requests.at(-1)?.searchParams.get('collection')).toBe('DefaultCollection');
+    expect(router.state.location.search).toBe('?pool=DefaultCollection%2F2');
+    expect(screen.getByRole('heading', { name: 'Wait time: Windows' })).toBeInTheDocument();
+  });
+
+  it('counts queued jobs on the chips and marks pools with offline agents', async () => {
+    queueBoard(
+      [poolQueue({ queued: 3 }), poolQueue({ poolId: 2, poolName: 'Windows', queued: 1 })],
+      waits(),
+      [fresh()],
+      { 2: 2 },
+    );
+    renderApp('/queue');
+
+    expect(await screen.findByRole('radio', { name: 'All, 4 queued' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('radio', { name: 'Linux, 3 queued' })).toBeInTheDocument();
+    expect(await screen.findByRole('radio', { name: 'Windows, 1 queued, 2 offline' })).toBeInTheDocument();
+  });
+
+  it('opens on the pool named in the address', async () => {
+    const requests = queueBoard([poolQueue(), poolQueue({ poolId: 2, poolName: 'Windows' })]);
+    renderApp('/queue?pool=DefaultCollection%2F2');
+
+    expect(await screen.findByRole('radio', { name: /^Windows/ })).toHaveAttribute('aria-checked', 'true');
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get('poolId')).toBe('2');
+    });
   });
 
   it('says when no jobs were assigned in the range', async () => {

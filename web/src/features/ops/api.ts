@@ -57,6 +57,20 @@ export const agentsResponseSchema = z.object({
   agents: z.array(agentSummarySchema),
 });
 
+export const pooledAgentSchema = agentSummarySchema.extend({
+  collection: z.string(),
+  poolId: z.number(),
+  poolName: z.string(),
+});
+
+export const allAgentsResponseSchema = z.object({
+  connectionId: z.uuid(),
+  freshness: z.array(collectionFreshnessSchema),
+  agents: z.array(pooledAgentSchema),
+});
+
+export type PooledAgent = z.infer<typeof pooledAgentSchema>;
+export type AllAgentsResponse = z.infer<typeof allAgentsResponseSchema>;
 export type CollectionFreshness = z.infer<typeof collectionFreshnessSchema>;
 export type PoolsResponse = z.infer<typeof poolsResponseSchema>;
 export type PoolSummary = z.infer<typeof poolSummarySchema>;
@@ -90,22 +104,14 @@ export function usePools(connectionId: string | undefined, collection?: string) 
   });
 }
 
-/** One pool's agents (GET /api/ops/pools/{poolId}/agents). */
-export function usePoolAgents(
-  connectionId: string | undefined,
-  poolId: number | undefined,
-  collection?: string,
-) {
+/** Every agent with its pool (GET /api/ops/agents, F-036): one request however many pools there are. */
+export function useAllAgents(connectionId: string | undefined) {
   return useQuery({
-    queryKey: ['ops', 'agents', connectionId, poolId, collection],
+    queryKey: ['ops', 'all-agents', connectionId],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/ops/pools/${String(poolId)}/agents?${query({ connectionId, collection })}`, {
-        schema: agentsResponseSchema,
-        signal,
-      }),
-    enabled: connectionId !== undefined && poolId !== undefined,
+      apiRequest(`/api/ops/agents?${query({ connectionId })}`, { schema: allAgentsResponseSchema, signal }),
+    enabled: connectionId !== undefined,
     refetchInterval: 15_000,
-    // Data loaded in the last 10 seconds is reused, so switching back and forth does not refetch.
     staleTime: 10_000,
   });
 }

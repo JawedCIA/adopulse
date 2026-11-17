@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
+import { usePools } from '@/features/ops/api';
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import { poolKey, usePoolChoice } from '@/features/ops/pool-choice';
+import { PoolChips } from '@/features/ops/pool-chips';
 
 import {
   useQueue,
@@ -39,10 +42,6 @@ const sliceText: Record<number, string> = {
   3600: 'hour',
   21600: '6 hours',
 };
-
-function poolKey(pool: { collection: string; poolId: number }): string {
-  return `${pool.collection}/${String(pool.poolId)}`;
-}
 
 /**
  * The queue board (F-031) for the connection chosen in the header: jobs queued and running per pool,
@@ -98,6 +97,12 @@ export function QueuePage() {
 function Board({ connectionId, data }: { connectionId: string; data: QueueResponse }) {
   const neverCollected = data.freshness.every((freshness) => freshness.asOf === null);
   const several = data.freshness.length > 1;
+  const { selected, pool, missing, choose } = usePoolChoice(data.pools);
+  // Offline agents per pool, for the chips' warning marks; shared with the Agents page's query.
+  const agentPools = usePools(connectionId);
+  const offline = new Map(
+    (agentPools.data?.pools ?? []).map((candidate) => [poolKey(candidate), candidate.offline]),
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -117,6 +122,28 @@ function Board({ connectionId, data }: { connectionId: string; data: QueueRespon
         )
       ) : (
         <>
+          <PoolChips
+            pools={data.pools.map((candidate) => {
+              const down = offline.get(poolKey(candidate)) ?? 0;
+              return {
+                collection: candidate.collection,
+                poolId: candidate.poolId,
+                poolName: candidate.poolName,
+                count: candidate.queued,
+                countLabel: `${String(candidate.queued)} queued`,
+                warning: down > 0 ? `${String(down)} offline` : undefined,
+              };
+            })}
+            allCount={data.pools.reduce((total, candidate) => total + candidate.queued, 0)}
+            allCountLabel={`${String(data.pools.reduce((total, candidate) => total + candidate.queued, 0))} queued`}
+            selected={selected}
+            onSelect={choose}
+          />
+          {missing ? (
+            <p role="status" className="text-sm text-muted-foreground">
+              The pool in the link is no longer listed, so all pools are shown.
+            </p>
+          ) : null}
           <section aria-labelledby="queue-now" className="flex flex-col gap-3">
             <h2 id="queue-now" className="text-lg font-semibold">
               Now
@@ -129,7 +156,7 @@ function Board({ connectionId, data }: { connectionId: string; data: QueueRespon
               ))}
             </ul>
           </section>
-          <Waits connectionId={connectionId} pools={data.pools} showCollection={several} />
+          <Waits connectionId={connectionId} pool={pool} />
         </>
       )}
     </div>
@@ -165,20 +192,9 @@ function PoolCard({ pool, showCollection }: { pool: PoolQueue; showCollection: b
   );
 }
 
-function Waits({
-  connectionId,
-  pools,
-  showCollection,
-}: {
-  connectionId: string;
-  pools: PoolQueue[];
-  showCollection: boolean;
-}) {
+function Waits({ connectionId, pool }: { connectionId: string; pool: PoolQueue | undefined }) {
   const [range, setRange] = useState<WaitRange>('24h');
-  const [chosen, setChosen] = useState('');
   const [asTable, setAsTable] = useState(false);
-  // A pool that has gone away falls back to all pools.
-  const pool = pools.find((candidate) => poolKey(candidate) === chosen);
   const waits = useQueueWaits(connectionId, range, pool);
 
   return (
@@ -186,7 +202,7 @@ function Waits({
       <section aria-labelledby="queue-waits" className="flex flex-col gap-4 p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="queue-waits" className="text-lg font-semibold">
-            Wait time
+            {pool === undefined ? 'Wait time' : `Wait time: ${pool.poolName}`}
           </h2>
           <div className="flex flex-wrap items-center gap-3">
             <div role="group" aria-label="Range" className="flex gap-1">
@@ -204,23 +220,6 @@ function Waits({
                 </Button>
               ))}
             </div>
-            <label className="flex items-center gap-2 text-sm">
-              <span>Pool</span>
-              <select
-                value={pool === undefined ? '' : poolKey(pool)}
-                onChange={(event) => {
-                  setChosen(event.target.value);
-                }}
-                className="h-9 rounded-md border border-control-border bg-surface px-2 text-sm"
-              >
-                <option value="">All pools</option>
-                {pools.map((candidate) => (
-                  <option key={poolKey(candidate)} value={poolKey(candidate)}>
-                    {showCollection ? `${candidate.poolName} (${candidate.collection})` : candidate.poolName}
-                  </option>
-                ))}
-              </select>
-            </label>
             <Button
               size="sm"
               variant="outline"

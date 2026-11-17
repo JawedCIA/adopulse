@@ -938,11 +938,11 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [x] States, each with a test: no connection chosen (pointing to Settings), not collected yet, loading, error with retry, empty pool, data, and stale (collector late or failing: a banner with the data's age and the collector state, while the last data stays visible)
   - [x] With the dev stack and the mock connection added, the API through the dev proxy reports the mock's 2 pools and 18 agents with jobs filled in, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
-  - test: web/src/features/agents/agents-page.test.tsx::shows one card per pool with its counts and selects the first
-  - test: web/src/features/agents/agents-page.test.tsx::groups pools by collection when the connection has several
-  - test: web/src/features/agents/agents-page.test.tsx::switches to another pool when its card is chosen
-  - test: web/src/features/agents/agents-page.test.tsx::highlights only the chosen pool card
-  - test: web/src/features/agents/agents-page.test.tsx::reuses a pool seen moments ago instead of fetching it again
+  - test: web/src/features/agents/agents-page.test.tsx::shows a chip per pool sorted by name with its agent count, and All by default
+  - test: web/src/features/agents/agents-page.test.tsx::groups the chips by collection when the connection has several
+  - test: web/src/features/agents/agents-page.test.tsx::shows every pool with a Pool column under All, and one pool without it
+  - test: web/src/features/agents/agents-page.test.tsx::moves the choice with the arrow keys, keeping only the chosen chip in the tab order
+  - test: web/src/features/agents/agents-page.test.tsx::switching pools makes no new request: one list serves every pool
   - test: web/src/features/agents/agents-page.test.tsx::switches between pools and back again without getting stuck
   - test: web/src/features/agents/agents-page.test.tsx::follows the connection chosen in the header
   - test: tests/AdoPulse.Collector.Tests/AgentsJobTests.cs::The_current_job_the_last_job_and_the_status_change_are_kept
@@ -957,20 +957,20 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/AdoPulse.Api.Tests/Ops/VersionDriftTests.cs::Versions_compare_number_by_number_not_as_text
   - test: tests/AdoPulse.Api.Tests/Ops/VersionDriftTests.cs::Each_agent_is_older_newer_or_level_with_the_baseline
   - test: tests/AdoPulse.Api.Tests/Ops/VersionDriftTests.cs::A_pool_with_no_readable_versions_has_no_baseline
-  - test: web/src/features/agents/agents-page.test.tsx::shows the chosen pool's agents with their job, last result, and time offline
+  - test: web/src/features/agents/agents-page.test.tsx::shows the agents' job, last result, and time offline
   - test: web/src/features/agents/agents-page.test.tsx::sorts by a column and says which way
   - test: web/src/features/agents/agents-page.test.tsx::filters the agents by name
   - test: web/src/features/agents/agents-page.test.tsx::is accessible with data
-  - test: web/src/features/agents/agents-page.test.tsx::marks agents on another version and counts them on the card
+  - test: web/src/features/agents/agents-page.test.tsx::marks agents on another version against their own pool's baseline and counts them
   - test: web/src/features/agents/agents-page.test.tsx::asks Admins to add a connection when there is none
   - test: web/src/features/agents/agents-page.test.tsx::tells other users to ask an administrator for a connection
   - test: web/src/features/agents/agents-page.test.tsx::says when the agents have not been collected yet
   - test: web/src/features/agents/agents-page.test.tsx::shows a loading state while the pools load
   - test: web/src/features/agents/agents-page.test.tsx::shows an error with a retry that recovers
-  - test: web/src/features/agents/agents-page.test.tsx::says when a pool has no agents
+  - test: web/src/features/agents/agents-page.test.tsx::says when there are no agents, without a donut
   - test: web/src/features/agents/agents-page.test.tsx::warns when the collector is %s and keeps showing the last data
   - test: tests/devenv/dev-stack-check.sh::test_the_agents_board_shows_the_mock_pools_and_jobs
-- Notes: Criteria refined and approved 2026-11-16, including one dependency: @tanstack/react-table 8.21.3 (MIT; brings @tanstack/table-core 8.21.3, MIT). The user chose the mature 8.x line over 9.3.1, which adds three more packages (@tanstack/react-store, @tanstack/store, use-sync-external-store) for no gain here; a later move to 9.x would be its own feature. Live push instead of polling comes with F-026. Built 2026-11-16. Version drift is computed in the API, a change from the plan: the pool card's count needs every agent's version, so the pools and agents endpoints return the baseline, the drifted count, and each agent's older/newer. The user found a freeze in the browser when switching back to a pool already shown: the table passed TanStack Table 8 a new column-filter array on every render, and each recompute queued a page-index reset and another render. Fixed by a stable filter value, autoResetPageIndex off (no pagination), and a fresh table per pool; the cause was confirmed in TanStack Table's source, but jsdom does not reproduce the loop, so the user's browser check on 2026-11-16 is the evidence (a jsdom test was tried, passed with the bug present, and was removed). At the user's suggestion the chosen pool card is clearly highlighted (accent border, glow, tint, and a Selected label); data loaded in the last 10 seconds is reused when switching pools (the user saw many requests in DevTools; the cancelled ones there are abandoned loads and StrictMode's development-only double mount). One lint rule (react-hooks/incompatible-library) is disabled on one line with the reason: the React Compiler cannot memoize TanStack Table 8, and the app does not use the compiler. A mutation check broke seven rules (current job dropped, tie-break lowest, older/newer swapped, no Selected label, no reuse, late not warned, filter ignored); all were caught. tests/devenv/dev-stack-check.sh passed on 2026-11-16 with 2 pools, 18 agents, and agents with jobs.
+- Notes: Criteria refined and approved 2026-11-16, including one dependency: @tanstack/react-table 8.21.3 (MIT; brings @tanstack/table-core 8.21.3, MIT). The user chose the mature 8.x line over 9.3.1, which adds three more packages (@tanstack/react-store, @tanstack/store, use-sync-external-store) for no gain here; a later move to 9.x would be its own feature. Live push instead of polling comes with F-026. Built 2026-11-16. Version drift is computed in the API, a change from the plan: the pool card's count needs every agent's version, so the pools and agents endpoints return the baseline, the drifted count, and each agent's older/newer. The user found a freeze in the browser when switching back to a pool already shown: the table passed TanStack Table 8 a new column-filter array on every render, and each recompute queued a page-index reset and another render. Fixed by a stable filter value, autoResetPageIndex off (no pagination), and a fresh table per pool; the cause was confirmed in TanStack Table's source, but jsdom does not reproduce the loop, so the user's browser check on 2026-11-16 is the evidence (a jsdom test was tried, passed with the bug present, and was removed). At the user's suggestion the chosen pool card is clearly highlighted (accent border, glow, tint, and a Selected label); data loaded in the last 10 seconds is reused when switching pools (the user saw many requests in DevTools; the cancelled ones there are abandoned loads and StrictMode's development-only double mount). One lint rule (react-hooks/incompatible-library) is disabled on one line with the reason: the React Compiler cannot memoize TanStack Table 8, and the app does not use the compiler. A mutation check broke seven rules (current job dropped, tie-break lowest, older/newer swapped, no Selected label, no reuse, late not warned, filter ignored); all were caught. tests/devenv/dev-stack-check.sh passed on 2026-11-16 with 2 pools, 18 agents, and agents with jobs. Superseded in part by F-036 (2026-11-17): the clickable pool cards became pool chips with "All" as the default, and the per-pool agents request became one all-agents request; the evidence entries for those behaviours now point to the tests that prove the replacement behaviour.
 
 ## F-031: Queue depth and wait time
 - Status: done
@@ -1018,7 +1018,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: web/src/features/queue/queue-page.test.tsx::draws the wait chart with a label that says what it shows
   - test: web/src/features/queue/queue-page.test.tsx::shows the same numbers as a table on request
   - test: web/src/features/queue/queue-page.test.tsx::asks for the chosen range, 24 hours by default
-  - test: web/src/features/queue/queue-page.test.tsx::narrows the chart to one pool
+  - test: web/src/features/queue/queue-page.test.tsx::narrows the chart to the pool chosen with the chips, and keeps it in the address
   - test: web/src/features/queue/queue-page.test.tsx::has no serious accessibility violations with data
   - test: web/src/features/queue/wait-chart-options.test.ts::draws p50 solid and p95 dashed in the theme colors
   - test: web/src/features/queue/wait-chart-options.test.ts::plots each slice at its start and leaves empty slices as gaps
@@ -1037,7 +1037,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/devenv/dev-stack-check.sh::test_the_queue_shows_the_mock_pools_and_wait_times
   - review: the Queue page was offered for review in the dev stack preview at the UI checkpoint; the user approved closing with no changes requested (2026-11-17)
   - gate: ./verify.sh full mode VERIFIED (2026-11-17)
-- Notes: Criteria refined and approved 2026-11-17, including dependencies echarts 6.1.0 (Apache-2.0), zrender 6.1.0 (BSD-3-Clause), and tslib 2.3.0 (0BSD), which ships at run time inside the web bundle (ADR 0004 amended to cover that). The job requests route is not documented on Microsoft Learn for 7.0; it is used as the mock implements it (F-012) and stays an open question in docs/MOCK-ADO.md. The default mock scenario usually has free agents, so waits are short; the `large` scenario shows real queues. Security review 2026-11-17: no high or medium findings; low notes: the 7-day wait query loads the range's rows into memory (fine at expected volumes; pre-aggregate per slice if needed), the job requests list size on a real server is unknown (bounded by the response size cap), and pool names are not trimmed to their 256-character column (as in the agents job; matters for SQL Server, ADR 0005). Existing tests that assumed the agents job was the only job now scope to it or expect both jobs, with no assertion removed. Settings labels the new job "Queue". Mutation check 2026-11-17: 8 of 8 caught, after two tests were strengthened (every run must succeed when waits repeat; a job wait inside its own window but outside the queue window must be kept).
+- Notes: Criteria refined and approved 2026-11-17, including dependencies echarts 6.1.0 (Apache-2.0), zrender 6.1.0 (BSD-3-Clause), and tslib 2.3.0 (0BSD), which ships at run time inside the web bundle (ADR 0004 amended to cover that). The job requests route is not documented on Microsoft Learn for 7.0; it is used as the mock implements it (F-012) and stays an open question in docs/MOCK-ADO.md. The default mock scenario usually has free agents, so waits are short; the `large` scenario shows real queues. Security review 2026-11-17: no high or medium findings; low notes: the 7-day wait query loads the range's rows into memory (fine at expected volumes; pre-aggregate per slice if needed), the job requests list size on a real server is unknown (bounded by the response size cap), and pool names are not trimmed to their 256-character column (as in the agents job; matters for SQL Server, ADR 0005). Existing tests that assumed the agents job was the only job now scope to it or expect both jobs, with no assertion removed. Settings labels the new job "Queue". Mutation check 2026-11-17: 8 of 8 caught, after two tests were strengthened (every run must succeed when waits repeat; a job wait inside its own window but outside the queue window must be kept). Superseded in part by F-036 (2026-11-17): the Queue page's pool dropdown became pool chips kept in the address; the evidence entries for those behaviours now point to the tests that prove the replacement behaviour.
 
 ## F-032: Running pipelines with stage progress
 - Status: planned
@@ -1079,17 +1079,52 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Approved 2026-11-17, from the Ref/UIRef screenshots (slim dark icon rail with tooltips and badges). Adapted to the AdoPulse brand, not copied.
 
 ## F-036: Pool filter chips and pool capacity donut
-- Status: planned
+- Status: done
 - Phase: 3
 - Depends on: F-030, F-031
 - Acceptance:
-  - [ ] On the Agents and Queue pages, pool choice is a row of filter chips ("All" plus one chip per pool, each with its count: agents on Agents, queued jobs on Queue), keyboard-usable as a single-choice group (radio semantics), wrapping on small screens; with several collections the chips are grouped by collection
-  - [ ] The Agents page has a capacity donut for the chosen pool, or all pools: busy, idle, offline, and disabled agents with the total in the middle and a "Live" or stale badge from the pool's freshness; built with Apache ECharts (the existing modular wrapper, plus the pie chart module; no new package)
-  - [ ] Beside the donut, a legend list with each state's count and a small bar; the donut has a text label and the legend is the text equivalent; status colors follow docs/CONVENTIONS.md and are never the only signal
-  - [ ] States, each with a test: no agents, one state only (a full ring), data, and stale; chip selection changes the agents table, the donut, and on Queue the wait chart request
-  - [ ] axe-clean in both themes; the user reviews the page as the UI checkpoint
+  - [x] On the Agents and Queue pages, pool choice is a row of filter chips: "All" plus one chip per pool sorted by name, each with its count (agents on Agents, queued jobs on Queue), and a warning mark (icon and text, not color alone) on pools with offline agents; keyboard-usable as a single-choice group (radio semantics), wrapping on small screens, grouped by collection when there are several. The choice is kept in the address (`?pool=Collection/Id`), so a reload or a shared link keeps it; a pool that no longer exists falls back to "All" with a short note
+  - [x] On Agents the chips replace the clickable pool cards and "All" is the default. `GET /api/ops/agents?connectionId=&collection=` (Viewer; ETag and compression; field errors and 404 as the other Ops endpoints) returns every agent of the latest snapshot with its collection, pool id, and pool name and the same fields as the pool agents endpoint, version drift judged within each agent's own pool; the agent table for "All" has a Pool column, and the table shows 25 rows per page with paging controls, keeping sort and name filter
+  - [x] The Agents page has a capacity donut for the chosen pool or all pools: busy, idle, offline, and disabled agents with the total in the middle and a "Live" or stale badge from the freshness of the chosen pool's collection; built with the existing ECharts wrapper plus the pie chart module (no new package); the version drift count from the old pool cards is shown beside it
+  - [x] Beside the donut, a legend list with each state's count and a small bar; the donut has a text label and the legend is its text equivalent; the state colors come from theme tokens, are checked for color-blind separation and contrast in both themes, and are never the only signal
+  - [x] States, each with a test: no agents, one state only (a full ring), data, and stale; choosing a chip changes the agent table, the donut, and on Queue the wait chart request; the address keeps the choice
+  - [x] axe-clean in both themes; the user reviews both pages as the UI checkpoint
 - Evidence:
-- Notes: Approved 2026-11-17, from the Ref/UIRef screenshots ("Shift coverage" donut and filter chips with counts). Replaces the Queue page's pool dropdown from F-031.
+  - test: web/src/features/agents/agents-page.test.tsx::shows a chip per pool sorted by name with its agent count, and All by default
+  - test: web/src/features/agents/agents-page.test.tsx::moves the choice with the arrow keys, keeping only the chosen chip in the tab order
+  - test: web/src/features/agents/agents-page.test.tsx::groups the chips by collection when the connection has several
+  - test: web/src/features/agents/agents-page.test.tsx::keeps the chosen pool in the address and reads it back
+  - test: web/src/features/agents/agents-page.test.tsx::falls back to all pools with a note when the linked pool is gone
+  - test: web/src/features/queue/queue-page.test.tsx::counts queued jobs on the chips and marks pools with offline agents
+  - test: web/src/features/queue/queue-page.test.tsx::narrows the chart to the pool chosen with the chips, and keeps it in the address
+  - test: web/src/features/queue/queue-page.test.tsx::opens on the pool named in the address
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Every_agent_of_the_latest_snapshot_comes_with_its_pool
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Version_drift_is_judged_within_each_agents_own_pool
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::The_collection_filter_limits_agents_to_one_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::With_no_data_yet_the_list_is_empty
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Bad_input_is_a_field_error_and_an_unknown_connection_is_404
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Viewers_may_read_with_an_etag_and_anonymous_requests_are_refused
+  - test: web/src/features/agents/agents-page.test.tsx::shows every pool with a Pool column under All, and one pool without it
+  - test: web/src/features/agents/agents-page.test.tsx::switching pools makes no new request: one list serves every pool
+  - test: web/src/features/agents/agents-page.test.tsx::shows 25 agents per page with paging that resets when the filter changes
+  - test: web/src/features/agents/agents-page.test.tsx::goes back to the first page when a filter still spans several pages
+  - test: web/src/features/agents/agents-page.test.tsx::marks agents on another version against their own pool's baseline and counts them
+  - test: web/src/features/agents/agents-page.test.tsx::shows an error with a retry when the agent list fails
+  - test: web/src/features/agents/agents-page.test.tsx::draws the capacity donut with a label and a legend that give the same numbers
+  - test: web/src/features/agents/capacity-options.test.ts::gives each agent one state: disabled, then offline, then busy, otherwise idle
+  - test: web/src/features/agents/capacity-options.test.ts::draws a ring with one slice per state in a fixed order and the theme colors
+  - test: web/src/features/agents/capacity-options.test.ts::leaves out empty states, so one state alone is a full ring
+  - test: web/src/features/agents/capacity-options.test.ts::separates slices with a gap in the surface color and draws its tooltip inside the chart
+  - test: web/src/features/agents/agents-page.test.tsx::draws one state as a full ring and names the chosen pool
+  - test: web/src/features/agents/agents-page.test.tsx::says when there are no agents, without a donut
+  - test: web/src/features/agents/agents-page.test.tsx::marks the capacity Live when the collector is ok
+  - test: web/src/features/agents/agents-page.test.tsx::warns when the collector is %s and keeps showing the last data
+  - test: web/src/features/agents/agents-page.test.tsx::is accessible with data
+  - test: web/src/features/queue/queue-page.test.tsx::has no serious accessibility violations with data
+  - test: tests/devenv/dev-stack-check.sh::test_all_agents_come_in_one_request
+  - review: both pages were offered for review in the dev stack preview on the large mock scenario (3 pools, 200 agents); the user approved closing (2026-11-17)
+  - gate: ./verify.sh full mode VERIFIED (2026-11-17)
+- Notes: Approved 2026-11-17, from the Ref/UIRef screenshots ("Shift coverage" donut and filter chips with counts). Refined at start for the expected scale (about 20 pools of at least 20 agents): one all-agents endpoint instead of a request per pool, chips instead of pool cards, a paged table. Replaces the Queue page's pool dropdown from F-031. Built 2026-11-17: the donut counts each agent once (disabled, then offline, then busy, otherwise idle), because the per-pool counts overlap; offline red and busy teal are in the color-blind floor band in dark mode, so they never touch on the ring and the legend carries the numbers as text. The address is read through useLocation and useNavigate, because useSearchParams bundles an external polyfill address in an error message that the build check refuses. Mutation check: 9 of 9 caught after two tests were strengthened (paging reset with a filter that still spans pages; pool order by name, not id). Security review: no findings. Follow-up worth considering: the main bundle is over 500 kB (mostly ECharts); code-splitting the chart pages would shrink the first load.
 
 ## F-037: Overview with live platform flow and health checklist
 - Status: planned
@@ -1104,6 +1139,17 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] States, each with a test: no connection, not collected yet, loading, error with retry, partial data (stages whose feature has no data show "Not collected yet"), data, and stale; axe-clean in both themes; the user reviews the page as the UI checkpoint
 - Evidence:
 - Notes: Approved 2026-11-17, from the Ref/UIRef screenshots ("Live Flow" system map with animated connectors, outcome checklist, and KPI bars). Adapted to the AdoPulse brand and to real collected data only, not copied. "System Layer" chips (Build & Release, Code, Work & Tests, Platform) are left for when F-040 to F-051 add those areas. Suggested order: F-036, F-035, F-032, F-033, F-034, then F-037.
+
+## F-038: Filter agents by capacity state
+- Status: planned
+- Phase: 3
+- Depends on: F-036
+- Acceptance:
+  - [ ] Choosing a state in the capacity legend (or its donut slice) filters the agent table to agents in that state, using the same state rule as the donut (disabled, then offline, then busy, otherwise idle); choosing it again clears it
+  - [ ] It combines with the pool chip and the name filter, and is kept in the address (`?state=busy|idle|offline|disabled`); an unknown value is ignored
+  - [ ] The legend rows are toggle buttons (aria-pressed); the table heading names the state, a clear button removes it, and an empty result says so ("No busy agents in this pool."); keyboard-usable and axe-clean in both themes
+- Evidence:
+- Notes: Suggested by the user while reviewing F-036 (2026-11-17) and kept as a later enhancement, after the main features.
 
 # Phase 4 and later (refine at start)
 

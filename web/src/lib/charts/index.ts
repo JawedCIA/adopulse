@@ -1,11 +1,11 @@
 // Apache ECharts from modular imports (AGENTS.md stack): only the pieces the charts use, so the bundle
 // carries no unused chart types. SVG rendering keeps text crisp and scales with the page.
-import { LineChart } from 'echarts/charts';
+import { LineChart, PieChart } from 'echarts/charts';
 import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components';
 import * as echarts from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
 
-echarts.use([LineChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
+echarts.use([LineChart, PieChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
 
 export { echarts };
 export type { EChartsCoreOption as ChartOptions } from 'echarts/core';

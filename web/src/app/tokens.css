@@ -28,6 +28,9 @@
   /* Chart series (F-031), checked for color-blind separation and contrast against the surface. */
   --app-chart-1: #00876a;
   --app-chart-2: #4c58d9;
+  /* F-036 agent states: offline, and a neutral for disabled (3.7:1 against the surface). */
+  --app-chart-3: #c2352b;
+  --app-chart-neutral: #858399;
   --app-warning: #945800;
   --app-failure: #c2352b;
 
@@ -62,6 +65,8 @@
   --app-indigo: #6475ff;
   --app-chart-1: #0ea982;
   --app-chart-2: #6475ff;
+  --app-chart-3: #e5534b;
+  --app-chart-neutral: #7c80a8;
   --app-warning: #f5b544;
   --app-failure: #ff6b6b;
 

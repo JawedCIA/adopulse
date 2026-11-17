@@ -74,3 +74,29 @@ public sealed record WaitsResponse(
     double? P95Seconds,
     IReadOnlyList<CollectionFreshness> Freshness,
     IReadOnlyList<WaitSlice> Slices);
+
+/// <summary>
+/// One agent of the latest snapshot with the pool it belongs to (F-036). Version drift is judged
+/// against the agent's own pool's baseline.
+/// </summary>
+public sealed record PooledAgentSummary(
+    string Collection,
+    int PoolId,
+    string PoolName,
+    int Id,
+    string Name,
+    string Status,
+    bool Enabled,
+    bool Busy,
+    string Version,
+    DateTimeOffset CapturedAt,
+    string? CurrentJobName,
+    string? CurrentRunName,
+    DateTimeOffset? CurrentJobStartedAt,
+    string? LastJobResult,
+    DateTimeOffset? LastJobFinishedAt,
+    DateTimeOffset? StatusChangedAt,
+    string? VersionDrift);
+
+/// <summary>GET /api/ops/agents: every agent, sorted by pool name and then agent name.</summary>
+public sealed record AllAgentsResponse(Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<PooledAgentSummary> Agents);

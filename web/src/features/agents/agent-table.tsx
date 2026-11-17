@@ -3,32 +3,48 @@ import {
   flexRender,
   getCoreRowModel,
   getFilteredRowModel,
+  getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
+  type PaginationState,
   type SortingState,
 } from '@tanstack/react-table';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 
+import { Button } from '@/components/ui/button';
+import type { PooledAgent } from '@/features/ops/api';
+import { poolKey } from '@/features/ops/pool-choice';
 import { inputClass } from '@/features/settings/form-field';
-import type { AgentSummary } from '@/features/ops/api';
 import { cn } from '@/lib/utils';
 
 import { durationSince, humanize } from './format';
 
-const column = createColumnHelper<AgentSummary>();
+const column = createColumnHelper<PooledAgent>();
 
-function statusLabel(agent: AgentSummary): string {
+/** Rows per page: a large pool, or all pools, can hold hundreds of agents. */
+export const PAGE_SIZE = 25;
+
+function statusLabel(agent: PooledAgent): string {
   return agent.enabled ? humanize(agent.status) : 'Disabled';
 }
 
-/** The table's columns; the version column marks drift against the pool's baseline version. */
-function columnsFor(baselineVersion: string | null) {
+/**
+ * The table's columns; the version column marks drift against the agent's own pool's baseline
+ * version. With several pools shown, a Pool column follows the agent's name.
+ */
+function columnsFor(baselines: Record<string, string | null>, showPool: boolean) {
+  const pool = column.accessor('poolName', {
+    id: 'pool',
+    header: 'Pool',
+    cell: (cell) => cell.getValue(),
+  });
   return [
     column.accessor('name', {
       header: 'Agent',
       cell: (cell) => <span className="font-medium">{cell.getValue()}</span>,
     }),
+    ...(showPool ? [pool] : []),
     column.accessor(statusLabel, {
       id: 'status',
       header: 'Status',
@@ -52,6 +68,7 @@ function columnsFor(baselineVersion: string | null) {
       header: 'Version',
       cell: (cell) => {
         const agent = cell.row.original;
+        const baselineVersion = baselines[poolKey(agent)] ?? null;
         return (
           <span className="flex flex-col">
             <span>{agent.version || '—'}</span>
@@ -130,13 +147,16 @@ function columnsFor(baselineVersion: string | null) {
 }
 
 type AgentTableProps = {
-  poolName: string;
-  agents: AgentSummary[];
-  baselineVersion: string | null;
+  /** What the table lists, for screen readers: "Linux agents", "Agents in all pools". */
+  caption: string;
+  agents: PooledAgent[];
+  /** Each pool's baseline version, by pool key. */
+  baselines: Record<string, string | null>;
+  showPool: boolean;
 };
 
-/** One pool's agents: sortable by each column, filterable by name. */
-export function AgentTable({ poolName, agents, baselineVersion }: AgentTableProps) {
+/** Agents of one pool or of all pools: sortable by each column, filterable by name, 25 per page. */
+export function AgentTable({ caption, agents, baselines, showPool }: AgentTableProps) {
   const filterId = useId();
   const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
   const [filter, setFilter] = useState('');
@@ -144,7 +164,9 @@ export function AgentTable({ poolName, agents, baselineVersion }: AgentTableProp
   // new array on every render made it recompute (and re-render) without end.
   const columnFilters = useMemo(() => [{ id: 'name', value: filter }], [filter]);
 
-  const columns = useMemo(() => columnsFor(baselineVersion), [baselineVersion]);
+  const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: PAGE_SIZE });
+
+  const columns = useMemo(() => columnsFor(baselines, showPool), [baselines, showPool]);
 
   // TanStack Table 8 returns functions React's compiler cannot memoize, so the compiler would skip this
   // component. The app does not use the compiler at build time, so this changes nothing at run time.
@@ -152,14 +174,25 @@ export function AgentTable({ poolName, agents, baselineVersion }: AgentTableProp
   const table = useReactTable({
     data: agents,
     columns,
-    state: { sorting, columnFilters },
+    state: { sorting, columnFilters, pagination },
     onSortingChange: setSorting,
+    onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
-    // There is no pagination; without this, every filter recompute queues a page reset and a re-render.
+    getPaginationRowModel: getPaginationRowModel(),
+    // The page is reset by hand when the filter changes; an automatic reset queues a re-render on every
+    // recompute and, with an unstable filter, never settles.
     autoResetPageIndex: false,
   });
+  const matching = table.getFilteredRowModel().rows.length;
+  const pageCount = Math.max(1, Math.ceil(matching / PAGE_SIZE));
+  // After a refresh with fewer agents, a page past the end shows the last page instead.
+  if (pagination.pageIndex >= pageCount) {
+    setPagination({ pageIndex: pageCount - 1, pageSize: PAGE_SIZE });
+  }
+  const first = matching === 0 ? 0 : pagination.pageIndex * PAGE_SIZE + 1;
+  const last = Math.min(matching, (pagination.pageIndex + 1) * PAGE_SIZE);
 
   return (
     <div className="flex flex-col gap-4">
@@ -173,12 +206,13 @@ export function AgentTable({ poolName, agents, baselineVersion }: AgentTableProp
           value={filter}
           onChange={(event) => {
             setFilter(event.target.value);
+            setPagination({ pageIndex: 0, pageSize: PAGE_SIZE });
           }}
         />
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-left text-sm">
-          <caption className="sr-only">{`${poolName} agents`}</caption>
+          <caption className="sr-only">{caption}</caption>
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id} className="border-b border-glass-border">
@@ -221,6 +255,33 @@ export function AgentTable({ poolName, agents, baselineVersion }: AgentTableProp
       </div>
       {table.getRowModel().rows.length === 0 && filter !== '' ? (
         <p className="text-sm text-muted-foreground">No agent names match the filter.</p>
+      ) : null}
+      {matching > PAGE_SIZE ? (
+        <nav aria-label="Agent pages" className="flex flex-wrap items-center justify-between gap-3 text-sm">
+          <p aria-live="polite">{`${String(first)}–${String(last)} of ${String(matching)}`}</p>
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!table.getCanPreviousPage()}
+              onClick={() => {
+                table.previousPage();
+              }}
+            >
+              Previous
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!table.getCanNextPage()}
+              onClick={() => {
+                table.nextPage();
+              }}
+            >
+              Next
+            </Button>
+          </div>
+        </nav>
       ) : null}
     </div>
   );

@@ -1,5 +1,5 @@
 import { Server } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
@@ -7,11 +7,13 @@ import { EmptyState } from '@/components/empty-state';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
-import { usePoolAgents, usePools, type PoolsResponse } from '@/features/ops/api';
+import { useAllAgents, usePools, type PoolsResponse } from '@/features/ops/api';
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import { poolKey, usePoolChoice } from '@/features/ops/pool-choice';
+import { PoolChips } from '@/features/ops/pool-chips';
 
 import { AgentTable } from './agent-table';
-import { PoolCards, poolKey } from './pool-cards';
+import { CapacityPanel } from './capacity-panel';
 
 const title = 'Agents';
 const summary = 'Agent health across every pool.';
@@ -68,9 +70,6 @@ export function AgentsPage() {
 }
 
 function Board({ connectionId, data }: { connectionId: string; data: PoolsResponse }) {
-  const [chosen, setChosen] = useState<string | undefined>();
-  const selectedPool = data.pools.find((pool) => poolKey(pool) === chosen) ?? data.pools[0];
-  const collections = data.freshness.map((freshness) => freshness.collection);
   const neverCollected = data.freshness.every((freshness) => freshness.asOf === null);
 
   return (
@@ -90,63 +89,90 @@ function Board({ connectionId, data }: { connectionId: string; data: PoolsRespon
           </EmptyState>
         )
       ) : (
-        <>
-          <PoolCards
-            pools={data.pools}
-            collections={collections}
-            selected={selectedPool === undefined ? undefined : poolKey(selectedPool)}
-            onSelect={setChosen}
-          />
-          {selectedPool === undefined ? null : (
-            <PoolAgents
-              // A fresh table per pool: never reuse one table across pools' lists.
-              key={poolKey(selectedPool)}
-              connectionId={connectionId}
-              collection={selectedPool.collection}
-              poolId={selectedPool.poolId}
-              poolName={selectedPool.poolName}
-            />
-          )}
-        </>
+        <PoolsView connectionId={connectionId} data={data} />
       )}
     </div>
   );
 }
 
-function PoolAgents({
-  connectionId,
-  collection,
-  poolId,
-  poolName,
-}: {
-  connectionId: string;
-  collection: string;
-  poolId: number;
-  poolName: string;
-}) {
-  const agents = usePoolAgents(connectionId, poolId, collection);
-  return (
-    <GlassCard>
-      <section aria-labelledby={`pool-${String(poolId)}-agents`} className="flex flex-col gap-4 p-6">
-        <h2 id={`pool-${String(poolId)}-agents`} className="text-lg font-semibold">{`${poolName} agents`}</h2>
-        {agents.isPending ? (
-          <Loading label={`Loading ${poolName} agents`} plain />
-        ) : agents.isError ? (
-          <ErrorPanel
-            message="This pool's agents could not be loaded."
-            onRetry={() => void agents.refetch()}
-            plain
-          />
-        ) : agents.data.agents.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No agents in this pool.</p>
-        ) : (
-          <AgentTable
-            poolName={poolName}
-            agents={agents.data.agents}
-            baselineVersion={agents.data.baselineVersion}
-          />
-        )}
-      </section>
-    </GlassCard>
+/** Pool chips, the chosen pools' capacity, and their agents (F-036). */
+function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsResponse }) {
+  const { selected, pool, missing, choose } = usePoolChoice(data.pools);
+  const all = useAllAgents(connectionId);
+  const baselines = useMemo(
+    () => Object.fromEntries(data.pools.map((candidate) => [poolKey(candidate), candidate.baselineVersion])),
+    [data.pools],
   );
+  const agents = useMemo(
+    () => (all.data?.agents ?? []).filter((agent) => pool === undefined || poolKey(agent) === poolKey(pool)),
+    [all.data, pool],
+  );
+  const chosenPools = pool === undefined ? data.pools : [pool];
+  const freshness = data.freshness.filter((entry) =>
+    chosenPools.some((candidate) => candidate.collection === entry.collection),
+  );
+  const scope = pool === undefined ? 'all pools' : pool.poolName;
+
+  return (
+    <>
+      <PoolChips
+        pools={data.pools.map((candidate) => ({
+          collection: candidate.collection,
+          poolId: candidate.poolId,
+          poolName: candidate.poolName,
+          count: candidate.total,
+          countLabel: agentCount(candidate.total),
+          warning: candidate.offline > 0 ? `${String(candidate.offline)} offline` : undefined,
+        }))}
+        allCount={data.pools.reduce((total, candidate) => total + candidate.total, 0)}
+        allCountLabel={agentCount(data.pools.reduce((total, candidate) => total + candidate.total, 0))}
+        selected={selected}
+        onSelect={choose}
+      />
+      {missing ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          The pool in the link is no longer listed, so all pools are shown.
+        </p>
+      ) : null}
+      {all.isPending ? (
+        <Loading label="Loading agents" />
+      ) : all.isError ? (
+        <ErrorPanel message="Agents could not be loaded." onRetry={() => void all.refetch()} />
+      ) : (
+        <>
+          <CapacityPanel
+            scope={scope}
+            agents={agents}
+            freshness={freshness}
+            driftedAgents={chosenPools.reduce((total, candidate) => total + candidate.driftedAgents, 0)}
+          />
+          <GlassCard>
+            <section aria-labelledby="agents-heading" className="flex flex-col gap-4 p-6">
+              <h2 id="agents-heading" className="text-lg font-semibold">
+                {pool === undefined ? 'All agents' : `${pool.poolName} agents`}
+              </h2>
+              {agents.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  {pool === undefined ? 'No agents in any pool.' : 'No agents in this pool.'}
+                </p>
+              ) : (
+                <AgentTable
+                  // A fresh table per choice: never reuse one table's paging across pools.
+                  key={selected}
+                  caption={pool === undefined ? 'Agents in all pools' : `${pool.poolName} agents`}
+                  agents={agents}
+                  baselines={baselines}
+                  showPool={pool === undefined}
+                />
+              )}
+            </section>
+          </GlassCard>
+        </>
+      )}
+    </>
+  );
+}
+
+function agentCount(count: number): string {
+  return count === 1 ? '1 agent' : `${String(count)} agents`;
 }

@@ -540,6 +540,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every agent of the latest snapshot with its pool, sorted by pool and agent name, with freshness per collection.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetAllAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/queue": {
         parameters: {
             query?: never;
@@ -1005,6 +1025,12 @@ export interface components {
             statusChangedAt: null | string;
             versionDrift: null | string;
         };
+        AllAgentsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            agents: components["schemas"]["PooledAgentSummary"][];
+        };
         CollectionFreshness: {
             collection: string;
             /** Format: date-time */
@@ -1106,6 +1132,31 @@ export interface components {
             password: null | string;
             /** Format: uuid */
             version: null | string;
+        };
+        PooledAgentSummary: {
+            collection: string;
+            /** Format: int32 */
+            poolId: number;
+            poolName: string;
+            /** Format: int32 */
+            id: number;
+            name: string;
+            status: string;
+            enabled: boolean;
+            busy: boolean;
+            version: string;
+            /** Format: date-time */
+            capturedAt: string;
+            currentJobName: null | string;
+            currentRunName: null | string;
+            /** Format: date-time */
+            currentJobStartedAt: null | string;
+            lastJobResult: null | string;
+            /** Format: date-time */
+            lastJobFinishedAt: null | string;
+            /** Format: date-time */
+            statusChangedAt: null | string;
+            versionDrift: null | string;
         };
         PoolQueueSummary: {
             collection: string;
@@ -1540,6 +1591,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAllAgents: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllAgentsResponse"];
                 };
             };
             /** @description Bad Request */

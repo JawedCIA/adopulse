@@ -105,6 +105,16 @@ test_the_agents_board_shows_the_mock_pools_and_jobs() {
   [[ -n "$found" ]] || { echo "     no agent had a current or last job within 3 minutes"; return 1; }
 }
 
+# F-036: one request lists every agent with its pool.
+test_all_agents_come_in_one_request() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body count pools
+  body="$(api -fsS "$WEB/api/ops/agents?connectionId=$CONNECTION_ID")" || return 1
+  count="$(echo "$body" | grep -o '"poolName":' | grep -c .)"
+  pools="$(echo "$body" | grep -o '"poolName":"[^"]*"' | sort -u | grep -c .)"
+  [[ "$count" == 18 && "$pools" == 2 ]] || { echo "     agents: $count, pools: $pools"; return 1; }
+}
+
 # F-031: the queue job reads both mock pools, and job waits arrive as the mock assigns jobs (about 40 an hour).
 test_the_queue_shows_the_mock_pools_and_wait_times() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -158,6 +168,7 @@ check test_a_connection_to_the_mock_can_be_added_and_listed
 check test_test_connection_reaches_the_mock
 check test_the_collector_collects_the_mock_agents
 check test_the_agents_board_shows_the_mock_pools_and_jobs
+check test_all_agents_come_in_one_request
 check test_the_queue_shows_the_mock_pools_and_wait_times
 check test_the_mock_accepts_the_printed_token
 
