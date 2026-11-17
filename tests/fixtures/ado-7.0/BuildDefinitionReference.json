@@ -1,0 +1,25 @@
+{
+  "definition": "BuildDefinitionReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/definitions/list?view=azure-devops-server-rest-7.0#builddefinitionreference",
+  "properties": {
+    "_links": "object",
+    "authoredBy": "object",
+    "createdDate": "date-time",
+    "draftOf": "DefinitionReference",
+    "drafts": "DefinitionReference[]",
+    "id": "integer",
+    "latestBuild": "Build",
+    "latestCompletedBuild": "Build",
+    "metrics": "array",
+    "name": "string",
+    "path": "string",
+    "project": "TeamProjectReference",
+    "quality": "DefinitionQuality",
+    "queue": "AgentPoolQueue",
+    "queueStatus": "DefinitionQueueStatus",
+    "revision": "integer",
+    "type": "DefinitionType",
+    "uri": "string",
+    "url": "string"
+  }
+}

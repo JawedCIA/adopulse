@@ -1,0 +1,70 @@
+{
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/builds/list?view=azure-devops-server-rest-7.0, https://learn.microsoft.com/en-us/rest/api/azure/devops/build/definitions/list?view=azure-devops-server-rest-7.0, and https://learn.microsoft.com/en-us/rest/api/azure/devops/build/timeline/get?view=azure-devops-server-rest-7.0",
+  "enums": {
+    "BuildStatus": [
+      "none",
+      "inProgress",
+      "completed",
+      "cancelling",
+      "postponed",
+      "notStarted",
+      "all"
+    ],
+    "BuildResult": [
+      "none",
+      "succeeded",
+      "partiallySucceeded",
+      "failed",
+      "canceled"
+    ],
+    "BuildReason": [
+      "none",
+      "manual",
+      "individualCI",
+      "batchedCI",
+      "schedule",
+      "scheduleForced",
+      "userCreated",
+      "validateShelveset",
+      "checkInShelveset",
+      "pullRequest",
+      "buildCompletion",
+      "resourceTrigger",
+      "triggered",
+      "all"
+    ],
+    "QueuePriority": [
+      "low",
+      "belowNormal",
+      "normal",
+      "aboveNormal",
+      "high"
+    ],
+    "QueueOptions": [
+      "none",
+      "doNotRun"
+    ],
+    "DefinitionType": [
+      "xaml",
+      "build"
+    ],
+    "DefinitionQueueStatus": [
+      "enabled",
+      "paused",
+      "disabled"
+    ],
+    "DefinitionQuality": [
+      "definition",
+      "draft"
+    ],
+    "TimelineRecordState": [
+      "pending",
+      "inProgress",
+      "completed"
+    ],
+    "IssueType": [
+      "error",
+      "warning"
+    ]
+  }
+}

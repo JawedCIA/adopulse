@@ -60,8 +60,8 @@ internal static class WorldGenerator
                 definitions.ToImmutable()));
         }
 
-        return new SimulationState(scenario.Name, scenario.Seed, start, start, Step: 0,
-            TimeSpan.FromSeconds(scenario.StepSeconds), collections.MoveToImmutable());
+        return BuildHistoryGenerator.AddHistory(new SimulationState(scenario.Name, scenario.Seed, start, start, Step: 0,
+            TimeSpan.FromSeconds(scenario.StepSeconds), collections.MoveToImmutable()));
     }
 
     // Between one minute and a year before the start.

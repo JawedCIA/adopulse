@@ -37,6 +37,16 @@ public static class AdoErrors
         $"The agent pool '{poolId}' was not found.",
         "PlaceholderPoolNotFound");
 
+    public static IResult BuildNotFound(string buildId) => Result(
+        StatusCodes.Status404NotFound,
+        $"The build '{buildId}' was not found.",
+        "PlaceholderBuildNotFound");
+
+    public static IResult TimelineNotFound(string timelineId) => Result(
+        StatusCodes.Status404NotFound,
+        $"The timeline '{timelineId}' was not found.",
+        "PlaceholderTimelineNotFound");
+
     public static IResult InvalidParameter(string message) => Result(
         StatusCodes.Status400BadRequest,
         message,

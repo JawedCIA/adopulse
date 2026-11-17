@@ -64,6 +64,12 @@ internal sealed class ContractChecker
         {
             return [$"{path}: null (the mock omits properties without a value)"];
         }
+        if (type.EndsWith("[]", StringComparison.Ordinal))
+        {
+            return value.ValueKind == JsonValueKind.Array
+                ? [.. value.EnumerateArray().SelectMany((item, index) => CheckType(item, type[..^2], $"{path}[{index}]"))]
+                : [$"{path}: expected an array of {type[..^2]}, got {value.ValueKind}"];
+        }
         if (_definitions.ContainsKey(type))
         {
             return Check(value, type, path);

@@ -8,4 +8,8 @@ public sealed record CollectionState(
     CollectionScenario Settings,
     ImmutableArray<ProjectState> Projects,
     ImmutableArray<PoolState> Pools,
-    ImmutableArray<DefinitionState> Definitions);
+    ImmutableArray<DefinitionState> Definitions)
+{
+    /// <summary>Completed builds by id, historical ones included (F-013). Queued and running builds live in the pools' jobs.</summary>
+    public ImmutableSortedDictionary<int, BuildState> CompletedBuilds { get; init; } = ImmutableSortedDictionary<int, BuildState>.Empty;
+}

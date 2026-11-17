@@ -224,7 +224,7 @@ public sealed class AgentJobStep : ISimulationStep
         return count;
     }
 
-    private static JobOutcome PickOutcome(OutcomeRates rates, SimulationRandom random)
+    internal static JobOutcome PickOutcome(OutcomeRates rates, SimulationRandom random)
     {
         var roll = random.NextDouble();
         if ((roll -= rates.Succeeded) < 0)

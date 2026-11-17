@@ -1,0 +1,33 @@
+{
+  "definition": "TimelineRecord",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/timeline/get?view=azure-devops-server-rest-7.0#timelinerecord",
+  "properties": {
+    "_links": "object",
+    "attempt": "integer",
+    "changeId": "integer",
+    "currentOperation": "string",
+    "details": "object",
+    "errorCount": "integer",
+    "finishTime": "date-time",
+    "id": "uuid",
+    "identifier": "string",
+    "issues": "Issue[]",
+    "lastModified": "date-time",
+    "log": "object",
+    "name": "string",
+    "order": "integer",
+    "parentId": "uuid",
+    "percentComplete": "integer",
+    "previousAttempts": "array",
+    "queueId": "integer",
+    "result": "TaskResult",
+    "resultCode": "string",
+    "startTime": "date-time",
+    "state": "TimelineRecordState",
+    "task": "object",
+    "type": "string",
+    "url": "string",
+    "warningCount": "integer",
+    "workerName": "string"
+  }
+}

@@ -359,14 +359,54 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Carried from the F-011 security review: add a timing test for the large scenario at the maximum /_mock/advance (one week, 120,960 steps under the engine lock) once agent and job steps exist, and lower the cap if it is too slow. Also confirm whether pools are server-level on ADO Server (open question in docs/MOCK-ADO.md). Decided at start: implement the undocumented pools/{poolId}/jobrequests route (option A), with no query parameters beyond api-version. Built: the 7.0 spec repository named in docs/MOCK-ADO.md no longer exists, so shapes come from Microsoft Learn, transcribed into tests/fixtures/ado-7.0 for contract tests. The large scenario advances a full week in about 3 s. F-010's empty-envelope test now filters on stateFilter=deleted, since projects are real; its intent is unchanged. No new dependencies.
 
 ## F-013: Mock builds, definitions, and timelines
-- Status: in-progress
+- Status: done
 - Phase: 1
 - Acceptance:
-  - [ ] `GET {project}/_apis/build/definitions` and `GET {project}/_apis/build/builds` with statusFilter, resultFilter, minTime, maxTime, definitions, $top, and continuation
-  - [ ] `GET {project}/_apis/build/builds/{id}/timeline` returns Stage, Phase, Job, and Task records with correct parent links, state, and result
-  - [ ] Builds move through notStarted, inProgress, completed with succeeded, partiallySucceeded, failed, and canceled outcomes per scenario rates
-  - [ ] Nullable fields (startTime, finishTime, result) are null exactly when the real API would leave them empty
+  - [x] `GET {project}/_apis/build/definitions` and `GET {project}/_apis/build/builds` with statusFilter, resultFilter, minTime, maxTime, definitions, $top, and continuation
+  - [x] `GET {project}/_apis/build/builds/{id}/timeline` returns Stage, Phase, Job, and Task records with correct parent links, state, and result
+  - [x] Builds move through notStarted, inProgress, completed with succeeded, partiallySucceeded, failed, and canceled outcomes per scenario rates
+  - [x] Nullable fields (startTime, finishTime, result) are null exactly when the real API would leave them empty
 - Evidence:
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Definitions_list_the_project_definitions_with_their_queue
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Definitions_honor_ids_name_order_and_paging
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Status_and_result_filters_select_builds
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Status_values_the_simulation_never_produces_match_nothing
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Definitions_and_build_ids_filters_select_builds
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Min_and_max_time_filter_on_the_time_the_order_uses
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Min_time_is_inclusive_and_max_time_exclusive
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Builds_come_newest_queued_first_unless_query_order_says_otherwise
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Top_and_continuation_page_through_builds_without_repeats_while_builds_arrive
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Last_page_has_no_continuation_token
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::A_page_holds_at_most_the_default_page_size
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Get_returns_one_build
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Unknown_non_numeric_or_other_project_build_returns_ado_404
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Invalid_build_parameters_return_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Invalid_definition_parameters_return_ado_400
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Build_queries_stay_fast_on_the_large_scenario
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Timeline_returns_linked_records_for_the_build
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Timeline_has_stage_phase_job_and_task_records_linked_by_parent
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Not_started_build_has_only_pending_records_without_times
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Running_build_shows_finished_current_and_pending_tasks
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Succeeded_build_completes_every_record_and_tasks_fill_the_run_time
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Failed_or_canceled_build_stops_at_a_middle_task_and_skips_the_rest
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Partially_succeeded_build_has_one_middle_task_with_a_warning
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Abandoned_build_abandons_the_running_task_and_skips_the_rest
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Running_view_matches_the_finished_timeline
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildTimelineTests.cs::Timeline_is_the_same_on_every_read
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Builds_move_through_not_started_in_progress_and_completed
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Every_finished_job_becomes_one_completed_build_with_the_same_values
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Build_results_follow_the_outcome_rates
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::An_abandoned_job_fails_its_build
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Historical_builds_finish_before_the_start_and_take_the_lowest_ids
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Historical_results_follow_the_outcome_rates
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::History_does_not_change_the_live_simulation
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Same_seed_gives_the_same_builds_and_timelines
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Large_scenario_with_builds_loads_and_advances_a_full_week_within_60_seconds
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Builds_match_the_simulated_builds_and_their_job_requests
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Nullable_fields_are_omitted_until_the_build_reaches_them
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildContractTests.cs::Build_responses_match_the_learn_definitions
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildContractTests.cs::Build_fields_the_mock_leaves_out_are_listed_as_open_questions
+- Notes: Built per Learn 7.0 (Builds - List and Get, Timeline - Get, Definitions - List; server and services views are identical), transcribed into tests/fixtures/ado-7.0 (ContractChecker now checks typed arrays such as `Issue[]`). Each build is the build-side view of its one agent job (same id, number, definition, project, plan, queue/assign/finish times); an abandoned job fails its build. Nullable fields are omitted, not written as null, following the mock convention. Spec-silent choices (default queueTimeDescending order, 1,000 default page size, minTime inclusive and maxTime exclusive on the order's time, keyset continuation token, timeline shape and skipped tasks, URL/URI formats, queue = pool) are listed under Open questions in docs/MOCK-ADO.md. History is generated from its own random sequence, so it never changes the live simulation. Mutation check: 10 mutations of BuildStep, BuildMapper, BuildQuery (order, order time, keyset, maxTime boundary), BuildTimeline, BuildHistoryGenerator, and BuildState were all killed; the maxTime boundary mutation survived at first and Min_time_is_inclusive_and_max_time_exclusive was added. No new dependencies.
 
 ## F-014: Mock work items, WIQL, and attachments
 - Status: in-progress

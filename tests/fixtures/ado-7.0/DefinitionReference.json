@@ -1,0 +1,16 @@
+{
+  "definition": "DefinitionReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/builds/list?view=azure-devops-server-rest-7.0#definitionreference",
+  "properties": {
+    "createdDate": "date-time",
+    "id": "integer",
+    "name": "string",
+    "path": "string",
+    "project": "TeamProjectReference",
+    "queueStatus": "DefinitionQueueStatus",
+    "revision": "integer",
+    "type": "DefinitionType",
+    "uri": "string",
+    "url": "string"
+  }
+}

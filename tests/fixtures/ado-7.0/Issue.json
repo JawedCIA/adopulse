@@ -1,0 +1,10 @@
+{
+  "definition": "Issue",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/timeline/get?view=azure-devops-server-rest-7.0#issue",
+  "properties": {
+    "category": "string",
+    "data": "object",
+    "message": "string",
+    "type": "IssueType"
+  }
+}

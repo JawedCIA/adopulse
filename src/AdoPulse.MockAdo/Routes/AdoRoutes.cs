@@ -20,6 +20,10 @@ public static class AdoRoutes
             .MapProjectRoutes()
             .MapDistributedTaskRoutes();
 
+        projectScope.MapGroup("")
+            .AddEndpointFilter<ApiVersionFilter>()
+            .MapBuildRoutes();
+
         // Anything else under _apis is an unknown route. Catch-alls have the lowest routing precedence.
         collectionScope.Map("/{**rest}", AdoErrors.RouteNotFound);
         projectScope.Map("/{**rest}", AdoErrors.RouteNotFound);

@@ -1,0 +1,8 @@
+{
+  "definition": "TaskOrchestrationPlanReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/builds/list?view=azure-devops-server-rest-7.0#taskorchestrationplanreference",
+  "properties": {
+    "orchestrationType": "integer",
+    "planId": "uuid"
+  }
+}

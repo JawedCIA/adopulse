@@ -1,0 +1,9 @@
+{
+  "definition": "TaskAgentPoolReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/builds/list?view=azure-devops-server-rest-7.0#taskagentpoolreference",
+  "properties": {
+    "id": "integer",
+    "isHosted": "boolean",
+    "name": "string"
+  }
+}
