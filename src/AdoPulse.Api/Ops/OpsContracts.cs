@@ -100,3 +100,30 @@ public sealed record PooledAgentSummary(
 
 /// <summary>GET /api/ops/agents: every agent, sorted by pool name and then agent name.</summary>
 public sealed record AllAgentsResponse(Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<PooledAgentSummary> Agents);
+
+/// <summary>One stage of a running pipeline: TimelineRecordState and, once completed, TaskResult.</summary>
+public sealed record PipelineStage(string Name, int Order, string State, string? Result);
+
+/// <summary>
+/// A pipeline run in progress at the latest capture (F-032). ElapsedSeconds is measured to the capture
+/// time; TypicalSeconds is the median duration of the pipeline's last 20 succeeded runs (none with
+/// fewer than 3); Stuck means elapsed is more than twice the typical duration. Url opens the run in
+/// Azure DevOps.
+/// </summary>
+public sealed record RunningPipeline(
+    string Collection,
+    string Project,
+    int DefinitionId,
+    string PipelineName,
+    int BuildId,
+    string BuildNumber,
+    DateTimeOffset? StartTime,
+    double? ElapsedSeconds,
+    double? TypicalSeconds,
+    bool Stuck,
+    string Url,
+    IReadOnlyList<PipelineStage> Stages);
+
+/// <summary>GET /api/ops/runs/running: runs longest-running first, and every project seen, for the filter.</summary>
+public sealed record RunningPipelinesResponse(
+    Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<string> Projects, IReadOnlyList<RunningPipeline> Runs);

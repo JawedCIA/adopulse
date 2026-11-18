@@ -560,6 +560,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/runs/running": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pipeline runs in progress at the latest capture, longest running first, with stages, typical duration, stuck flag, and a link to each run.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetRunningPipelines"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/queue": {
         parameters: {
             query?: never;
@@ -1133,6 +1153,13 @@ export interface components {
             /** Format: uuid */
             version: null | string;
         };
+        PipelineStage: {
+            name: string;
+            /** Format: int32 */
+            order: number;
+            state: string;
+            result: null | string;
+        };
         PooledAgentSummary: {
             collection: string;
             /** Format: int32 */
@@ -1216,6 +1243,32 @@ export interface components {
             connectionId: string;
             freshness: components["schemas"]["CollectionFreshness"][];
             pools: components["schemas"]["PoolQueueSummary"][];
+        };
+        RunningPipeline: {
+            collection: string;
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            pipelineName: string;
+            /** Format: int32 */
+            buildId: number;
+            buildNumber: string;
+            /** Format: date-time */
+            startTime: null | string;
+            /** Format: double */
+            elapsedSeconds: null | number;
+            /** Format: double */
+            typicalSeconds: null | number;
+            stuck: boolean;
+            url: string;
+            stages: components["schemas"]["PipelineStage"][];
+        };
+        RunningPipelinesResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            projects: string[];
+            runs: components["schemas"]["RunningPipeline"][];
         };
         SignInRequest: {
             username: null | string;
@@ -1646,6 +1699,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AllAgentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetRunningPipelines: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunningPipelinesResponse"];
                 };
             };
             /** @description Bad Request */

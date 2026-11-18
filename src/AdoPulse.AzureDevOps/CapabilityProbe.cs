@@ -19,11 +19,17 @@ public static class CapabilityProbe
     public const string NotPermitted = "notPermitted";
     public const string NotAvailable = "notAvailable";
 
-    // Later features add their areas here, each with a matching route in the mock.
-    private static readonly (string Area, Func<string, string> Path)[] _areas =
+    // Later features add their areas here, each with a matching route in the mock. An area's path takes
+    // the collection and the collection's first project (null when it has none); a null path means the
+    // area cannot be checked in that collection, which leaves its status as it is.
+    private static readonly (string Area, Func<string, string?, string?> Path)[] _areas =
     [
-        ("core", collection => $"{Uri.EscapeDataString(collection)}/_apis/projects?{Uri.EscapeDataString("$top")}=1"),
-        ("distributedTask", collection => $"{Uri.EscapeDataString(collection)}/_apis/distributedtask/pools"),
+        ("core", (collection, _) => $"{Uri.EscapeDataString(collection)}/_apis/projects?{Uri.EscapeDataString("$top")}=1"),
+        ("distributedTask", (collection, _) => $"{Uri.EscapeDataString(collection)}/_apis/distributedtask/pools"),
+        // Builds are listed per project (F-032).
+        ("build", (collection, project) => project is null
+            ? null
+            : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_apis/build/builds?{Uri.EscapeDataString("$top")}=1"),
     ];
 
     public static async Task<ProbeReport> RunAsync(AdoClient client, IReadOnlyList<string> collections, CancellationToken cancellationToken)
@@ -34,11 +40,20 @@ public static class CapabilityProbe
         var statuses = _areas.ToDictionary(area => area.Area, _ => Available, StringComparer.Ordinal);
         foreach (var collection in collections)
         {
+            string? firstProject = null;
             foreach (var (area, path) in _areas)
             {
+                if (path(collection, firstProject) is not { } target)
+                {
+                    continue;
+                }
                 try
                 {
-                    await client.GetAsync<JsonElement>(path(collection), cancellationToken);
+                    var body = await client.GetAsync<JsonElement>(target, cancellationToken);
+                    if (area == "core")
+                    {
+                        firstProject = FirstProjectName(body);
+                    }
                 }
                 catch (AdoException error) when (error.Kind == AdoErrorKind.Forbidden)
                 {
@@ -63,6 +78,16 @@ public static class CapabilityProbe
         var available = areas.Count(area => area.Status == Available);
         return new ProbeReport(true, $"Connected. {available} of {areas.Count} areas available.", areas, Error: null);
     }
+
+    private static string? FirstProjectName(JsonElement body) =>
+        body.ValueKind == JsonValueKind.Object
+        && body.TryGetProperty("value", out var value)
+        && value.ValueKind == JsonValueKind.Array
+        && value.GetArrayLength() > 0
+        && value[0].TryGetProperty("name", out var name)
+        && name.ValueKind == JsonValueKind.String
+            ? name.GetString()
+            : null;
 
     private static ProbeReport Failed(AdoErrorKind kind, string summary) => new(false, summary, [], kind);
 

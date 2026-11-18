@@ -75,6 +75,24 @@ public sealed class AdoClient : IDisposable
         (await GetAsync<ListEnvelope<JobRequest>>($"{Escape(collection)}/_apis/distributedtask/pools/{poolId}/jobrequests", cancellationToken)).Value ?? [];
 
     /// <summary>
+    /// A project's builds with the given status, page by page. Completed builds come in finish order
+    /// from <paramref name="minTime"/> (which then filters on the finish time); in-progress builds in
+    /// start order.
+    /// </summary>
+    public IAsyncEnumerable<Build> GetBuildsAsync(
+        string collection, string project, string status, DateTimeOffset? minTime, int pageSize, CancellationToken cancellationToken)
+    {
+        var order = status == BuildStatus.Completed ? "finishTimeAscending" : "startTimeAscending";
+        var query = $"statusFilter={Uri.EscapeDataString(status)}&queryOrder={order}"
+            + (minTime is { } since ? $"&minTime={Uri.EscapeDataString(since.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture))}" : "");
+        return GetPagedAsync<Build>($"{Escape(collection)}/{Escape(project)}/_apis/build/builds?{query}", pageSize, cancellationToken);
+    }
+
+    /// <summary>A build's timeline: its stages, phases, jobs, and tasks.</summary>
+    public Task<Timeline> GetTimelineAsync(string collection, string project, int buildId, CancellationToken cancellationToken) =>
+        GetAsync<Timeline>($"{Escape(collection)}/{Escape(project)}/_apis/build/builds/{buildId}/timeline", cancellationToken);
+
+    /// <summary>
     /// GETs <paramref name="pathOrUrl"/> (relative to the base URL, or absolute) with the api-version and
     /// reads the JSON body. Any failure is an <see cref="AdoException"/>.
     /// </summary>

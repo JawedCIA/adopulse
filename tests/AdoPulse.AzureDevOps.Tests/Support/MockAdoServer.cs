@@ -45,6 +45,16 @@ public sealed class MockAdoServer : IAsyncLifetime
         BaseUrl = new Uri(_app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single() + "/");
     }
 
+    /// <summary>Moves the mock's simulated time forward through its control endpoint.</summary>
+    public async Task AdvanceAsync(TimeSpan by)
+    {
+        using var http = new HttpClient { BaseAddress = BaseUrl };
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"_mock/advance?seconds={(int)by.TotalSeconds}");
+        request.Headers.Add("X-Mock-Admin-Key", "example-admin-key-for-client-tests");
+        using var response = await http.SendAsync(request, TestContext.Current.CancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
     public AdoConnection Connection(string? pat = Pat) => new()
     {
         BaseUrl = BaseUrl,

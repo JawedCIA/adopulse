@@ -22,6 +22,7 @@ public static class CollectorRegistration
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ICollectorJob, AgentsJob>();
         services.AddSingleton<ICollectorJob, QueueJob>();
+        services.AddSingleton<ICollectorJob, BuildsJob>();
         services.AddSingleton<CollectorScheduler>();
         services.AddScoped<CollectorStatusQuery>();
         if (runInBackground)

@@ -40,6 +40,9 @@ public sealed class CollectorJobsOptions
 
     /// <summary>Queue depth and job waits (F-031).</summary>
     public JobSettings Queue { get; set; } = new();
+
+    /// <summary>Running and completed builds (F-032); every 60 seconds by default.</summary>
+    public JobSettings Builds { get; set; } = new() { IntervalSeconds = 60 };
 }
 
 public sealed class JobSettings
@@ -73,7 +76,7 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", options.Jobs.Builds) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {

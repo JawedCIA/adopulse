@@ -69,6 +69,25 @@ public static class OpsEndpoints
             .WithSummary("Every agent of the latest snapshot with its pool, sorted by pool and agent name, with freshness per collection.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        ops.MapGet("/runs/running", async Task<Results<Ok<RunningPipelinesResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, string? project,
+                AdoPulseDbContext db, PipelineQueries queries, CancellationToken cancellationToken) =>
+            {
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.RunningAsync(target.Profile!, target.Collections, project, cancellationToken));
+            })
+            .WithName("GetRunningPipelines")
+            .WithSummary("Pipeline runs in progress at the latest capture, longest running first, with stages, typical duration, stuck flag, and a link to each run.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         ops.MapGet("/queue", async Task<Results<Ok<QueueResponse>, ValidationProblem, ProblemHttpResult>> (
                 string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {

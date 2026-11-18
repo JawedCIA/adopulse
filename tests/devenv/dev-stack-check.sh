@@ -17,6 +17,12 @@ FAILED=0
 LOCAL_ACCOUNTS=0
 [[ "${1:-}" == "--local-accounts" ]] && LOCAL_ACCOUNTS=1
 
+# The check runs on its own throwaway database, so it never adds connections to the preview's
+# database (src/AdoPulse.Api/data/adopulse.db), where their one-time tokens would fail every run.
+export ConnectionStrings__AdoPulse="Data Source=$(mktemp -d)/adopulse-check.db"
+# A known mock admin key lets checks move the simulated time on (F-032).
+export MOCK_ADMIN_KEY="local-admin-check-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' 
+')"
 ./scripts/dev-stack.sh "$@" > "$OUT" 2>&1 &
 STACK=$!
 cleanup() { kill "$STACK" 2>/dev/null; pkill -f "AdoPulse.(Api|MockAdo)" 2>/dev/null; pkill -f vite 2>/dev/null; rm -f "$OUT" "$OUT.body" "$JAR"; }
@@ -60,7 +66,7 @@ test_test_connection_reaches_the_mock() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
   local result
   result="$(api -fsS -X POST "$WEB/api/admin/connections/$CONNECTION_ID/test" -H 'X-AdoPulse-Request: 1')" || return 1
-  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 2 of 2 areas available.'; }; then
+  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 3 of 3 areas available.'; }; then
     echo "     test returned: $result"
     return 1
   fi
@@ -134,6 +140,24 @@ test_the_queue_shows_the_mock_pools_and_wait_times() {
   return 1
 }
 
+# F-032: running pipelines with their stages. Builds start about 40 an hour in the default scenario, so
+# the check moves the mock's time on 15 minutes first instead of hoping one is running.
+test_running_pipelines_show_mock_builds_with_stages() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  curl -fsS -X POST -H "X-Mock-Admin-Key: $MOCK_ADMIN_KEY" "http://127.0.0.1:5080/_mock/advance?seconds=900" > /dev/null || return 1
+  local body=""
+  for _ in $(seq 1 180); do
+    body="$(api -fsS "$WEB/api/ops/runs/running?connectionId=$CONNECTION_ID")" || return 1
+    if echo "$body" | grep -q '"buildId":[0-9]' && echo "$body" | grep -q '"stages":\[{'; then
+      echo "$body" | grep -q '"url":"http://127.0.0.1:5080/' || { echo "     run link not built from the base URL: ${body:0:300}"; return 1; }
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     running: ${body:0:300}"
+  return 1
+}
+
 test_the_mock_accepts_the_printed_token() {
   local pat
   pat="$(sed -n 's/^ *Token *//p' "$OUT" | head -n 1)"
@@ -170,6 +194,7 @@ check test_the_collector_collects_the_mock_agents
 check test_the_agents_board_shows_the_mock_pools_and_jobs
 check test_all_agents_come_in_one_request
 check test_the_queue_shows_the_mock_pools_and_wait_times
+check test_running_pipelines_show_mock_builds_with_stages
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

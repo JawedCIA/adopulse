@@ -126,3 +126,59 @@
     background: var(--app-ambient-teal);
   }
 }
+
+/*
+ * One-time attention pulses (F-032): a run that has just appeared glows once in the accent color; a
+ * run that has just started needing attention glows once in the warning color. They never repeat,
+ * and they are switched off when the viewer asks for reduced motion.
+ */
+@keyframes app-arrive {
+  0% {
+    background-color: color-mix(in srgb, var(--ap-accent) 22%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--ap-accent) 55%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes app-alert {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--app-warning) 65%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+@keyframes app-fade-out {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@layer components {
+  .app-arrive {
+    animation: app-arrive 2s ease-out 1;
+  }
+
+  .app-alert {
+    animation: app-alert 1.6s ease-out 2;
+  }
+
+  .app-fade-out {
+    animation: app-fade-out 3s ease-in 1 forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-arrive,
+    .app-alert,
+    .app-fade-out {
+      animation: none;
+    }
+  }
+}

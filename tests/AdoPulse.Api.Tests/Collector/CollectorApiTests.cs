@@ -67,13 +67,13 @@ public sealed class CollectorApiTests : IDisposable
         var status = await StatusAsync(viewer);
 
         var jobs = status.EnumerateArray().ToList();
-        Assert.Equal(["agents", "queue"], jobs.Select(job => job.GetProperty("job").GetString()).Order());
+        Assert.Equal(["agents", "builds", "queue"], jobs.Select(job => job.GetProperty("job").GetString()).Order());
         Assert.All(jobs, job =>
         {
             Assert.Equal("Mock ADO", job.GetProperty("profileName").GetString());
             Assert.Equal("DefaultCollection", job.GetProperty("collection").GetString());
             Assert.Equal("never", job.GetProperty("state").GetString());
-            Assert.Equal(30, job.GetProperty("intervalSeconds").GetInt32());
+            Assert.Equal(job.GetProperty("job").GetString() == "builds" ? 60 : 30, job.GetProperty("intervalSeconds").GetInt32());
         });
     }
 

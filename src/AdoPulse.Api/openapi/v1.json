@@ -737,6 +737,77 @@
         }
       }
     },
+    "/api/ops/runs/running": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "Pipeline runs in progress at the latest capture, longest running first, with stages, typical duration, stuck flag, and a link to each run.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetRunningPipelines",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunningPipelinesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/ops/queue": {
       "get": {
         "tags": [
@@ -1832,6 +1903,33 @@
           }
         }
       },
+      "PipelineStage": {
+        "required": [
+          "name",
+          "order",
+          "state",
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "order": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "state": {
+            "type": "string"
+          },
+          "result": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "PooledAgentSummary": {
         "required": [
           "collection",
@@ -2141,6 +2239,111 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PoolQueueSummary"
+            }
+          }
+        }
+      },
+      "RunningPipeline": {
+        "required": [
+          "collection",
+          "project",
+          "definitionId",
+          "pipelineName",
+          "buildId",
+          "buildNumber",
+          "startTime",
+          "elapsedSeconds",
+          "typicalSeconds",
+          "stuck",
+          "url",
+          "stages"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "buildId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buildNumber": {
+            "type": "string"
+          },
+          "startTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "elapsedSeconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "typicalSeconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "stuck": {
+            "type": "boolean"
+          },
+          "url": {
+            "type": "string"
+          },
+          "stages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineStage"
+            }
+          }
+        }
+      },
+      "RunningPipelinesResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "projects",
+          "runs"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RunningPipeline"
             }
           }
         }

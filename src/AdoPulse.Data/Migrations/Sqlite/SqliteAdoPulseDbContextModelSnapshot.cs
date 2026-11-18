@@ -197,6 +197,35 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.ToTable("AuditEntries");
                 });
 
+            modelBuilder.Entity("AdoPulse.Data.BuildsCapture", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CapturedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Collection")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Running")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CapturedAt");
+
+                    b.HasIndex("ProfileId", "Collection", "CapturedAt");
+
+                    b.ToTable("BuildsCaptures");
+                });
+
             modelBuilder.Entity("AdoPulse.Data.CollectorRun", b =>
                 {
                     b.Property<long>("Id")
@@ -240,6 +269,69 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.HasIndex("ProfileId", "Job", "StartedAt");
 
                     b.ToTable("CollectorRuns");
+                });
+
+            modelBuilder.Entity("AdoPulse.Data.CompletedBuild", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BuildNumber")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Collection")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DefinitionName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("FinishTime")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProjectName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("QueueTime")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Result")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("StartTime")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinishTime");
+
+                    b.HasIndex("ProfileId", "Collection", "BuildId")
+                        .IsUnique();
+
+                    b.HasIndex("ProfileId", "Collection", "DefinitionId", "FinishTime");
+
+                    b.HasIndex("ProfileId", "Collection", "ProjectName", "FinishTime");
+
+                    b.ToTable("CompletedBuilds");
                 });
 
             modelBuilder.Entity("AdoPulse.Data.ConnectionProfile", b =>
@@ -403,6 +495,56 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.ToTable("QueueSnapshots");
                 });
 
+            modelBuilder.Entity("AdoPulse.Data.RunningBuild", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BuildId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("BuildNumber")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CapturedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Collection")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DefinitionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DefinitionName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProjectName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("StartTime")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CapturedAt");
+
+                    b.HasIndex("ProfileId", "Collection", "CapturedAt");
+
+                    b.ToTable("RunningBuilds");
+                });
+
             modelBuilder.Entity("AdoPulse.Data.ConnectionProfile", b =>
                 {
                     b.OwnsMany("AdoPulse.Data.ProbeArea", "ProbeAreas", b1 =>
@@ -431,6 +573,40 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         });
 
                     b.Navigation("ProbeAreas");
+                });
+
+            modelBuilder.Entity("AdoPulse.Data.RunningBuild", b =>
+                {
+                    b.OwnsMany("AdoPulse.Data.RunningStage", "Stages", b1 =>
+                        {
+                            b1.Property<long>("RunningBuildId");
+
+                            b1.Property<int>("__synthesizedOrdinal")
+                                .ValueGeneratedOnAddOrUpdate();
+
+                            b1.Property<string>("Name")
+                                .IsRequired();
+
+                            b1.Property<int>("Order");
+
+                            b1.Property<string>("Result");
+
+                            b1.Property<string>("State")
+                                .IsRequired();
+
+                            b1.HasKey("RunningBuildId", "__synthesizedOrdinal");
+
+                            b1.ToTable("RunningBuilds");
+
+                            b1
+                                .ToJson("Stages")
+                                .HasColumnType("TEXT");
+
+                            b1.WithOwner()
+                                .HasForeignKey("RunningBuildId");
+                        });
+
+                    b.Navigation("Stages");
                 });
 #pragma warning restore 612, 618
         }

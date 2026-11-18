@@ -22,6 +22,12 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<JobWait> JobWaits => Set<JobWait>();
 
+    public DbSet<CompletedBuild> CompletedBuilds => Set<CompletedBuild>();
+
+    public DbSet<RunningBuild> RunningBuilds => Set<RunningBuild>();
+
+    public DbSet<BuildsCapture> BuildsCaptures => Set<BuildsCapture>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -112,6 +118,37 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             wait.HasIndex(w => new { w.ProfileId, w.Collection, w.PoolId, w.RequestId }).IsUnique();
             wait.HasIndex(w => new { w.ProfileId, w.Collection, w.AssignedAt });
             wait.HasIndex(w => w.AssignedAt);
+        });
+
+        modelBuilder.Entity<CompletedBuild>(build =>
+        {
+            build.Property(b => b.Collection).HasMaxLength(256);
+            build.Property(b => b.ProjectName).HasMaxLength(256);
+            build.Property(b => b.DefinitionName).HasMaxLength(256);
+            build.Property(b => b.BuildNumber).HasMaxLength(256);
+            build.Property(b => b.Result).HasMaxLength(32);
+            build.HasIndex(b => new { b.ProfileId, b.Collection, b.BuildId }).IsUnique();
+            build.HasIndex(b => new { b.ProfileId, b.Collection, b.DefinitionId, b.FinishTime });
+            build.HasIndex(b => new { b.ProfileId, b.Collection, b.ProjectName, b.FinishTime });
+            build.HasIndex(b => b.FinishTime);
+        });
+
+        modelBuilder.Entity<RunningBuild>(build =>
+        {
+            build.Property(b => b.Collection).HasMaxLength(256);
+            build.Property(b => b.ProjectName).HasMaxLength(256);
+            build.Property(b => b.DefinitionName).HasMaxLength(256);
+            build.Property(b => b.BuildNumber).HasMaxLength(256);
+            build.OwnsMany(b => b.Stages, stage => stage.ToJson());
+            build.HasIndex(b => new { b.ProfileId, b.Collection, b.CapturedAt });
+            build.HasIndex(b => b.CapturedAt);
+        });
+
+        modelBuilder.Entity<BuildsCapture>(capture =>
+        {
+            capture.Property(c => c.Collection).HasMaxLength(256);
+            capture.HasIndex(c => new { c.ProfileId, c.Collection, c.CapturedAt });
+            capture.HasIndex(c => c.CapturedAt);
         });
 
         modelBuilder.Entity<CollectorRun>(run =>

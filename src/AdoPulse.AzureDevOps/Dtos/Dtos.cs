@@ -156,3 +156,81 @@ public sealed class OrchestrationOwner
 
     public string? Name { get; init; }
 }
+
+/// <summary>
+/// Build (build/builds/list and get, api-version 7.0), the fields AdoPulse reads. Result, start time,
+/// and finish time are empty until the build reaches them.
+/// </summary>
+public sealed class Build
+{
+    public int Id { get; init; }
+
+    public string? BuildNumber { get; init; }
+
+    /// <summary>BuildStatus: notStarted, inProgress, cancelling, postponed, completed.</summary>
+    public string? Status { get; init; }
+
+    /// <summary>BuildResult: succeeded, partiallySucceeded, failed, canceled; empty until completed.</summary>
+    public string? Result { get; init; }
+
+    public DateTimeOffset? QueueTime { get; init; }
+
+    public DateTimeOffset? StartTime { get; init; }
+
+    public DateTimeOffset? FinishTime { get; init; }
+
+    public DefinitionReference? Definition { get; init; }
+
+    public TeamProjectReference? Project { get; init; }
+}
+
+/// <summary>DefinitionReference (inside Build): the pipeline a build ran.</summary>
+public sealed class DefinitionReference
+{
+    public int Id { get; init; }
+
+    public string? Name { get; init; }
+}
+
+/// <summary>TeamProjectReference (inside Build and DefinitionReference).</summary>
+public sealed class TeamProjectReference
+{
+    public Guid Id { get; init; }
+
+    public string? Name { get; init; }
+}
+
+/// <summary>Timeline (build/timeline/get, api-version 7.0).</summary>
+public sealed class Timeline
+{
+    public Guid Id { get; init; }
+
+    public IReadOnlyList<TimelineRecord>? Records { get; init; }
+}
+
+/// <summary>
+/// TimelineRecord: a Stage, Phase, Job, or Task of a build, linked to its parent through ParentId.
+/// </summary>
+public sealed class TimelineRecord
+{
+    public Guid Id { get; init; }
+
+    public Guid? ParentId { get; init; }
+
+    /// <summary>Stage, Phase, Job, or Task.</summary>
+    public string? Type { get; init; }
+
+    public string? Name { get; init; }
+
+    public int? Order { get; init; }
+
+    /// <summary>TimelineRecordState: pending, inProgress, completed.</summary>
+    public string? State { get; init; }
+
+    /// <summary>TaskResult: succeeded, succeededWithIssues, failed, canceled, skipped, abandoned; empty until completed.</summary>
+    public string? Result { get; init; }
+
+    public DateTimeOffset? StartTime { get; init; }
+
+    public DateTimeOffset? FinishTime { get; init; }
+}

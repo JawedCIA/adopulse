@@ -42,6 +42,7 @@ public static class ApiHost
         AddAdoClients(services, configuration);
         services.AddScoped<ConnectionTester>();
         services.AddScoped<OpsQueries>();
+        services.AddScoped<PipelineQueries>();
         services.AddOptions<ResponseCompressionSettings>()
             .Bind(configuration.GetSection(ResponseCompressionSettings.SectionName))
             .Validate(settings => settings.MinimumBytes >= 0, "ResponseCompression:MinimumBytes must be 0 or more.")

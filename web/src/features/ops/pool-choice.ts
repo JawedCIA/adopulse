@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from 'react-router';
+import { useSearchValue } from '@/lib/use-search-value';
 
 /** A pool's key: "Collection/Id", unique across a connection's collections. */
 export function poolKey(pool: { collection: string; poolId: number }): string {
@@ -11,25 +11,8 @@ export function poolKey(pool: { collection: string; poolId: number }): string {
  * pools, and `missing` says so.
  */
 export function usePoolChoice<T extends { collection: string; poolId: number }>(pools: T[]) {
-  // Read and written through the location rather than useSearchParams: that hook's bundle carries an
-  // external polyfill address in an error message, which the air-gapped build check refuses.
-  const location = useLocation();
-  const navigate = useNavigate();
-  const wanted = new URLSearchParams(location.search).get('pool') ?? '';
+  const [wanted, choose] = useSearchValue('pool');
   const pool = pools.find((candidate) => poolKey(candidate) === wanted);
-  const choose = (key: string) => {
-    const next = new URLSearchParams(location.search);
-    if (key === '') {
-      next.delete('pool');
-    } else {
-      next.set('pool', key);
-    }
-    const search = next.toString();
-    void navigate(
-      { pathname: location.pathname, search: search === '' ? '' : `?${search}`, hash: location.hash },
-      { replace: true },
-    );
-  };
   return {
     selected: pool === undefined ? '' : wanted,
     pool,

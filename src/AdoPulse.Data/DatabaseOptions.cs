@@ -65,6 +65,14 @@ public sealed class DatabaseOptions
         {
             errors.Add("Database:Retention:JobWaitDays must be at least 1.");
         }
+        if (Retention.CompletedBuildDays < 1)
+        {
+            errors.Add("Database:Retention:CompletedBuildDays must be at least 1.");
+        }
+        if (Retention.RunningBuildDays < 1)
+        {
+            errors.Add("Database:Retention:RunningBuildDays must be at least 1.");
+        }
         if (Retention.BatchSize < 1)
         {
             errors.Add("Database:Retention:BatchSize must be at least 1.");

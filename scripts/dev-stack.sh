@@ -28,7 +28,8 @@ mkdir -p "$LOGS"
 
 random() { head -c 12 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 MOCK_PAT="local-pat-$(random)"
-MOCK_ADMIN_KEY="local-admin-$(random)"
+# A caller may pass its own admin key (tests/devenv/dev-stack-check.sh does, to move the mock's time on).
+MOCK_ADMIN_KEY="${MOCK_ADMIN_KEY:-local-admin-$(random)}"
 
 pids=()
 cleanup() { for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done; }

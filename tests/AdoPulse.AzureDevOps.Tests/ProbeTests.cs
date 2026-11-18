@@ -21,8 +21,10 @@ public sealed class ProbeTests(MockAdoServer mock) : IClassFixture<MockAdoServer
         var report = await CapabilityProbe.RunAsync(client, [MockAdoServer.Collection], TestContext.Current.CancellationToken);
 
         Assert.True(report.Succeeded);
-        Assert.Equal([("core", "available"), ("distributedTask", "available")], report.Areas.Select(area => (area.Area, area.Status)));
-        Assert.Equal("Connected. 2 of 2 areas available.", report.Summary);
+        Assert.Equal(
+            [("core", "available"), ("distributedTask", "available"), ("build", "available")],
+            report.Areas.Select(area => (area.Area, area.Status)));
+        Assert.Equal("Connected. 3 of 3 areas available.", report.Summary);
     }
 
     [Fact]
@@ -60,14 +62,52 @@ public sealed class ProbeTests(MockAdoServer mock) : IClassFixture<MockAdoServer
         var report = await CapabilityProbe.RunAsync(client, ["DefaultCollection"], TestContext.Current.CancellationToken);
 
         Assert.True(report.Succeeded);
-        Assert.Equal([("core", "available"), ("distributedTask", "notPermitted")], report.Areas.Select(area => (area.Area, area.Status)));
-        Assert.Equal("Connected. 1 of 2 areas available.", report.Summary);
+        Assert.Equal(
+            [("core", "available"), ("distributedTask", "notPermitted"), ("build", "available")],
+            report.Areas.Select(area => (area.Area, area.Status)));
+        Assert.Equal("Connected. 2 of 3 areas available.", report.Summary);
 
         using var missing = Fake(path => path.Contains("/distributedtask/", StringComparison.Ordinal)
             ? FakeAdo.Status(HttpStatusCode.NotFound)
             : FakeAdo.Projects(1));
         var second = await CapabilityProbe.RunAsync(missing, ["DefaultCollection"], TestContext.Current.CancellationToken);
         Assert.Equal("notAvailable", second.Areas.Single(area => area.Area == "distributedTask").Status);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "notPermitted")]
+    [InlineData(HttpStatusCode.NotFound, "notAvailable")]
+    public async Task Builds_are_checked_through_the_first_project(HttpStatusCode status, string expected)
+    {
+        var paths = new List<string>();
+        using var client = Fake(path =>
+        {
+            paths.Add(path);
+            return path.Contains("/_apis/build/", StringComparison.Ordinal) ? FakeAdo.Status(status) : FakeAdo.Projects(2);
+        });
+
+        var report = await CapabilityProbe.RunAsync(client, ["DefaultCollection"], TestContext.Current.CancellationToken);
+
+        Assert.True(report.Succeeded);
+        Assert.Equal(expected, report.Areas.Single(area => area.Area == "build").Status);
+        Assert.Contains("/tfs/DefaultCollection/p0/_apis/build/builds", paths);
+    }
+
+    [Fact]
+    public async Task A_collection_without_projects_has_no_builds_to_check()
+    {
+        var paths = new List<string>();
+        using var client = Fake(path =>
+        {
+            paths.Add(path);
+            return FakeAdo.Projects(0);
+        });
+
+        var report = await CapabilityProbe.RunAsync(client, ["DefaultCollection"], TestContext.Current.CancellationToken);
+
+        Assert.True(report.Succeeded);
+        Assert.Equal("available", report.Areas.Single(area => area.Area == "build").Status);
+        Assert.DoesNotContain(paths, path => path.Contains("/_apis/build/", StringComparison.Ordinal));
     }
 
     [Fact]

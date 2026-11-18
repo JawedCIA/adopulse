@@ -13,6 +13,12 @@ public sealed class RetentionOptions
     /// <summary>Job wait times (F-031).</summary>
     public int JobWaitDays { get; set; } = 90;
 
+    /// <summary>Finished builds, for typical durations and failure history (F-032).</summary>
+    public int CompletedBuildDays { get; set; } = 90;
+
+    /// <summary>Running build snapshots and builds job captures (F-032).</summary>
+    public int RunningBuildDays { get; set; } = 90;
+
     /// <summary>Rows deleted per statement, so a large purge never locks a table for long.</summary>
     public int BatchSize { get; set; } = 1000;
 }

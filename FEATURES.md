@@ -1115,17 +1115,78 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Criteria refined and approved 2026-11-17, including dependencies echarts 6.1.0 (Apache-2.0), zrender 6.1.0 (BSD-3-Clause), and tslib 2.3.0 (0BSD), which ships at run time inside the web bundle (ADR 0004 amended to cover that). The job requests route is not documented on Microsoft Learn for 7.0; it is used as the mock implements it (F-012) and stays an open question in docs/MOCK-ADO.md. The default mock scenario usually has free agents, so waits are short; the `large` scenario shows real queues. Security review 2026-11-17: no high or medium findings; low notes: the 7-day wait query loads the range's rows into memory (fine at expected volumes; pre-aggregate per slice if needed), the job requests list size on a real server is unknown (bounded by the response size cap), and pool names are not trimmed to their 256-character column (as in the agents job; matters for SQL Server, ADR 0005). Existing tests that assumed the agents job was the only job now scope to it or expect both jobs, with no assertion removed. Settings labels the new job "Queue". Mutation check 2026-11-17: 8 of 8 caught, after two tests were strengthened (every run must succeed when waits repeat; a job wait inside its own window but outside the queue window must be kept). Superseded in part by F-036 (2026-11-17): the Queue page's pool dropdown became pool chips kept in the address; the evidence entries for those behaviours now point to the tests that prove the replacement behaviour.
 
 ## F-032: Running pipelines with stage progress
-- Status: planned
+- Status: done
 - Phase: 3
 - Depends on: F-013
 - Acceptance:
-  - [ ] A builds collector job (`Collector:Jobs:Builds`, default every 60 seconds) reads, per project of each profile and collection, the builds in progress (`statusFilter=inProgress`) with their timelines, and records each completed build once (project, definition id and name, build number, queue, start, and finish times, result) so typical durations come from history; the first run reads the last 7 days (`minTime`), later runs only what is new; the person who requested a build is not stored; new tables by migration, kept 90 days by default (configurable) through the retention service; profiles whose last probe found builds not available or not permitted are skipped
-  - [ ] `GET /api/ops/runs/running?connectionId=&collection=&project=` (Viewer; ETag and compression; field errors and 404 as the other Ops endpoints) returns per running build: project, pipeline name, build number, start time, its stages in timeline order each with state and result, the typical duration (median of the definition's last 20 succeeded builds, at least 3, otherwise none), a stuck flag (elapsed more than twice the typical duration; never without a typical duration), and a link to the run in Azure DevOps built from the profile's base URL, collection, and project (`/_build/results?buildId=`), with freshness per collection
-  - [ ] The Pipelines page (`/pipelines`) for the connection chosen in the header lists running pipelines, longest running first: a stage strip where each stage shows its state with an icon and text (pending, running, succeeded, failed, canceled, skipped), elapsed time against the typical duration, a "Stuck" mark (icon and text), the link to the run, and a project filter kept in the address (`?project=`); refreshed every 15 seconds
-  - [ ] States, each with a test: no connection, not collected yet, loading, error with retry, nothing running, data, and stale (collector late or failing, with the last data still shown); axe-clean in both themes
-  - [ ] With the dev stack and the mock connection added, the running-pipelines endpoint through the dev proxy reports mock builds with stages within 3 minutes, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
+  - [x] A builds collector job (`Collector:Jobs:Builds`, default every 60 seconds) reads, per project of each profile and collection, the builds in progress (`statusFilter=inProgress`) with their timelines, and records each completed build once (project, definition id and name, build number, queue, start, and finish times, result) so typical durations come from history; the first run reads the last 7 days (`minTime`), later runs only what is new; the person who requested a build is not stored; new tables by migration, kept 90 days by default (configurable) through the retention service; profiles whose last probe found builds not available or not permitted are skipped
+  - [x] `GET /api/ops/runs/running?connectionId=&collection=&project=` (Viewer; ETag and compression; field errors and 404 as the other Ops endpoints) returns per running build: project, pipeline name, build number, start time, its stages in timeline order each with state and result, the typical duration (median of the definition's last 20 succeeded builds, at least 3, otherwise none), a stuck flag (elapsed more than twice the typical duration; never without a typical duration), and a link to the run in Azure DevOps built from the profile's base URL, collection, and project (`/_build/results?buildId=`), with freshness per collection
+  - [x] The Pipelines page (`/pipelines`) for the connection chosen in the header lists running pipelines, longest running first: a stage strip where each stage shows its state with an icon and text (pending, running, succeeded, failed, canceled, skipped), elapsed time against the typical duration, a "Stuck" mark (icon and text), the link to the run, and a project filter kept in the address (`?project=`); refreshed every 15 seconds
+  - [x] States, each with a test: no connection, not collected yet, loading, error with retry, nothing running, data, and stale (collector late or failing, with the last data still shown); axe-clean in both themes
+  - [x] With the dev stack and the mock connection added, the running-pipelines endpoint through the dev proxy reports mock builds with stages within 3 minutes, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
-- Notes: Criteria refined and approved 2026-11-17 (parallel track with F-040, built after F-013). Typical duration and the stuck rule are defaults documented in docs/ARCHITECTURE.md. Who requested a build is left out on purpose (personal data; F-050 decides what named detail is shown and to whom).
+  - test: tests/AdoPulse.AzureDevOps.Tests/BuildContractTests.cs::Completed_builds_are_read_in_finish_order_from_a_minimum_time
+  - test: tests/AdoPulse.AzureDevOps.Tests/BuildContractTests.cs::Running_builds_have_no_result_and_their_timelines_have_linked_stages
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::Against_the_mock_every_area_is_available
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::Builds_are_checked_through_the_first_project
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::A_collection_without_projects_has_no_builds_to_check
+  - test: tests/AdoPulse.Data.Tests/BuildStorageTests.cs::Builds_running_snapshots_with_stages_and_captures_round_trip
+  - test: tests/AdoPulse.Data.Tests/BuildStorageTests.cs::A_completed_build_is_stored_once_per_collection
+  - test: tests/AdoPulse.Data.Tests/BuildStorageTests.cs::The_same_build_id_may_appear_in_another_collection
+  - test: tests/AdoPulse.Data.Tests/BuildStorageTests.cs::Retention_removes_old_builds_snapshots_and_captures_each_by_its_own_window
+  - test: tests/AdoPulse.Data.Tests/BuildStorageTests.cs::Retention_windows_must_be_at_least_a_day
+  - test: tests/AdoPulse.Data.Tests/BuildStorageTests.cs::Both_windows_default_to_90_days
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::Running_builds_are_stored_with_their_stages_in_timeline_order
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::A_run_with_nothing_running_still_records_its_capture
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::A_build_whose_timeline_is_gone_is_kept_without_stages
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::The_first_run_reads_completed_builds_of_the_last_7_days_and_later_runs_only_newer_ones
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::A_backfill_bigger_than_one_run_is_spread_over_runs_and_kept_as_it_goes
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::Running_builds_are_kept_even_when_reading_finished_builds_fails
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::A_profile_without_builds_is_skipped
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::Is_registered_with_a_60_second_default_and_its_own_settings
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::Refuses_an_interval_out_of_range
+  - test: tests/AdoPulse.Collector.Tests/BuildsJobTests.cs::Reads_completed_builds_from_the_mock
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::Running_builds_come_from_the_latest_capture_longest_running_first_with_their_stages
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::Collected_with_nothing_running_differs_from_never_collected
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::The_typical_duration_is_the_median_of_the_pipelines_succeeded_builds
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::Only_the_last_20_succeeded_builds_of_the_same_pipeline_count
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::Failed_and_canceled_runs_never_count_toward_the_typical_duration
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::With_fewer_than_3_succeeded_builds_there_is_no_typical_duration_and_never_stuck
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::A_run_is_stuck_past_twice_its_typical_duration
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::The_link_to_the_run_is_built_from_the_base_url_collection_and_project
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::The_project_filter_narrows_the_runs_and_the_project_list_offers_every_project
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::Bad_input_is_a_field_error_and_an_unknown_connection_is_404
+  - test: tests/AdoPulse.Api.Tests/Ops/RunningPipelinesEndpointTests.cs::Viewers_may_read_with_an_etag_and_anonymous_requests_are_refused
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::sums up the runs in tiles: running, stuck, over typical, and the longest
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::shows runs needing attention as cards, stuck first, with a link and elapsed against typical time
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::says so calmly when every run is within its usual time
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::shows at most six cards and points to the table for the rest
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::draws a stage strip that names every stage and its state in text
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::lists every run in the table, longest first, with stages, status, and link
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::shows 25 runs per page and filters by pipeline name
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::groups the table by project under collapsible headings and keeps the choice in the address
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::tints stuck and over typical runs, in the table and on the cards
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::flashes nothing on first load, then a new run once with a New chip and a run newly needing attention once
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::filters by project and keeps the choice in the address
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::opens on the project named in the address
+  - test: web/src/features/pipelines/run-status.test.ts::counts running, stuck, and over typical runs and finds the longest
+  - test: web/src/features/pipelines/run-status.test.ts::lists stuck runs first, then the furthest over their typical time
+  - test: web/src/features/pipelines/run-status.test.ts::classifies %o as %s
+  - test: web/src/lib/use-arrivals.test.ts::flags nothing on the first render
+  - test: web/src/lib/use-arrivals.test.ts::flags keys that were not there before, until the next change
+  - test: web/src/lib/use-arrivals.test.ts::flags a key that comes back after it was gone
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::shows a loading state while the runs load
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::offers a retry when the runs fail to load
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::says when the builds have not been collected yet
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::says when nothing is running
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::has no serious accessibility violations with data
+  - test: tests/devenv/dev-stack-check.sh::test_running_pipelines_show_mock_builds_with_stages
+  - review: the user reviewed the Pipelines page in the dev stack preview on the large mock scenario, asked for a scalable layout (summary tiles, attention cards three per row, a grouped table), status tints, one-time pulses, and lively status icons, and approved closing (2026-11-18)
+  - gate: ./verify.sh full mode VERIFIED (2026-11-18)
+- Notes: Criteria refined and approved 2026-11-17 (parallel track with F-040, built after F-013). Typical duration and the stuck rule are defaults documented in docs/ARCHITECTURE.md. Who requested a build is left out on purpose (personal data; F-050 decides what named detail is shown and to whom). Built 2026-11-18: the capability probe gained a `build` area (checked through the first project's builds), so Test connection now reports 3 areas. The first preview showed "Not collected yet" on the large scenario: the first run's 7-day backfill exceeded the 120-second run limit and was discarded each time; the job now saves running builds first, saves completed builds page by page, and reads at most 2,000 per project per run, with tests for both. Elapsed time in the API is measured to the capture time so the response (and its ETag) only changes with new data; the page shows live elapsed time from the start time. dev-stack-check.sh now runs on its own throwaway database and moves the mock's time on through a known admin key (dev-stack.sh accepts MOCK_ADMIN_KEY), instead of leaving connections in the preview database or hoping a build is running. One probe test's path check was widened from `/DefaultCollection/_apis/` to `/DefaultCollection/` because builds are checked under a project. Mutation check: 18 of 18 caught after three tests were strengthened (only succeeded runs count, only the last 20 count, stuck runs come first). Security review: no findings (Viewer group endpoint, LINQ only, ADO text rendered as text, run links built from the profile's base URL with each segment escaped, outbound calls through the typed client, no new dependencies).
 
 ## F-033: Failed pipelines
 - Status: planned
