@@ -1,0 +1,9 @@
+{
+  "definition": "WorkItemStateColor",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-item-type-states/list?view=azure-devops-rest-7.0#workitemstatecolor",
+  "properties": {
+    "category": "string",
+    "color": "string",
+    "name": "string"
+  }
+}

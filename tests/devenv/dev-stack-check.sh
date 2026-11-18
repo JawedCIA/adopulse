@@ -66,7 +66,7 @@ test_test_connection_reaches_the_mock() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
   local result
   result="$(api -fsS -X POST "$WEB/api/admin/connections/$CONNECTION_ID/test" -H 'X-AdoPulse-Request: 1')" || return 1
-  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 3 of 3 areas available.'; }; then
+  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 4 of 4 areas available.'; }; then
     echo "     test returned: $result"
     return 1
   fi
@@ -158,6 +158,21 @@ test_running_pipelines_show_mock_builds_with_stages() {
   return 1
 }
 
+# F-040: work item counts by type and state, with categories, from the mock's work items.
+test_work_item_counts_come_with_types_and_categories() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 180); do
+    body="$(api -fsS "$WEB/api/insights/work-items?connectionId=$CONNECTION_ID")" || return 1
+    if echo "$body" | grep -q '"complete":true' && echo "$body" | grep -q '"type":"User Story"'       && echo "$body" | grep -q '"category":"Completed"'; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     work items: ${body:0:300}"
+  return 1
+}
+
 test_the_mock_accepts_the_printed_token() {
   local pat
   pat="$(sed -n 's/^ *Token *//p' "$OUT" | head -n 1)"
@@ -195,6 +210,7 @@ check test_the_agents_board_shows_the_mock_pools_and_jobs
 check test_all_agents_come_in_one_request
 check test_the_queue_shows_the_mock_pools_and_wait_times
 check test_running_pipelines_show_mock_builds_with_stages
+check test_work_item_counts_come_with_types_and_categories
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

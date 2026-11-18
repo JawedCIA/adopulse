@@ -1,0 +1,19 @@
+{
+  "definition": "WorkItemType",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-item-types/list?view=azure-devops-rest-7.0#workitemtype",
+  "properties": {
+    "_links": "object",
+    "color": "string",
+    "description": "string",
+    "fieldInstances": "array",
+    "fields": "array",
+    "icon": "WorkItemIcon",
+    "isDisabled": "boolean",
+    "name": "string",
+    "referenceName": "string",
+    "states": "WorkItemStateColor[]",
+    "transitions": "object",
+    "url": "string",
+    "xmlForm": "string"
+  }
+}

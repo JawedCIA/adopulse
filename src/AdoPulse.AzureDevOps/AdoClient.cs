@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using AdoPulse.AzureDevOps.Dtos;
@@ -93,6 +94,54 @@ public sealed class AdoClient : IDisposable
         GetAsync<Timeline>($"{Escape(collection)}/{Escape(project)}/_apis/build/builds/{buildId}/timeline", cancellationToken);
 
     /// <summary>
+    /// Runs a WIQL query in a project and returns the work item ids in the query's order. WIQL is sent as a
+    /// POST but only reads, so it is retried like a GET. <paramref name="timePrecision"/> compares dates
+    /// with their time of day instead of by day.
+    /// </summary>
+    public async Task<IReadOnlyList<int>> QueryWiqlAsync(
+        string collection, string project, string wiql, int top, bool timePrecision, CancellationToken cancellationToken)
+    {
+        var path = $"{Escape(collection)}/{Escape(project)}/_apis/wit/wiql?{Uri.EscapeDataString("$top")}={top}"
+            + (timePrecision ? "&timePrecision=true" : "");
+        using var request = new HttpRequestMessage(HttpMethod.Post, WithApiVersion(path))
+        {
+            Content = JsonContent.Create(new { query = wiql }),
+        };
+        request.Options.Set(ResilienceHandler.ReadOnlyRequest, true);
+        var (body, _) = await SendAsync(request, cancellationToken);
+        return [.. (Read<WiqlResult>(body).WorkItems ?? []).Select(item => item.Id)];
+    }
+
+    /// <summary>Work items by id (at most 200) with the given fields; ids that no longer exist are left out.</summary>
+    public async Task<IReadOnlyList<WorkItem>> GetWorkItemsAsync(
+        string collection, IReadOnlyList<int> ids, IReadOnlyList<string> fields, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        ArgumentNullException.ThrowIfNull(fields);
+        if (ids.Count is 0 or > MaxWorkItemsPerRead)
+        {
+            throw new ArgumentOutOfRangeException(nameof(ids), $"Read between 1 and {MaxWorkItemsPerRead} work items at a time.");
+        }
+        var path = $"{Escape(collection)}/_apis/wit/workitems?ids={string.Join(',', ids)}"
+            + $"&fields={string.Join(',', fields.Select(Uri.EscapeDataString))}&errorPolicy=omit";
+        // With errorPolicy=omit a missing item may come back as null in its place; those are dropped.
+        return [.. ((await GetAsync<ListEnvelope<WorkItem?>>(path, cancellationToken)).Value ?? []).OfType<WorkItem>()];
+    }
+
+    /// <summary>The most work items Work Items - List reads at once.</summary>
+    public const int MaxWorkItemsPerRead = 200;
+
+    /// <summary>A project's work item types.</summary>
+    public async Task<IReadOnlyList<WorkItemType>> GetWorkItemTypesAsync(string collection, string project, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<WorkItemType>>($"{Escape(collection)}/{Escape(project)}/_apis/wit/workitemtypes", cancellationToken)).Value ?? [];
+
+    /// <summary>A work item type's states, each with its category.</summary>
+    public async Task<IReadOnlyList<WorkItemStateColor>> GetWorkItemTypeStatesAsync(
+        string collection, string project, string type, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<WorkItemStateColor>>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/wit/workitemtypes/{Escape(type)}/states", cancellationToken)).Value ?? [];
+
+    /// <summary>
     /// GETs <paramref name="pathOrUrl"/> (relative to the base URL, or absolute) with the api-version and
     /// reads the JSON body. Any failure is an <see cref="AdoException"/>.
     /// </summary>
@@ -139,6 +188,11 @@ public sealed class AdoClient : IDisposable
     private async Task<(byte[] Body, string? ContinuationToken)> SendAsync(string pathOrUrl, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, WithApiVersion(pathOrUrl));
+        return await SendAsync(request, cancellationToken);
+    }
+
+    private async Task<(byte[] Body, string? ContinuationToken)> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
         using var response = await _http.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {

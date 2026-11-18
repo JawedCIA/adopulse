@@ -234,3 +234,46 @@ public sealed class TimelineRecord
 
     public DateTimeOffset? FinishTime { get; init; }
 }
+
+/// <summary>WorkItemQueryResult (wit/wiql/query-by-wiql, api-version 7.0): only the ids are read.</summary>
+public sealed class WiqlResult
+{
+    public IReadOnlyList<WorkItemReference>? WorkItems { get; init; }
+}
+
+/// <summary>WorkItemReference inside a WIQL result.</summary>
+public sealed class WorkItemReference
+{
+    public int Id { get; init; }
+}
+
+/// <summary>WorkItem (wit/work-items/list, api-version 7.0): its id and the fields asked for, by reference name.</summary>
+public sealed class WorkItem
+{
+    public int Id { get; init; }
+
+    public IReadOnlyDictionary<string, System.Text.Json.JsonElement>? Fields { get; init; }
+}
+
+/// <summary>WorkItemType (wit/work-item-types/list, api-version 7.0), the fields AdoPulse reads.</summary>
+public sealed class WorkItemType
+{
+    public string? Name { get; init; }
+
+    public string? ReferenceName { get; init; }
+
+    public bool IsDisabled { get; init; }
+}
+
+/// <summary>
+/// WorkItemStateColor (wit/work-item-type-states/list, api-version 7.0). Category is a plain string; AdoPulse
+/// knows Proposed, InProgress, Resolved, Completed, and Removed but shows any value the server sends.
+/// </summary>
+public sealed class WorkItemStateColor
+{
+    public string? Name { get; init; }
+
+    public string? Color { get; init; }
+
+    public string? Category { get; init; }
+}

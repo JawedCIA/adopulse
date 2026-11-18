@@ -137,14 +137,14 @@ public static class OpsEndpoints
     }
 
     /// <summary>The profile and collections to read, or why not: a field error or a missing profile.</summary>
-    private sealed record Target(ConnectionProfile? Profile, IReadOnlyList<string> Collections, ValidationProblem? Invalid, ProblemHttpResult? Missing);
+    internal sealed record Target(ConnectionProfile? Profile, IReadOnlyList<string> Collections, ValidationProblem? Invalid, ProblemHttpResult? Missing);
 
     /// <summary>
     /// A missing or malformed connection id, or a collection the profile does not have, is a field
     /// error; an unknown profile is 404. With <paramref name="requireOne"/>, a profile with several
     /// collections needs one named.
     /// </summary>
-    private static async Task<Target> ResolveAsync(
+    internal static async Task<Target> ResolveAsync(
         AdoPulseDbContext db, string? connectionId, string? collection, bool requireOne, CancellationToken cancellationToken)
     {
         if (!Guid.TryParse(connectionId, out var id))

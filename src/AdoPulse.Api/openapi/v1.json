@@ -951,6 +951,77 @@
         }
       }
     },
+    "/api/insights/work-items": {
+      "get": {
+        "tags": [
+          "Insights"
+        ],
+        "summary": "Work item counts by project, type, and state with state categories, totals, and how far counting has got.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetWorkItemCounts",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkItemsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -1453,6 +1524,22 @@
             "items": {
               "$ref": "#/components/schemas/PooledAgentSummary"
             }
+          }
+        }
+      },
+      "CategoryCount": {
+        "required": [
+          "category",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -2217,6 +2304,44 @@
           }
         }
       },
+      "ProjectWorkItems": {
+        "required": [
+          "collection",
+          "project",
+          "total",
+          "complete",
+          "categories",
+          "types"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            }
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TypeCounts"
+            }
+          }
+        }
+      },
       "QueueResponse": {
         "required": [
           "connectionId",
@@ -2366,6 +2491,56 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "StateCount": {
+        "required": [
+          "state",
+          "category",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TypeCounts": {
+        "required": [
+          "type",
+          "total",
+          "categories",
+          "states"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            }
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StateCount"
+            }
           }
         }
       },
@@ -2582,6 +2757,60 @@
             }
           }
         }
+      },
+      "WorkItemsResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "projectNames",
+          "total",
+          "complete",
+          "scanned",
+          "categories",
+          "projects"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "projectNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "scanned": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectWorkItems"
+            }
+          }
+        }
       }
     }
   },
@@ -2591,6 +2820,9 @@
     },
     {
       "name": "Ops"
+    },
+    {
+      "name": "Insights"
     }
   ]
 }

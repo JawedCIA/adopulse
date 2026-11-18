@@ -1295,18 +1295,87 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 # Phase 4 and later (refine at start)
 
 ## F-040: Work item statistics
-- Status: planned
+- Status: done
 - Phase: 4
 - Depends on: F-014
 - Acceptance:
-  - [ ] Work item counts come from WIQL and work item reads (Analytics OData is not used: on Server 2022 it needs the Analytics extension), behind an interface so an OData source can be added later as its own feature
-  - [ ] A work items collector job (`Collector:Jobs:WorkItems`, default every 15 minutes) keeps one row per work item (id, project, type, state, changed date; no titles, no people): a full scan on the first run and once a day (which also drops deleted and moved items), and between them only items changed since the last run; WIQL queries are split by created-date range so no result exceeds the 20,000 limit, and work items are read in batches of at most 200 ids; new tables by migration; profiles whose last probe found work items not available or not permitted are skipped
-  - [ ] `GET /api/insights/work-items?connectionId=&collection=&project=` (Viewer; ETag and compression; field errors and 404 as the Ops endpoints) returns counts by type and by state per project with totals and freshness per collection
-  - [ ] The Work items page (`/work-items`) for the connection chosen in the header: a project filter kept in the address (`?project=`), a grid of counts by type and state with totals, and a stacked bar per type built with the existing ECharts wrapper, with a text label and a table view; theme colors checked for color-blind separation and contrast in both themes
-  - [ ] States, each with a test: no connection, not collected yet, loading, error with retry, no work items, data, and stale; axe-clean in both themes
-  - [ ] With the dev stack and the mock connection added, the endpoint through the dev proxy reports the mock's work item types within 3 minutes, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
+  - [x] Process-agnostic: work item types and states are whatever the server returns (no type or state names assumed), and each state's category (Proposed, InProgress, Resolved, Completed, Removed) comes from Work Item Type States - List (api-version 7.0), read per project and type and cached per run; the mock serves that route from its Learn reference and gains a project on a Scrum-like process with a custom type and a custom state; counts are produced behind an interface so another source (F-044) can replace the scan
+  - [x] A work items collector job (`Collector:Jobs:WorkItems`, default every 15 minutes) keeps one row per work item (id, project, type, state, changed date; no titles, no people), found by id-keyset WIQL (`[System.Id] > last ... ORDER BY [System.Id]`, at most 20,000 ids per query) and read in batches of at most 200 ids; work is capped per project per run with a stored position, so any number of work items is handled over several runs; a full pass runs daily and, once complete, drops items it did not see (deleted or moved), and between passes only items changed since the last run are read; new tables by migration; the capability probe gains a `workItems` area and profiles without it are skipped
+  - [x] `GET /api/insights/work-items?connectionId=&collection=&project=` (Viewer; ETag and compression; field errors and 404 as the Ops endpoints) returns counts by type and state with each state's category, category totals per project and overall, freshness per collection, and how far the first full pass has got (so an unfinished first scan shows as in progress, never as final totals)
+  - [x] The Work items page (`/work-items`) for the connection chosen in the header: category tiles (Proposed, In progress, Resolved, Completed, Removed) with icons, a stacked bar per work item type by category built with the existing ECharts wrapper (colors checked for color-blind separation and contrast in both themes) with a text label and a table view, detailed states per type on request, and a project filter kept in the address (`?project=`)
+  - [x] States, each with a test: no connection, not collected yet, first scan in progress, loading, error with retry, no work items, data, and stale; axe-clean in both themes
+  - [x] With the dev stack and the mock connection added, the endpoint through the dev proxy reports the mock's work item types with categories within 3 minutes, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
-- Notes: Criteria refined and approved 2026-11-17 (parallel track with F-032, built after F-014).
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemTypesTests.cs::An_agile_project_lists_its_types_with_states_and_categories
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemTypesTests.cs::A_scrum_project_lists_its_own_types_including_a_custom_type_and_state
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemTypesTests.cs::The_states_of_one_type_come_in_an_envelope_with_name_color_and_category
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemTypesTests.cs::Type_names_match_case_insensitively_and_may_contain_spaces
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemTypesTests.cs::An_unknown_type_or_project_is_404
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemTypesTests.cs::Work_items_of_a_scrum_project_use_only_its_types_and_states
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemTypesTests.cs::A_process_must_be_known_and_name_a_project_of_the_collection
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemTypesTests.cs::Responses_match_the_learn_definitions_and_fields_left_out_are_open_questions
+  - test: tests/AdoPulse.AzureDevOps.Tests/WorkItemContractTests.cs::Types_and_their_states_with_categories_are_read
+  - test: tests/AdoPulse.AzureDevOps.Tests/WorkItemContractTests.cs::Wiql_pages_by_id_and_items_are_read_with_their_fields
+  - test: tests/AdoPulse.AzureDevOps.Tests/ResilienceTests.cs::A_wiql_query_is_a_read_and_is_retried_like_a_get
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::Work_items_are_checked_through_the_first_projects_types
+  - test: tests/AdoPulse.Data.Tests/WorkItemStorageTests.cs::Rows_categories_scans_and_counts_round_trip
+  - test: tests/AdoPulse.Data.Tests/WorkItemStorageTests.cs::A_work_item_is_stored_once_per_collection_whatever_its_project
+  - test: tests/AdoPulse.Data.Tests/WorkItemStorageTests.cs::The_same_work_item_id_may_appear_in_another_collection
+  - test: tests/AdoPulse.Data.Tests/WorkItemStorageTests.cs::A_state_has_one_category_per_project_and_type
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::State_categories_are_stored_per_project_and_type_whatever_their_names
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Counts_come_from_the_registered_count_source_so_another_source_can_replace_the_scan
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::A_first_pass_bigger_than_one_run_resumes_where_it_stopped_until_complete
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::A_run_that_fails_partway_keeps_its_position_batch_by_batch
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::A_run_stops_in_time_on_its_own_and_succeeds_with_partial_progress
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Projects_a_run_did_not_reach_are_recorded_as_not_counted_yet
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::A_project_gone_from_the_server_is_dropped_with_its_counts
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::A_completed_pass_drops_work_items_it_did_not_see
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Between_passes_only_changed_work_items_are_read_with_time_precision
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::A_work_item_moved_to_another_project_follows_it
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Counts_by_type_and_state_are_computed_after_each_run
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::A_profile_without_work_items_is_skipped
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Is_registered_every_15_minutes_by_default_with_its_own_settings
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Refuses_settings_out_of_range
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Counts_the_mocks_work_items_with_their_categories
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::Counts_come_by_project_type_and_state_with_categories_and_totals
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::A_state_without_a_known_category_is_counted_as_unknown
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::The_project_filter_narrows_the_counts_and_the_project_list_offers_every_project
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::An_unfinished_first_pass_is_reported_as_counting_with_items_read_so_far
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::A_connection_never_collected_has_no_projects_and_no_as_of
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::Collected_with_no_work_items_has_an_as_of_time
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::Bad_input_is_a_field_error_and_an_unknown_connection_is_404
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::Viewers_may_read_with_an_etag_and_anonymous_requests_are_refused
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
+  - test: web/src/features/work-items/type-chart-options.test.ts::stacks one bar per type, largest type first, by category in workflow order then any other
+  - test: web/src/features/work-items/type-chart-options.test.ts::gives each category its color and a zero where a type has none of it
+  - test: web/src/features/work-items/type-chart-options.test.ts::draws its tooltip inside the chart, not as injected HTML
+  - test: web/src/features/work-items/merge.test.ts::sums a type across projects by category and by state, largest type first
+  - test: web/src/app/contrast.test.ts::UI %s on %s meets 3:1
+  - test: web/src/features/work-items/work-items-page.test.tsx::shows a tile per category: the five known ones, then any other the server sent
+  - test: web/src/features/work-items/work-items-page.test.tsx::draws the types chart with a label that says what it shows
+  - test: web/src/features/work-items/work-items-page.test.tsx::shows the same numbers as a table, merging each type across projects, with its states on request
+  - test: web/src/features/work-items/work-items-page.test.tsx::filters by project and keeps the choice in the address
+  - test: web/src/features/work-items/work-items-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/work-items/work-items-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/work-items/work-items-page.test.tsx::says when the work items have not been collected yet
+  - test: web/src/features/work-items/work-items-page.test.tsx::says when a first count is still running and shows the partial numbers
+  - test: web/src/features/work-items/work-items-page.test.tsx::shows a loading state while the counts load
+  - test: web/src/features/work-items/work-items-page.test.tsx::offers a retry when the counts fail to load
+  - test: web/src/features/work-items/work-items-page.test.tsx::says when there are no work items
+  - test: web/src/features/work-items/work-items-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/work-items/work-items-page.test.tsx::has no serious accessibility violations with data
+  - test: tests/devenv/dev-stack-check.sh::test_work_item_counts_come_with_types_and_categories
+  - manual: the user reviewed /work-items on the large scenario (70,006 work items, 10 projects, Support on the Scrum-like process with Change Request and "Ready for QA") and asked to close
+- Notes: Criteria refined and approved 2026-11-17, revised and approved again 2026-11-18 after the user described their environment: mostly Scrum with customized processes (so nothing may assume names), a high and unknown number of work items (so the scan is resumable and capped per run, by id keyset rather than created-date ranges), and Analytics installed (so F-044 adds an OData source that becomes the default where Analytics exists). Built 2026-11-18. Found on the large preview (70,006 work items), each fixed with a failing test first: a long first count hit the 120-second run limit and showed as failing (a run now stops starting reads at 75% of the limit, saves its place, and succeeds); the scan position was saved per 20,000 ids (now per batch of 200); projects a run had not reached were invisible to `complete` (every listed project is now tracked, and projects gone from the server are dropped with their data). At closing, the counting was moved behind `IWorkItemCountSource` (default `WiqlScanCountSource`), which the first criterion asked for, and two light-theme category colors failed 3:1 (In progress #e87ba4 2.7:1, Resolved #eda100 2.2:1); they are now #cc4d8c, #b87700, and Completed #00573f, each at least 3.7:1, with better color-blind separation, and the category colors are in contrast.test.ts. Mutation check: 20 of 20 caught after one test was added (merging a type across projects with a shared category). Security review: no findings (Viewer group endpoint, ProblemDetails errors, WIQL built only from integers, a self-formatted ISO date, and the @project macro, with no user text; type and project names escaped in paths; ADO text rendered as React text and ECharts rich text; no new dependencies).
+
+## F-044: Analytics OData source for work item counts
+- Status: planned
+- Phase: 4
+- Depends on: F-040
+- Acceptance:
+  - [ ] Refine at start: the capability probe detects Analytics (OData) per collection; where it is available, work item counts by project, type, and state come from one aggregated OData query per project (no per-item scan) behind the F-040 interface, falling back to the WIQL scan where it is not; the mock gains the needed OData subset from Microsoft's Analytics reference; the page shows which source the counts came from
+- Evidence:
+- Notes: Proposed 2026-11-18. The user's Azure DevOps Server 2022 has the Analytics extension installed and holds a high number of work items, so on their server this becomes the default source; AdoPulse stays generic for servers without Analytics.
 
 ## F-041: Recently attached work items and test cases
 - Status: planned

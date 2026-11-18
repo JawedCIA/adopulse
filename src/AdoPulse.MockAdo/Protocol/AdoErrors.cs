@@ -27,6 +27,11 @@ public static class AdoErrors
         $"The requested REST API version '{version}' is not supported. This server supports 7.0.",
         "PlaceholderApiVersionUnsupported");
 
+    public static IResult WorkItemTypeNotFound(string type) => Result(
+        StatusCodes.Status404NotFound,
+        $"The work item type '{type}' does not exist in this project.",
+        "PlaceholderWorkItemTypeNotFound");
+
     public static IResult ProjectNotFound(string project) => Result(
         StatusCodes.Status404NotFound,
         $"The project '{project}' was not found.",

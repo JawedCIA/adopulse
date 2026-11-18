@@ -40,7 +40,8 @@
         "count": 70000,
         "attachmentRate": 0.12,
         "createdPerHour": 40,
-        "changesPerHour": 200
+        "changesPerHour": 200,
+        "processes": { "Support": "scrumCustom" }
       },
       "jobMinutes": [3, 15],
       "agentDisableChancePerHour": 0.005

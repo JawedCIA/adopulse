@@ -22,6 +22,19 @@ public sealed class ResilienceTests
     private static Task<IReadOnlyList<Dtos.AgentPool>> Pools(AdoClient client) =>
         client.GetPoolsAsync("DefaultCollection", TestContext.Current.CancellationToken);
 
+    [Fact]
+    public async Task A_wiql_query_is_a_read_and_is_retried_like_a_get()
+    {
+        var fake = new FakeAdo(() => FakeAdo.Status(HttpStatusCode.ServiceUnavailable), () => FakeAdo.Json("{\"workItems\":[{\"id\":3}]}"));
+        using var client = Client(fake);
+
+        var ids = await client.QueryWiqlAsync("DefaultCollection", "Platform", "SELECT [System.Id] FROM WorkItems", 10, false, TestContext.Current.CancellationToken);
+
+        Assert.Equal([3], ids);
+        Assert.Equal(2, fake.Requests.Count);
+        Assert.All(fake.Requests, request => Assert.Equal(HttpMethod.Post, request.Method));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.TooManyRequests)]
     [InlineData(HttpStatusCode.BadGateway)]

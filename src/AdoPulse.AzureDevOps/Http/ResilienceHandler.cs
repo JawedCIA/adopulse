@@ -20,6 +20,9 @@ public sealed class ResilienceHandler(
     private readonly Func<TimeSpan, CancellationToken, Task> _delay = hooks?.Delay ?? ((wait, cancel) => Task.Delay(wait, time, cancel));
     private readonly Func<double> _jitter = hooks?.Jitter ?? Random.Shared.NextDouble;
 
+    /// <summary>Marks a request that only reads (a WIQL query sent as POST), so it is retried like a GET.</summary>
+    public static readonly HttpRequestOptionsKey<bool> ReadOnlyRequest = new("AdoPulse.ReadOnly");
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -29,7 +32,9 @@ public sealed class ResilienceHandler(
                 "Calls to Azure DevOps are paused for a moment after repeated failures. They resume shortly.");
         }
 
-        var canRetry = request.Method == HttpMethod.Get || request.Method == HttpMethod.Head;
+        // GET and HEAD, and a POST the client marked as a read (a WIQL query), are safe to send again.
+        var canRetry = request.Method == HttpMethod.Get || request.Method == HttpMethod.Head
+            || (request.Options.TryGetValue(ReadOnlyRequest, out var readOnly) && readOnly);
         for (var attempt = 1; ; attempt++)
         {
             var last = !canRetry || attempt >= options.MaxAttempts;

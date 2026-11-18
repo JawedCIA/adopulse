@@ -7,6 +7,7 @@ using AdoPulse.Api.Database;
 using AdoPulse.Api.Documentation;
 using AdoPulse.Api.Endpoints;
 using AdoPulse.Api.Health;
+using AdoPulse.Api.Insights;
 using AdoPulse.Api.Ops;
 using AdoPulse.Api.Security;
 using AdoPulse.Collector;
@@ -43,6 +44,7 @@ public static class ApiHost
         services.AddScoped<ConnectionTester>();
         services.AddScoped<OpsQueries>();
         services.AddScoped<PipelineQueries>();
+        services.AddScoped<AdoPulse.Api.Insights.WorkItemQueries>();
         services.AddOptions<ResponseCompressionSettings>()
             .Bind(configuration.GetSection(ResponseCompressionSettings.SectionName))
             .Validate(settings => settings.MinimumBytes >= 0, "ResponseCompression:MinimumBytes must be 0 or more.")
@@ -84,9 +86,10 @@ public static class ApiHost
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseAuthorization();
-        // ETags and compression for the Ops read endpoints only, after authorization (F-024).
+        // ETags and compression for the read-only dashboard endpoints only (Ops, F-024; Insights, F-040), after authorization.
         app.UseWhen(
-            context => context.Request.Path.StartsWithSegments("/api/ops", StringComparison.OrdinalIgnoreCase),
+            context => context.Request.Path.StartsWithSegments("/api/ops", StringComparison.OrdinalIgnoreCase)
+                || context.Request.Path.StartsWithSegments("/api/insights", StringComparison.OrdinalIgnoreCase),
             ops => ops.UseMiddleware<OpsResponseMiddleware>());
         app.UsePasswordChangeGate();
 
@@ -95,6 +98,7 @@ public static class ApiHost
         app.MapConnectionEndpoints();
         app.MapCollectorEndpoints();
         app.MapOpsEndpoints();
+        app.MapInsightsEndpoints();
         if (app.Environment.IsDevelopment())
         {
             // Served for reference in Development only, and only to signed-in users; never in production.

@@ -22,9 +22,9 @@ public sealed class ProbeTests(MockAdoServer mock) : IClassFixture<MockAdoServer
 
         Assert.True(report.Succeeded);
         Assert.Equal(
-            [("core", "available"), ("distributedTask", "available"), ("build", "available")],
+            [("core", "available"), ("distributedTask", "available"), ("build", "available"), ("workItems", "available")],
             report.Areas.Select(area => (area.Area, area.Status)));
-        Assert.Equal("Connected. 3 of 3 areas available.", report.Summary);
+        Assert.Equal("Connected. 4 of 4 areas available.", report.Summary);
     }
 
     [Fact]
@@ -63,9 +63,9 @@ public sealed class ProbeTests(MockAdoServer mock) : IClassFixture<MockAdoServer
 
         Assert.True(report.Succeeded);
         Assert.Equal(
-            [("core", "available"), ("distributedTask", "notPermitted"), ("build", "available")],
+            [("core", "available"), ("distributedTask", "notPermitted"), ("build", "available"), ("workItems", "available")],
             report.Areas.Select(area => (area.Area, area.Status)));
-        Assert.Equal("Connected. 2 of 3 areas available.", report.Summary);
+        Assert.Equal("Connected. 3 of 4 areas available.", report.Summary);
 
         using var missing = Fake(path => path.Contains("/distributedtask/", StringComparison.Ordinal)
             ? FakeAdo.Status(HttpStatusCode.NotFound)
@@ -91,6 +91,24 @@ public sealed class ProbeTests(MockAdoServer mock) : IClassFixture<MockAdoServer
         Assert.True(report.Succeeded);
         Assert.Equal(expected, report.Areas.Single(area => area.Area == "build").Status);
         Assert.Contains("/tfs/DefaultCollection/p0/_apis/build/builds", paths);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden, "notPermitted")]
+    [InlineData(HttpStatusCode.NotFound, "notAvailable")]
+    public async Task Work_items_are_checked_through_the_first_projects_types(HttpStatusCode status, string expected)
+    {
+        var paths = new List<string>();
+        using var client = Fake(path =>
+        {
+            paths.Add(path);
+            return path.Contains("/_apis/wit/", StringComparison.Ordinal) ? FakeAdo.Status(status) : FakeAdo.Projects(2);
+        });
+
+        var report = await CapabilityProbe.RunAsync(client, ["DefaultCollection"], TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, report.Areas.Single(area => area.Area == "workItems").Status);
+        Assert.Contains("/tfs/DefaultCollection/p0/_apis/wit/workitemtypes", paths);
     }
 
     [Fact]

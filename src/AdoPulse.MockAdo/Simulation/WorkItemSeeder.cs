@@ -41,7 +41,7 @@ public static class WorkItemSeeder
             var offset = History * ((index + random.NextDouble()) / settings.Count);
             var created = WorkItemFactory.Milliseconds(now - History + offset);
             var project = WorkItemFactory.PickProject(collection.Projects, random);
-            var type = WorkItemProcess.PickType(random);
+            var type = WorkItemProcess.PickType(WorkItemProcess.For(settings, project.Name), random);
             var item = WorkItemFactory.Create(index + 1, project, type, created, random.Next(users.Length));
 
             var events = new List<string?>(type.StepsTo(WorkItemProcess.PickState(type, random)));

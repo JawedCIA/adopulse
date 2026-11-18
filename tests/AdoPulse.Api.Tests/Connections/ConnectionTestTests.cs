@@ -79,16 +79,16 @@ public sealed class ConnectionTestTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(result.GetProperty("succeeded").GetBoolean());
-        Assert.Equal("Connected. 3 of 3 areas available.", result.GetProperty("summary").GetString());
-        Assert.Equal(3, result.GetProperty("areas").GetArrayLength());
+        Assert.Equal("Connected. 4 of 4 areas available.", result.GetProperty("summary").GetString());
+        Assert.Equal(4, result.GetProperty("areas").GetArrayLength());
         Assert.All(_ado.AuthorizationHeaders, header =>
             Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(":" + Pat)), header));
         // Every request stays inside the configured collection (builds are checked under a project of it).
         Assert.All(_ado.Paths, path => Assert.StartsWith("/DefaultCollection/", path, StringComparison.Ordinal));
         Assert.NotNull(stored.ProbedAt);
-        Assert.Equal("Connected. 3 of 3 areas available.", stored.ProbeSummary);
-        Assert.Equal(["core", "distributedTask", "build"], stored.Capabilities);
-        Assert.Equal(["available", "available", "available"], stored.ProbeAreas.Select(area => area.Status));
+        Assert.Equal("Connected. 4 of 4 areas available.", stored.ProbeSummary);
+        Assert.Equal(["core", "distributedTask", "build", "workItems"], stored.Capabilities);
+        Assert.Equal(["available", "available", "available", "available"], stored.ProbeAreas.Select(area => area.Status));
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class ConnectionTestTests : IDisposable
 
         var fetched = await client.GetFromJsonAsync<JsonElement>($"{ConnectionApi.Admin}/{profile.Id}", TestContext.Current.CancellationToken);
 
-        Assert.Equal("Connected. 3 of 3 areas available.", fetched.GetProperty("probeSummary").GetString());
+        Assert.Equal("Connected. 4 of 4 areas available.", fetched.GetProperty("probeSummary").GetString());
         Assert.Equal(JsonValueKind.String, fetched.GetProperty("probedAt").ValueKind);
         Assert.Equal("core", fetched.GetProperty("probeAreas")[0].GetProperty("area").GetString());
     }

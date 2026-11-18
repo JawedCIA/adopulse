@@ -1,0 +1,8 @@
+{
+  "definition": "WorkItemIcon",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/wit/work-item-types/list?view=azure-devops-rest-7.0#workitemicon",
+  "properties": {
+    "id": "string",
+    "url": "string"
+  }
+}

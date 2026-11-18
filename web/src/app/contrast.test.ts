@@ -98,6 +98,18 @@ const uiPairs: [string, string[]][] = [
   ['--app-indigo', ['--ap-surface']],
   ['--app-warning', ['--ap-surface']],
   ['--app-failure', ['--ap-surface']],
+  // F-040: work item state category colors (tile dots and chart bars).
+  ...[
+    '--app-cat-proposed',
+    '--app-cat-inprogress',
+    '--app-cat-resolved',
+    '--app-cat-completed',
+    '--app-chart-neutral',
+  ].flatMap((token): [string, string[]][] => [
+    [token, []],
+    [token, ['--ap-surface']],
+    [token, glass],
+  ]),
 ];
 
 const describeBackground = (layers: string[]) => (layers.length === 0 ? 'page' : layers.join(' over '));

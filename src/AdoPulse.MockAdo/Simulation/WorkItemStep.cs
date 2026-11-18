@@ -48,7 +48,7 @@ public sealed class WorkItemStep : ISimulationStep
         for (var count = 0; count < creations; count++)
         {
             var project = WorkItemFactory.PickProject(collection.Projects, random);
-            var type = WorkItemProcess.PickType(random);
+            var type = WorkItemProcess.PickType(WorkItemProcess.For(settings, project.Name), random);
             items.Add(WorkItemFactory.Create(items.Count + 1, project, type, now, random.Next(store.Users.Length)));
         }
 
@@ -62,7 +62,7 @@ public sealed class WorkItemStep : ISimulationStep
             {
                 items[index] = item.Append(now, user, null, WorkItemFactory.Attachment(nextAttachmentId++, now, random));
             }
-            else if (WorkItemProcess.Find(item.Type).Next(item.State) is { } next)
+            else if (WorkItemProcess.Find(WorkItemProcess.For(settings, item.ProjectName), item.Type).Next(item.State) is { } next)
             {
                 items[index] = item.Append(now, user, next, null);
             }

@@ -117,6 +117,17 @@ public static class ScenarioLoader
             Rate(errors, $"{path}.workItems.attachmentRate", collection.WorkItems.AttachmentRate);
             PerHour(errors, $"{path}.workItems.createdPerHour", collection.WorkItems.CreatedPerHour);
             PerHour(errors, $"{path}.workItems.changesPerHour", collection.WorkItems.ChangesPerHour);
+            foreach (var (project, process) in collection.WorkItems.Processes)
+            {
+                if (!collection.Projects.Contains(project, StringComparer.Ordinal))
+                {
+                    errors.Add($"{path}.workItems.processes.{project}: no project of that name in this collection.");
+                }
+                if (!WorkItemProcess.Names.Contains(process, StringComparer.Ordinal))
+                {
+                    errors.Add($"{path}.workItems.processes.{project}: unknown process '{process}' (use {string.Join(" or ", WorkItemProcess.Names)}).");
+                }
+            }
         }
     }
 

@@ -28,6 +28,14 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<BuildsCapture> BuildsCaptures => Set<BuildsCapture>();
 
+    public DbSet<WorkItemRecord> WorkItemRecords => Set<WorkItemRecord>();
+
+    public DbSet<WorkItemStateCategory> WorkItemStateCategories => Set<WorkItemStateCategory>();
+
+    public DbSet<WorkItemScan> WorkItemScans => Set<WorkItemScan>();
+
+    public DbSet<WorkItemCount> WorkItemCounts => Set<WorkItemCount>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -149,6 +157,42 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             capture.Property(c => c.Collection).HasMaxLength(256);
             capture.HasIndex(c => new { c.ProfileId, c.Collection, c.CapturedAt });
             capture.HasIndex(c => c.CapturedAt);
+        });
+
+        modelBuilder.Entity<WorkItemRecord>(item =>
+        {
+            item.Property(i => i.Collection).HasMaxLength(256);
+            item.Property(i => i.Project).HasMaxLength(256);
+            item.Property(i => i.Type).HasMaxLength(256);
+            item.Property(i => i.State).HasMaxLength(256);
+            item.HasIndex(i => new { i.ProfileId, i.Collection, i.ItemId }).IsUnique();
+            item.HasIndex(i => new { i.ProfileId, i.Collection, i.Project, i.SeenInPass });
+        });
+
+        modelBuilder.Entity<WorkItemStateCategory>(category =>
+        {
+            category.Property(c => c.Collection).HasMaxLength(256);
+            category.Property(c => c.Project).HasMaxLength(256);
+            category.Property(c => c.Type).HasMaxLength(256);
+            category.Property(c => c.State).HasMaxLength(256);
+            category.Property(c => c.Category).HasMaxLength(64);
+            category.HasIndex(c => new { c.ProfileId, c.Collection, c.Project, c.Type, c.State }).IsUnique();
+        });
+
+        modelBuilder.Entity<WorkItemScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.Project).HasMaxLength(256);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Project }).IsUnique();
+        });
+
+        modelBuilder.Entity<WorkItemCount>(count =>
+        {
+            count.Property(c => c.Collection).HasMaxLength(256);
+            count.Property(c => c.Project).HasMaxLength(256);
+            count.Property(c => c.Type).HasMaxLength(256);
+            count.Property(c => c.State).HasMaxLength(256);
+            count.HasIndex(c => new { c.ProfileId, c.Collection, c.Project });
         });
 
         modelBuilder.Entity<CollectorRun>(run =>

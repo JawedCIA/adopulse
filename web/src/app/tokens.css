@@ -31,6 +31,12 @@
   /* F-036 agent states: offline, and a neutral for disabled (3.7:1 against the surface). */
   --app-chart-3: #c2352b;
   --app-chart-neutral: #858399;
+  /* F-040 work item state categories, in workflow order; every pair is checked for color-blind separation,
+     and each meets 3:1 against the page and the surface (contrast.test.ts). */
+  --app-cat-proposed: #4c58d9;
+  --app-cat-inprogress: #cc4d8c;
+  --app-cat-resolved: #b87700;
+  --app-cat-completed: #00573f;
   --app-warning: #945800;
   --app-failure: #c2352b;
 
@@ -67,6 +73,10 @@
   --app-chart-2: #6475ff;
   --app-chart-3: #e5534b;
   --app-chart-neutral: #7c80a8;
+  --app-cat-proposed: #6475ff;
+  --app-cat-inprogress: #d55181;
+  --app-cat-resolved: #c98500;
+  --app-cat-completed: #0ea982;
   --app-warning: #f5b544;
   --app-failure: #ff6b6b;
 

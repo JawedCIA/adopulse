@@ -47,6 +47,25 @@ public static class WorkItemRoutes
         projectApis.MapPost("/wit/wiql", (string collection, HttpContext context, SimulationEngine engine) =>
             QueryAsync(context, collection, (ProjectState)context.Items[ProjectFilter.ItemKey]!, engine));
 
+        // F-040: the project's work item types and each type's states with their categories.
+        projectApis.MapGet("/wit/workitemtypes", (string collection, HttpContext context, SimulationEngine engine) =>
+        {
+            var (process, project, baseUrl) = ProcessOf(context, collection, engine);
+            var types = process.Select(type => TypeInfo(type, baseUrl, collection, project)).ToList();
+            return Results.Json(new ListEnvelope<WorkItemTypeInfo>(types.Count, types));
+        });
+
+        projectApis.MapGet("/wit/workitemtypes/{type}/states", (string collection, string type, HttpContext context, SimulationEngine engine) =>
+        {
+            var (process, _, _) = ProcessOf(context, collection, engine);
+            if (WorkItemProcess.Lookup(process, type) is not { } found)
+            {
+                return AdoErrors.WorkItemTypeNotFound(type);
+            }
+            var states = StatesOf(found);
+            return Results.Json(new ListEnvelope<WorkItemStateColor>(states.Count, states));
+        });
+
         return projectApis;
     }
 
@@ -250,6 +269,43 @@ public static class WorkItemRoutes
 
     private static CollectionState Collection(SimulationState state, string name) =>
         state.Collections.First(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private static (IReadOnlyList<WorkItemType> Process, ProjectState Project, string BaseUrl) ProcessOf(
+        HttpContext context, string collection, SimulationEngine engine)
+    {
+        var project = (ProjectState)context.Items[ProjectFilter.ItemKey]!;
+        var settings = Collection(engine.Current, collection).Settings.WorkItems;
+        var request = context.Request;
+        return (WorkItemProcess.For(settings, project.Name), project, $"{request.Scheme}://{request.Host}{request.PathBase}");
+    }
+
+    // Colors of states are the mock's choice, by category; Learn's states sample uses these for New, Active,
+    // Resolved, and Closed.
+    private static readonly Dictionary<string, string> _stateColors = new(StringComparer.Ordinal)
+    {
+        ["Proposed"] = "b2b2b2",
+        ["InProgress"] = "007acc",
+        ["Resolved"] = "ff9d00",
+        ["Completed"] = "339933",
+        ["Removed"] = "ffffff",
+    };
+
+    private static List<WorkItemStateColor> StatesOf(WorkItemType type) =>
+        [.. type.States.Select(state => new WorkItemStateColor(
+            state, state == "Ready for QA" ? "5688E0" : _stateColors[type.Categories[state]], type.Categories[state]))];
+
+    private static WorkItemTypeInfo TypeInfo(WorkItemType type, string baseUrl, string collection, ProjectState project) =>
+        new(
+            type.Name,
+            type.ReferenceName,
+            $"{type.Name} work items.",
+            type.Color,
+            new WorkItemIcon(
+                $"icon_{type.ReferenceName.Split('.')[^1].ToLowerInvariant()}",
+                $"{baseUrl}/{collection}/_apis/wit/workItemIcons/icon_{type.ReferenceName.Split('.')[^1].ToLowerInvariant()}?color={type.Color}&v=2"),
+            IsDisabled: false,
+            StatesOf(type),
+            $"{baseUrl}/{collection}/{project.Id}/_apis/wit/workItemTypes/{Uri.EscapeDataString(type.Name)}");
 
     private static string ApisUrl(HttpRequest request, string collection) =>
         $"{request.Scheme}://{request.Host}{request.PathBase}/{Uri.EscapeDataString(collection)}/_apis";

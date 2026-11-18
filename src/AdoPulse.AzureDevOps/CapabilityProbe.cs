@@ -30,6 +30,10 @@ public static class CapabilityProbe
         ("build", (collection, project) => project is null
             ? null
             : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_apis/build/builds?{Uri.EscapeDataString("$top")}=1"),
+        // Work items through the project's work item types (F-040).
+        ("workItems", (collection, project) => project is null
+            ? null
+            : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_apis/wit/workitemtypes"),
     ];
 
     public static async Task<ProbeReport> RunAsync(AdoClient client, IReadOnlyList<string> collections, CancellationToken cancellationToken)
