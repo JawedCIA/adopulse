@@ -19,6 +19,9 @@ public sealed class RetentionOptions
     /// <summary>Running build snapshots and builds job captures (F-032).</summary>
     public int RunningBuildDays { get; set; } = 90;
 
+    /// <summary>Automated test runs, for pass rates (F-042).</summary>
+    public int TestRunDays { get; set; } = 90;
+
     /// <summary>Rows deleted per statement, so a large purge never locks a table for long.</summary>
     public int BatchSize { get; set; } = 1000;
 }

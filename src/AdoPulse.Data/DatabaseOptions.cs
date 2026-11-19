@@ -69,6 +69,10 @@ public sealed class DatabaseOptions
         {
             errors.Add("Database:Retention:CompletedBuildDays must be at least 1.");
         }
+        if (Retention.TestRunDays < 1)
+        {
+            errors.Add("Database:Retention:TestRunDays must be at least 1.");
+        }
         if (Retention.RunningBuildDays < 1)
         {
             errors.Add("Database:Retention:RunningBuildDays must be at least 1.");

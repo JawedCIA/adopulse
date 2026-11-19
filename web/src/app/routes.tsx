@@ -6,6 +6,7 @@ import { AuthGate } from '@/features/auth/auth-gate';
 import { FailuresPage } from '@/features/failures/failures-page';
 import { PipelinesPage } from '@/features/pipelines/pipelines-page';
 import { QueuePage } from '@/features/queue/queue-page';
+import { TestsPage } from '@/features/tests/tests-page';
 import { WorkItemsPage } from '@/features/work-items/work-items-page';
 import { SettingsPage } from '@/features/settings/settings-page';
 
@@ -22,6 +23,7 @@ const builtPages: Record<string, ReactNode> = {
   '/pipelines': <PipelinesPage />,
   '/failures': <FailuresPage />,
   '/work-items': <WorkItemsPage />,
+  '/tests': <TestsPage />,
   '/settings': <SettingsPage />,
 };
 

@@ -46,6 +46,7 @@ public static class ApiHost
         services.AddScoped<PipelineQueries>();
         services.AddScoped<FailureQueries>();
         services.AddScoped<AdoPulse.Api.Insights.WorkItemQueries>();
+        services.AddScoped<AdoPulse.Api.Insights.TestQueries>();
         services.AddOptions<ResponseCompressionSettings>()
             .Bind(configuration.GetSection(ResponseCompressionSettings.SectionName))
             .Validate(settings => settings.MinimumBytes >= 0, "ResponseCompression:MinimumBytes must be 0 or more.")

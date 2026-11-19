@@ -47,6 +47,26 @@ public static class BuildTimeline
         return records;
     }
 
+    /// <summary>The index of the Test task in <see cref="TaskNames"/> (F-042).</summary>
+    public const int TestTask = 4;
+
+    /// <summary>
+    /// Whether a completed build ran its Test task to an end (F-042), and whether the build failed there. A
+    /// canceled or abandoned build, or one that failed before the Test task, ran no tests.
+    /// </summary>
+    public static (bool Ran, bool FailedThere) TestTaskOf(BuildState build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        if (build.FinishTime is null || build.Outcome is not (JobOutcome.Succeeded or JobOutcome.SucceededWithIssues or JobOutcome.Failed))
+        {
+            return (false, false);
+        }
+        var layout = Layout.For(build);
+        return layout.LastTask < TestTask
+            ? (false, false)
+            : (true, layout.LastTask == TestTask && build.PlannedOutcome == JobOutcome.Failed);
+    }
+
     /// <summary>A random sequence for one build, independent of the simulation's own sequence.</summary>
     internal static SimulationRandom RandomFor(BuildState build, long salt)
     {

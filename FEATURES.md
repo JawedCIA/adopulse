@@ -1473,11 +1473,78 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
 
 ## F-042: Test pass rate and flaky tests
-- Status: planned
+- Status: done
 - Phase: 4
+- Depends on: F-032, F-044
 - Acceptance:
-  - [ ] Refine at start
+  - [x] A tests collector job (`Collector:Jobs:Tests`, default every 5 minutes) stores automated test runs from Test Runs - Query (api-version 7.0), incrementally by last-updated date within the documented 7-day window, with the continuation token and at most 100 per page: id, project, pipeline (definition id and name through the build), build id, state, total, passed, failed, not applicable, incomplete, completed date, and duration (no titles, no people); runs are kept 90 days by default (`Database:Retention:TestRunDays`); the capability probe gains a `test` area and profiles without it are skipped
+  - [x] `GET /api/insights/tests?connectionId=&collection=&project=&definition=&window=7d|30d` (Viewer; ETag and compression; field errors and 404 as the other endpoints) returns the overall pass rate (passed out of total minus not applicable), pass rate per pipeline worst first with run counts, a daily pass-rate trend, and freshness
+  - [x] Where the `analytics` area is available, flaky tests come from one aggregated Analytics query per project on `TestResultsDaily` (OData `v4.0-preview`), grouped by pipeline and test: a test is flaky when it both passed and failed on the same pipeline within the window; the endpoint lists each flaky test (pipeline, test name and container, passes, failures, flakiness rate) and `ResultFlakyCount` where the server records it; without Analytics the endpoint says that flaky tests need Analytics
+  - [x] The Tests page (`/tests`): pass rate tiles, a pass-rate trend chart with the existing ECharts wrapper (with a table view), pipelines worst first, and a flaky tests table with clear icons; window, project, and pipeline kept in the address; states, each with a test: no connection, not collected yet, loading, error with retry, no test runs, data, stale, and "flaky tests need Analytics"; axe-clean in both themes
+  - [x] The mock: completed builds of test-running pipelines publish a test run, served at Test Runs - Query with the 7-day rule and continuation; each such pipeline has a test catalogue with a few deliberately flaky tests; Analytics `TestResultsDaily` aggregates for the documented query form on `v3.0-preview` and `v4.0-preview` only; fixtures and open questions (including whether `ResultFlakyCount` is ever filled on Server 2022) recorded in docs/MOCK-ADO.md
+  - [x] With the dev stack and the mock connection, the endpoint through the dev proxy reports a pass rate and at least one flaky test from the mock, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::Completed_builds_of_test_running_pipelines_publish_one_automated_run_each
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::A_build_that_failed_before_its_test_task_publishes_no_run
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::A_build_that_failed_in_its_tests_has_failures_and_the_same_run_reads_the_same_twice
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::Pages_hold_at_most_top_runs_and_continue_without_overlap
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::A_query_needs_both_dates_at_most_seven_days_apart_and_top_at_most_100
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::Runs_list_answers_the_probes_single_run
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::Runs_match_the_learn_definitions_and_fields_left_out_are_open_questions
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::Flaky_tests_are_tests_that_both_passed_and_failed_on_a_pipeline_in_the_window
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::Released_versions_have_no_test_entities
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::Other_queries_are_a_400_odata_error
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::With_analytics_turned_off_the_entity_answers_404
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/TestRunsTests.cs::A_flaky_pipeline_has_three_flaky_tests_in_a_fixed_catalogue
+  - test: tests/AdoPulse.AzureDevOps.Tests/TestRunsClientTests.cs::Test_runs_of_a_week_are_read_from_the_mock_with_their_counts_and_build
+  - test: tests/AdoPulse.AzureDevOps.Tests/TestRunsClientTests.cs::Runs_query_sends_the_window_and_pages_of_100_and_follows_the_continuation_token
+  - test: tests/AdoPulse.AzureDevOps.Tests/TestRunsClientTests.cs::A_window_over_seven_days_is_refused_before_any_request
+  - test: tests/AdoPulse.AzureDevOps.Tests/TestRunsClientTests.cs::Flaky_tests_come_from_the_mocks_analytics_with_pipeline_test_and_counts
+  - test: tests/AdoPulse.AzureDevOps.Tests/TestRunsClientTests.cs::The_flaky_query_is_the_documented_form_on_v4_preview_from_the_given_day
+  - test: tests/AdoPulse.AzureDevOps.Tests/TestRunsClientTests.cs::The_probe_checks_tests_through_the_first_projects_runs
+  - test: tests/AdoPulse.Data.Tests/TestRunStorageTests.cs::Runs_flaky_tests_and_scans_round_trip
+  - test: tests/AdoPulse.Data.Tests/TestRunStorageTests.cs::A_run_is_stored_once_per_collection
+  - test: tests/AdoPulse.Data.Tests/TestRunStorageTests.cs::Retention_removes_test_runs_older_than_their_window_which_defaults_to_90_days
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::The_first_run_reads_30_days_in_7_day_windows_and_stores_each_completed_run_with_its_pipeline
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::Later_runs_read_from_where_the_last_one_ended_and_store_each_run_once
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::With_analytics_flaky_tests_are_refreshed_for_both_windows_at_most_hourly
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::Without_analytics_no_flaky_tests_are_asked_for
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::A_profile_without_test_runs_is_skipped
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::A_run_stops_reading_in_time_and_the_next_run_continues_from_where_it_stopped
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::A_run_out_of_time_leaves_the_next_projects_for_the_next_run
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::Is_registered_every_5_minutes_by_default_with_its_own_settings
+  - test: tests/AdoPulse.Collector.Tests/TestsJobTests.cs::Reads_the_mocks_test_runs_and_flaky_tests
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::The_last_7_days_by_default_with_the_pass_rate_left_out_not_applicable_tests
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::The_30_day_window_reaches_further_back_and_the_trend_has_one_point_per_day
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::Pipelines_come_worst_first_with_their_runs_and_rates
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::Flaky_tests_of_the_window_come_most_failing_first_with_their_flakiness
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::Without_analytics_the_flaky_list_says_it_needs_analytics
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::Filters_narrow_runs_and_flaky_tests_and_the_lists_offer_every_choice
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::A_connection_never_collected_has_no_runs_no_rate_and_no_as_of
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::Bad_input_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Insights/TestsEndpointTests.cs::An_unknown_connection_is_404_anonymous_is_refused_and_viewers_get_an_etag
+  - test: web/src/features/tests/tests-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/tests/tests-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/tests/tests-page.test.tsx::shows a loading state while the results load
+  - test: web/src/features/tests/tests-page.test.tsx::offers a retry when the results fail to load
+  - test: web/src/features/tests/tests-page.test.tsx::says when the test runs have not been collected yet
+  - test: web/src/features/tests/tests-page.test.tsx::says when no test runs finished in the window
+  - test: web/src/features/tests/tests-page.test.tsx::summarizes the pass rate, runs, failed tests, and flaky tests
+  - test: web/src/features/tests/tests-page.test.tsx::draws the daily pass rate with a label, and shows it as a table on request
+  - test: web/src/features/tests/tests-page.test.tsx::lists pipelines worst first and flaky tests with how often they fail
+  - test: web/src/features/tests/tests-page.test.tsx::says flaky tests need Analytics where the server has none
+  - test: web/src/features/tests/tests-page.test.tsx::keeps the window and the project and pipeline filters in the address
+  - test: web/src/features/tests/tests-page.test.tsx::ignores filter values in the address that the endpoint would refuse
+  - test: web/src/features/tests/tests-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/tests/tests-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/features/tests/trend-chart-options.test.ts::draws one point per day as a percentage, with a gap where no tests ran
+  - test: web/src/features/tests/trend-chart-options.test.ts::draws its tooltip inside the chart, not as injected HTML
+  - test: web/src/app/a11y.test.tsx::%s has no serious or critical axe violations
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::Against_the_mock_every_area_is_available
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::Viewers_see_each_job_for_each_profile_and_collection
+  - test: tests/devenv/dev-stack-check.sh::test_test_pass_rate_and_flaky_tests
+  - manual: the user reviewed /tests on the large scenario (7 days: 4,061 runs, 240,800 results, 98.4% pass rate, pipelines worst first, 167 flaky tests with the deliberately flaky ones first) and asked to close
+- Notes: Criteria refined and approved 2026-11-19 from Microsoft Learn (Analytics test entities, test sample reports, flaky test management, Test Runs - List and Query, Test Results - List). Azure DevOps' own flaky detection is Services-only, so AdoPulse defines flaky itself. Analytics test entities exist only in OData v3.0-preview and v4.0-preview. Decisions (user): OData `v4.0-preview` for test analytics; flaky = both passed and failed on the same pipeline within the window; windows of 7 and 30 days. Built 2026-11-19. On the large preview the first runs read 4,061 test runs (240,800 results) and found 167 flaky tests; with the approved definition, a test that broke and was fixed within the window also counts, so sorting by failures puts the truly flaky ones first (a stricter rule, such as two or more switches, would need per-day Analytics data: a candidate follow-up). Pipelines are named from the stored build (Runs - Query's pipelineReference.pipelineId is not documented as the definition id), and flaky tests are matched to a chosen pipeline by the names its runs carried. The tests job, like the work items job, waits on the probe's analytics result for flaky tests, so dev-stack-check.sh runs it every 20 seconds. Mutation check: 24 of 25 caught after four tests were added (a build that failed before its Test task publishes no run; a run out of time leaves the next project; a stale flaky snapshot is not shown without Analytics; bad address values are ignored); the 25th, the per-project time check, is equivalent (the window loop and flaky refresh check the budget themselves). Security review: no findings (Viewer group endpoint; LINQ only; test runs and the OData query built from escaped path segments, formatted dates, and a constant $apply; @odata.nextLink checked against the base URL; test names stored to 512 characters and rendered as text; nothing logged; no new dependencies). Open questions recorded in docs/MOCK-ADO.md.
 
 ## F-043: Pull request health
 - Status: planned

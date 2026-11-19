@@ -324,3 +324,96 @@ public sealed class WorkItemTypeStateCount
     [JsonPropertyName("Count")]
     public int Count { get; init; }
 }
+
+/// <summary>
+/// TestRun (test/runs/query, api-version 7.0, F-042): only what AdoPulse reads. unanalyzedTests is, in Learn's
+/// words, the "Number of failed tests in the run."
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/test/runs/query?view=azure-devops-server-rest-7.0
+/// </summary>
+public sealed class TestRun
+{
+    public int Id { get; init; }
+
+    public ShallowReference? Build { get; init; }
+
+    public ShallowReference? Project { get; init; }
+
+    public PipelineReference? PipelineReference { get; init; }
+
+    public bool IsAutomated { get; init; }
+
+    /// <summary>TestRunState: Unspecified, NotStarted, InProgress, Completed, Waiting, Aborted, NeedsInvestigation.</summary>
+    public string? State { get; init; }
+
+    public int TotalTests { get; init; }
+
+    public int PassedTests { get; init; }
+
+    public int UnanalyzedTests { get; init; }
+
+    public int IncompleteTests { get; init; }
+
+    public int NotApplicableTests { get; init; }
+
+    public DateTimeOffset? StartedDate { get; init; }
+
+    public DateTimeOffset? CompletedDate { get; init; }
+
+    public DateTimeOffset? LastUpdatedDate { get; init; }
+}
+
+/// <summary>ShallowReference (test/runs, api-version 7.0): the id is a string.</summary>
+public sealed class ShallowReference
+{
+    public string? Id { get; init; }
+
+    public string? Name { get; init; }
+}
+
+/// <summary>PipelineReference (test/runs, api-version 7.0).</summary>
+public sealed class PipelineReference
+{
+    public int PipelineId { get; init; }
+}
+
+/// <summary>
+/// One row of the flaky tests query on Analytics TestResultsDaily (F-042): a pipeline and test with their summed
+/// result counts. Grouped navigation properties come back as nested objects.
+/// Source: Microsoft Learn, Test Analytics entity reference, Server 2022.
+/// https://learn.microsoft.com/en-us/azure/devops/report/analytics/entity-reference-test-plans?view=azure-devops-2022
+/// </summary>
+public sealed class FlakyTestRow
+{
+    [JsonPropertyName("Pipeline")]
+    public AnalyticsPipeline? Pipeline { get; init; }
+
+    [JsonPropertyName("Test")]
+    public AnalyticsTest? Test { get; init; }
+
+    [JsonPropertyName("ResultCount")]
+    public int ResultCount { get; init; }
+
+    [JsonPropertyName("ResultPassCount")]
+    public int ResultPassCount { get; init; }
+
+    [JsonPropertyName("ResultFailCount")]
+    public int ResultFailCount { get; init; }
+
+    [JsonPropertyName("ResultFlakyCount")]
+    public int ResultFlakyCount { get; init; }
+}
+
+public sealed class AnalyticsPipeline
+{
+    [JsonPropertyName("PipelineName")]
+    public string? PipelineName { get; init; }
+}
+
+public sealed class AnalyticsTest
+{
+    [JsonPropertyName("TestName")]
+    public string? TestName { get; init; }
+
+    [JsonPropertyName("ContainerName")]
+    public string? ContainerName { get; init; }
+}

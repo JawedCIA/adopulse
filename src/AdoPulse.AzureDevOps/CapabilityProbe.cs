@@ -34,6 +34,10 @@ public static class CapabilityProbe
         ("workItems", (collection, project) => project is null
             ? null
             : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_apis/wit/workitemtypes"),
+        // Test runs through the first project's runs (F-042).
+        ("test", (collection, project) => project is null
+            ? null
+            : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_apis/test/runs?{Uri.EscapeDataString("$top")}=1"),
         // Analytics OData through the first project's work item total (F-044).
         (Analytics, (collection, project) => project is null
             ? null

@@ -1121,6 +1121,91 @@
         }
       }
     },
+    "/api/insights/tests": {
+      "get": {
+        "tags": [
+          "Insights"
+        ],
+        "summary": "Test pass rate over 7 (the default) or 30 days: overall, per pipeline worst first, and per day; flaky tests where Analytics is available; and the filter choices.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetTests",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -2227,6 +2312,76 @@
           }
         }
       },
+      "FlakyTestItem": {
+        "required": [
+          "collection",
+          "project",
+          "pipelineName",
+          "testName",
+          "containerName",
+          "passed",
+          "failed",
+          "flakiness",
+          "flakyMarks"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "testName": {
+            "type": "string"
+          },
+          "containerName": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "flakiness": {
+            "type": "number",
+            "format": "double"
+          },
+          "flakyMarks": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FlakyTests": {
+        "required": [
+          "available",
+          "count",
+          "tests"
+        ],
+        "type": "object",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FlakyTestItem"
+            }
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -2359,6 +2514,58 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "PipelineTests": {
+        "required": [
+          "collection",
+          "project",
+          "definitionId",
+          "pipelineName",
+          "runs",
+          "total",
+          "passed",
+          "failed",
+          "passRate"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -2860,6 +3067,149 @@
           "count": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "TestPipelineChoice": {
+        "required": [
+          "project",
+          "definitionId",
+          "pipelineName"
+        ],
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineName": {
+            "type": "string"
+          }
+        }
+      },
+      "TestsResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "window",
+          "summary",
+          "pipelines",
+          "trend",
+          "flaky",
+          "projects",
+          "pipelineChoices"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "window": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/TestSummary"
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineTests"
+            }
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestTrendPoint"
+            }
+          },
+          "flaky": {
+            "$ref": "#/components/schemas/FlakyTests"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pipelineChoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TestPipelineChoice"
+            }
+          }
+        }
+      },
+      "TestSummary": {
+        "required": [
+          "runs",
+          "total",
+          "passed",
+          "failed",
+          "notApplicable",
+          "passRate"
+        ],
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notApplicable": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "TestTrendPoint": {
+        "required": [
+          "date",
+          "runs",
+          "passRate"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

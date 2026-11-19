@@ -1,0 +1,8 @@
+{
+  "definition": "AnalyticsTestName",
+  "source": "https://learn.microsoft.com/en-us/azure/devops/report/analytics/entity-reference-test-plans?view=azure-devops-2022 (Test.TestName and Test.ContainerName, as grouped)",
+  "properties": {
+    "ContainerName": "string",
+    "TestName": "string"
+  }
+}

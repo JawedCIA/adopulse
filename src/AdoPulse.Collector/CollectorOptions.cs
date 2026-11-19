@@ -44,6 +44,9 @@ public sealed class CollectorJobsOptions
     /// <summary>Running and completed builds (F-032) and failure details (F-033); every 60 seconds by default.</summary>
     public BuildsJobSettings Builds { get; set; } = new() { IntervalSeconds = 60 };
 
+    /// <summary>Test runs and flaky tests (F-042); every 5 minutes by default.</summary>
+    public JobSettings Tests { get; set; } = new() { IntervalSeconds = 300 };
+
     /// <summary>Work item counts (F-040); every 15 minutes by default.</summary>
     public WorkItemsJobSettings WorkItems { get; set; } = new() { IntervalSeconds = 900 };
 }
@@ -110,7 +113,7 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {

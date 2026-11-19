@@ -660,6 +660,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Test pass rate over 7 (the default) or 30 days: overall, per pipeline worst first, and per day; flaky tests where Analytics is available; and the filter choices.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetTests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1235,6 +1255,27 @@ export interface components {
             topPipelines: components["schemas"]["FailingPipeline"][];
             topTasks: components["schemas"]["FailingTask"][];
         };
+        FlakyTestItem: {
+            collection: string;
+            project: string;
+            pipelineName: string;
+            testName: string;
+            containerName: string;
+            /** Format: int32 */
+            passed: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: double */
+            flakiness: number;
+            /** Format: int32 */
+            flakyMarks: number;
+        };
+        FlakyTests: {
+            available: boolean;
+            /** Format: int32 */
+            count: number;
+            tests: components["schemas"]["FlakyTestItem"][];
+        };
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -1267,6 +1308,23 @@ export interface components {
             order: number;
             state: string;
             result: null | string;
+        };
+        PipelineTests: {
+            collection: string;
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            pipelineName: string;
+            /** Format: int32 */
+            runs: number;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            passed: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: double */
+            passRate: null | number;
         };
         PooledAgentSummary: {
             collection: string;
@@ -1397,6 +1455,45 @@ export interface components {
             category: string;
             /** Format: int32 */
             count: number;
+        };
+        TestPipelineChoice: {
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            pipelineName: string;
+        };
+        TestsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            window: string;
+            summary: components["schemas"]["TestSummary"];
+            pipelines: components["schemas"]["PipelineTests"][];
+            trend: components["schemas"]["TestTrendPoint"][];
+            flaky: components["schemas"]["FlakyTests"];
+            projects: string[];
+            pipelineChoices: components["schemas"]["TestPipelineChoice"][];
+        };
+        TestSummary: {
+            /** Format: int32 */
+            runs: number;
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            passed: number;
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            notApplicable: number;
+            /** Format: double */
+            passRate: null | number;
+        };
+        TestTrendPoint: {
+            date: string;
+            /** Format: int32 */
+            runs: number;
+            /** Format: double */
+            passRate: null | number;
         };
         TypeCounts: {
             type: string;
@@ -2128,6 +2225,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkItemsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTests: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                definition?: string;
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestsResponse"];
                 };
             };
             /** @description Bad Request */

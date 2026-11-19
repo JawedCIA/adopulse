@@ -1,0 +1,7 @@
+{
+  "definition": "AnalyticsPipelineName",
+  "source": "https://learn.microsoft.com/en-us/azure/devops/report/analytics/entity-reference-pipelines?view=azure-devops-2022 (Pipeline.PipelineName, as grouped)",
+  "properties": {
+    "PipelineName": "string"
+  }
+}

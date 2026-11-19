@@ -1,0 +1,10 @@
+{
+  "definition": "PipelineReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/test/runs/query?view=azure-devops-server-rest-7.0#pipelinereference",
+  "properties": {
+    "jobReference": "object",
+    "phaseReference": "object",
+    "pipelineId": "integer",
+    "stageReference": "object"
+  }
+}

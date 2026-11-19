@@ -21,6 +21,7 @@ import type { agentsResponseSchema, allAgentsResponseSchema, poolsResponseSchema
 import type { runningPipelinesResponseSchema } from '@/features/pipelines/api';
 import type { workItemsResponseSchema } from '@/features/work-items/api';
 import type { queueResponseSchema, waitsResponseSchema } from '@/features/queue/api';
+import type { testsResponseSchema } from '@/features/tests/api';
 
 import type { components } from './api-types';
 
@@ -65,4 +66,5 @@ export type ApiContract = [
   Assert<Fits<z.infer<typeof runningPipelinesResponseSchema>, Schemas['RunningPipelinesResponse']>>,
   Assert<Fits<z.infer<typeof workItemsResponseSchema>, Schemas['WorkItemsResponse']>>,
   Assert<Fits<z.infer<typeof failedRunsResponseSchema>, Schemas['FailedRunsResponse']>>,
+  Assert<Fits<z.infer<typeof testsResponseSchema>, Schemas['TestsResponse']>>,
 ];

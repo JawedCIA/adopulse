@@ -36,6 +36,12 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<WorkItemCount> WorkItemCounts => Set<WorkItemCount>();
 
+    public DbSet<TestRunRecord> TestRunRecords => Set<TestRunRecord>();
+
+    public DbSet<FlakyTest> FlakyTests => Set<FlakyTest>();
+
+    public DbSet<TestsScan> TestsScans => Set<TestsScan>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -202,6 +208,34 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             count.Property(c => c.Type).HasMaxLength(256);
             count.Property(c => c.State).HasMaxLength(256);
             count.HasIndex(c => new { c.ProfileId, c.Collection, c.Project });
+        });
+
+        modelBuilder.Entity<TestRunRecord>(run =>
+        {
+            run.Property(r => r.Collection).HasMaxLength(256);
+            run.Property(r => r.Project).HasMaxLength(256);
+            run.Property(r => r.PipelineName).HasMaxLength(256);
+            run.Property(r => r.State).HasMaxLength(32);
+            run.HasIndex(r => new { r.ProfileId, r.Collection, r.RunId }).IsUnique();
+            run.HasIndex(r => new { r.ProfileId, r.Collection, r.CompletedDate });
+            run.HasIndex(r => r.CompletedDate);
+        });
+
+        modelBuilder.Entity<FlakyTest>(flaky =>
+        {
+            flaky.Property(f => f.Collection).HasMaxLength(256);
+            flaky.Property(f => f.Project).HasMaxLength(256);
+            flaky.Property(f => f.PipelineName).HasMaxLength(256);
+            flaky.Property(f => f.TestName).HasMaxLength(512);
+            flaky.Property(f => f.ContainerName).HasMaxLength(512);
+            flaky.HasIndex(f => new { f.ProfileId, f.Collection, f.Project, f.WindowDays });
+        });
+
+        modelBuilder.Entity<TestsScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.Project).HasMaxLength(256);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Project }).IsUnique();
         });
 
         modelBuilder.Entity<CollectorRun>(run =>

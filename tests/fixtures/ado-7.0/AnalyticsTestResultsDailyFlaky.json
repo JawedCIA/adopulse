@@ -1,0 +1,12 @@
+{
+  "definition": "AnalyticsTestResultsDailyFlaky",
+  "source": "https://learn.microsoft.com/en-us/azure/devops/report/analytics/entity-reference-test-plans?view=azure-devops-2022 (OData, not REST 7.0: TestResultsDaily grouped by Pipeline/PipelineName, Test/TestName, and Test/ContainerName with the summed ResultCount, ResultPassCount, ResultFailCount, and ResultFlakyCount; navigation properties come back as nested objects)",
+  "properties": {
+    "Pipeline": "AnalyticsPipelineName",
+    "ResultCount": "integer",
+    "ResultFailCount": "integer",
+    "ResultFlakyCount": "integer",
+    "ResultPassCount": "integer",
+    "Test": "AnalyticsTestName"
+  }
+}

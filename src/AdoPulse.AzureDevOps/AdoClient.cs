@@ -157,6 +157,48 @@ public sealed class AdoClient : IDisposable
             $"{Escape(collection)}/{Escape(project)}/_odata/{ODataVersion}/WorkItems?$apply=groupby((WorkItemType, State), aggregate($count as Count))",
             cancellationToken);
 
+    /// <summary>Analytics test entities exist only in the preview versions (F-042); this is the newest.</summary>
+    public const string TestODataVersion = "v4.0-preview";
+
+    /// <summary>Runs - Query allows at most this span between its two dates.</summary>
+    public static readonly TimeSpan MaxTestRunWindow = TimeSpan.FromDays(7);
+
+    /// <summary>Runs - Query returns at most this many runs per page.</summary>
+    public const int MaxTestRunsPerPage = 100;
+
+    /// <summary>
+    /// Automated test runs last updated between two times at most 7 days apart (Runs - Query, F-042), every page.
+    /// </summary>
+    public IAsyncEnumerable<TestRun> QueryTestRunsAsync(
+        string collection, string project, DateTimeOffset minLastUpdated, DateTimeOffset maxLastUpdated, CancellationToken cancellationToken)
+    {
+        if (maxLastUpdated < minLastUpdated || maxLastUpdated - minLastUpdated > MaxTestRunWindow)
+        {
+            throw new ArgumentOutOfRangeException(nameof(maxLastUpdated), "Runs - Query takes at most 7 days between its dates.");
+        }
+        var path = $"{Escape(collection)}/{Escape(project)}/_apis/test/runs" +
+            $"?minLastUpdatedDate={Uri.EscapeDataString(minLastUpdated.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture))}" +
+            $"&maxLastUpdatedDate={Uri.EscapeDataString(maxLastUpdated.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture))}" +
+            "&isAutomated=true";
+        return GetPagedAsync<TestRun>(path, MaxTestRunsPerPage, cancellationToken);
+    }
+
+    /// <summary>
+    /// Flaky tests from Analytics (F-042): the project's build pipeline tests that both passed and failed since the
+    /// given day (taken in UTC), with their summed counts, from one aggregated TestResultsDaily query.
+    /// </summary>
+    public Task<IReadOnlyList<FlakyTestRow>> GetFlakyTestsAsync(string collection, string project, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        var day = since.UtcDateTime.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        var apply = $"filter(Workflow eq 'Build' and DateSK ge {day})" +
+            "/groupby((Pipeline/PipelineName, Test/TestName, Test/ContainerName), aggregate(ResultCount with sum as ResultCount, " +
+            "ResultPassCount with sum as ResultPassCount, ResultFailCount with sum as ResultFailCount, ResultFlakyCount with sum as ResultFlakyCount))" +
+            "/filter(ResultPassCount gt 0 and ResultFailCount gt 0)";
+        return GetODataAsync<FlakyTestRow>(
+            $"{Escape(collection)}/{Escape(project)}/_odata/{TestODataVersion}/TestResultsDaily?$apply={Uri.EscapeDataString(apply)}",
+            cancellationToken);
+    }
+
     /// <summary>
     /// GETs an Analytics OData path (relative to the base URL; the version is in the path, so no api-version)
     /// and every page after it. A next page is followed only when its link stays under the base URL.
