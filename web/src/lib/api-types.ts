@@ -580,6 +580,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/runs/failed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Failed pipeline runs in the last 24 hours (the default) or 7 days, newest first and paged, with where each failed, a summary with the failure rate and the most failing pipelines and tasks, and the filter choices.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetFailedRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/queue": {
         parameters: {
             query?: never;
@@ -1158,6 +1178,63 @@ export interface components {
             mustChangePassword: boolean;
             canSignOut: boolean;
         };
+        FailedRun: {
+            collection: string;
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            pipelineName: string;
+            /** Format: int32 */
+            buildId: number;
+            buildNumber: string;
+            /** Format: date-time */
+            finishTime: string;
+            /** Format: double */
+            durationSeconds: null | number;
+            details: string;
+            failedStage: null | string;
+            failedJob: null | string;
+            failedTask: null | string;
+            message: null | string;
+            url: string;
+        };
+        FailedRunsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            window: string;
+            summary: components["schemas"]["FailureSummary"];
+            runs: components["schemas"]["FailedRun"][];
+            nextCursor: null | string;
+            projects: string[];
+            pipelines: components["schemas"]["PipelineChoice"][];
+        };
+        FailingPipeline: {
+            collection: string;
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            pipelineName: string;
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            completed: number;
+        };
+        FailingTask: {
+            task: string;
+            /** Format: int32 */
+            failed: number;
+        };
+        FailureSummary: {
+            /** Format: int32 */
+            failed: number;
+            /** Format: int32 */
+            completed: number;
+            /** Format: double */
+            failureRate: null | number;
+            topPipelines: components["schemas"]["FailingPipeline"][];
+            topTasks: components["schemas"]["FailingTask"][];
+        };
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -1177,6 +1254,12 @@ export interface components {
             password: null | string;
             /** Format: uuid */
             version: null | string;
+        };
+        PipelineChoice: {
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            pipelineName: string;
         };
         PipelineStage: {
             name: string;
@@ -1815,6 +1898,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunningPipelinesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetFailedRuns: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                definition?: string;
+                window?: string;
+                top?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedRunsResponse"];
                 };
             };
             /** @description Bad Request */

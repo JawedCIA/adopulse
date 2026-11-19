@@ -44,6 +44,7 @@ public static class ApiHost
         services.AddScoped<ConnectionTester>();
         services.AddScoped<OpsQueries>();
         services.AddScoped<PipelineQueries>();
+        services.AddScoped<FailureQueries>();
         services.AddScoped<AdoPulse.Api.Insights.WorkItemQueries>();
         services.AddOptions<ResponseCompressionSettings>()
             .Bind(configuration.GetSection(ResponseCompressionSettings.SectionName))

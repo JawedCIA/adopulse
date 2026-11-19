@@ -1,3 +1,4 @@
+using System.Globalization;
 using AdoPulse.Api.Auth;
 using AdoPulse.Data;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -86,6 +87,57 @@ public static class OpsEndpoints
             })
             .WithName("GetRunningPipelines")
             .WithSummary("Pipeline runs in progress at the latest capture, longest running first, with stages, typical duration, stuck flag, and a link to each run.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        ops.MapGet("/runs/failed", async Task<Results<Ok<FailedRunsResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, string? project, string? definition, string? window, string? top, string? cursor,
+                AdoPulseDbContext db, FailureQueries queries, CancellationToken cancellationToken) =>
+            {
+                var errors = new Dictionary<string, string[]>();
+                window ??= FailureQueries.DefaultWindow;
+                if (!FailureQueries.Windows.ContainsKey(window))
+                {
+                    errors["window"] = [$"Choose a window: {string.Join(", ", FailureQueries.Windows.Keys)}."];
+                }
+                var count = FailureQueries.DefaultTop;
+                if (top is not null && (!int.TryParse(top, NumberStyles.None, CultureInfo.InvariantCulture, out count) || count is < 1 or > FailureQueries.MaxTop))
+                {
+                    errors["top"] = [$"Ask for 1 to {FailureQueries.MaxTop} runs."];
+                }
+                int? definitionId = null;
+                if (definition is not null)
+                {
+                    if (int.TryParse(definition, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed))
+                    {
+                        definitionId = parsed;
+                    }
+                    else
+                    {
+                        errors["definition"] = ["A pipeline is chosen by its numeric id."];
+                    }
+                }
+                FailureQueries.Cursor? after = null;
+                if (cursor is not null && (after = FailureQueries.Cursor.Decode(cursor)) is null)
+                {
+                    errors["cursor"] = ["Use the nextCursor of an earlier response."];
+                }
+                if (errors.Count > 0)
+                {
+                    return TypedResults.ValidationProblem(errors);
+                }
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.FailedAsync(target.Profile!, target.Collections, window, project, definitionId, count, after, cancellationToken));
+            })
+            .WithName("GetFailedRuns")
+            .WithSummary("Failed pipeline runs in the last 24 hours (the default) or 7 days, newest first and paged, with where each failed, a summary with the failure rate and the most failing pipelines and tasks, and the filter choices.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         ops.MapGet("/queue", async Task<Results<Ok<QueueResponse>, ValidationProblem, ProblemHttpResult>> (

@@ -298,6 +298,26 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("FailedJob")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FailedStage")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FailedTask")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FailureDetails")
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FailureMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("FinishTime")
                         .HasColumnType("INTEGER");
 
@@ -330,6 +350,10 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.HasIndex("ProfileId", "Collection", "DefinitionId", "FinishTime");
 
                     b.HasIndex("ProfileId", "Collection", "ProjectName", "FinishTime");
+
+                    b.HasIndex("ProfileId", "Collection", "Result", "FinishTime");
+
+                    b.HasIndex("ProfileId", "Collection", "FinishTime", "ProjectName", "DefinitionId", "Result", "DefinitionName");
 
                     b.ToTable("CompletedBuilds");
                 });

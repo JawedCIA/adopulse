@@ -127,3 +127,44 @@ public sealed record RunningPipeline(
 /// <summary>GET /api/ops/runs/running: runs longest-running first, and every project seen, for the filter.</summary>
 public sealed record RunningPipelinesResponse(
     Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<string> Projects, IReadOnlyList<RunningPipeline> Runs);
+
+/// <summary>A failed run (F-033): where it failed, when known, and a link to it in Azure DevOps.</summary>
+/// <param name="Details">pending (not read yet), read, or unavailable (the timeline could not be read).</param>
+public sealed record FailedRun(
+    string Collection,
+    string Project,
+    int DefinitionId,
+    string PipelineName,
+    int BuildId,
+    string BuildNumber,
+    DateTimeOffset FinishTime,
+    double? DurationSeconds,
+    string Details,
+    string? FailedStage,
+    string? FailedJob,
+    string? FailedTask,
+    string? Message,
+    string Url);
+
+/// <summary>A pipeline's failed and completed runs in the window.</summary>
+public sealed record FailingPipeline(string Collection, string Project, int DefinitionId, string PipelineName, int Failed, int Completed);
+
+/// <summary>A task and how many failed runs stopped at it in the window.</summary>
+public sealed record FailingTask(string Task, int Failed);
+
+/// <summary>The window's failed runs out of every completed run (null rate when none completed), and the most failing.</summary>
+public sealed record FailureSummary(int Failed, int Completed, double? FailureRate, IReadOnlyList<FailingPipeline> TopPipelines, IReadOnlyList<FailingTask> TopTasks);
+
+/// <summary>A pipeline offered by the filter.</summary>
+public sealed record PipelineChoice(string Project, int DefinitionId, string PipelineName);
+
+/// <summary>GET /api/ops/runs/failed.</summary>
+public sealed record FailedRunsResponse(
+    Guid ConnectionId,
+    IReadOnlyList<CollectionFreshness> Freshness,
+    string Window,
+    FailureSummary Summary,
+    IReadOnlyList<FailedRun> Runs,
+    string? NextCursor,
+    IReadOnlyList<string> Projects,
+    IReadOnlyList<PipelineChoice> Pipelines);

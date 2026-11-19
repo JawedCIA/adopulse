@@ -76,6 +76,32 @@ public sealed class BuildStorageTests
     }
 
     [Fact]
+    public async Task A_failed_build_keeps_its_failing_stage_job_task_and_message()
+    {
+        await using var database = await SqliteTestDatabase.CreateMigratedAsync();
+        await using (var write = database.NewContext())
+        {
+            var failed = Completed(40, _now);
+            failed.Result = "failed";
+            failed.FailureDetails = CompletedBuild.DetailsRead;
+            failed.FailedStage = "Build";
+            failed.FailedJob = "Linux";
+            failed.FailedTask = "Test";
+            failed.FailureMessage = "Test failed.";
+            write.CompletedBuilds.AddRange(failed, Completed(41, _now));
+            await write.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var read = database.NewContext();
+        var builds = await read.CompletedBuilds.OrderBy(build => build.BuildId).ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(("read", "Build", "Linux", "Test", "Test failed."),
+            (builds[0].FailureDetails, builds[0].FailedStage, builds[0].FailedJob, builds[0].FailedTask, builds[0].FailureMessage));
+        // A build whose details were never read has none.
+        Assert.Equal(((string?)null, (string?)null), (builds[1].FailureDetails, builds[1].FailedTask));
+    }
+
+    [Fact]
     public async Task A_completed_build_is_stored_once_per_collection()
     {
         await using var database = await SqliteTestDatabase.CreateMigratedAsync();

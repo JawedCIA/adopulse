@@ -41,8 +41,8 @@ public sealed class CollectorJobsOptions
     /// <summary>Queue depth and job waits (F-031).</summary>
     public JobSettings Queue { get; set; } = new();
 
-    /// <summary>Running and completed builds (F-032); every 60 seconds by default.</summary>
-    public JobSettings Builds { get; set; } = new() { IntervalSeconds = 60 };
+    /// <summary>Running and completed builds (F-032) and failure details (F-033); every 60 seconds by default.</summary>
+    public BuildsJobSettings Builds { get; set; } = new() { IntervalSeconds = 60 };
 
     /// <summary>Work item counts (F-040); every 15 minutes by default.</summary>
     public WorkItemsJobSettings WorkItems { get; set; } = new() { IntervalSeconds = 900 };
@@ -58,6 +58,16 @@ public class JobSettings
     public int IntervalSeconds { get; set; } = 30;
 
     public TimeSpan Interval => TimeSpan.FromSeconds(IntervalSeconds);
+}
+
+/// <summary>Collector:Jobs:Builds: the builds job, with how many failed builds' timelines one run may read.</summary>
+public sealed class BuildsJobSettings : JobSettings
+{
+    /// <summary>
+    /// Failed builds whose failing stage, job, and task are read in one run, per collection (default 200). A burst
+    /// of failures is read over several runs, newest first.
+    /// </summary>
+    public int MaxFailureDetailsPerRun { get; set; } = 200;
 }
 
 /// <summary>Collector:Jobs:WorkItems: the work items job, with how much one run may read per project.</summary>
@@ -91,12 +101,16 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {
                 errors.Add($"Collector:Jobs:{job}:IntervalSeconds must be between {JobSettings.MinimumIntervalSeconds} and {JobSettings.MaximumIntervalSeconds}.");
             }
+        }
+        if (options.Jobs.Builds.MaxFailureDetailsPerRun < 1)
+        {
+            errors.Add("Collector:Jobs:Builds:MaxFailureDetailsPerRun must be at least 1.");
         }
         if (options.Jobs.WorkItems.MaxItemsPerProjectPerRun < WorkItemsJobSettings.MinimumItemsPerRun)
         {

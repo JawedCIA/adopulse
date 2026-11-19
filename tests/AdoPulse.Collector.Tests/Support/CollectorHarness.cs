@@ -150,8 +150,18 @@ public sealed class FakeClientFactory : IAdoClientFactory
 public sealed class TestClock(DateTimeOffset start) : TimeProvider
 {
     private DateTimeOffset _now = start;
+    private long _elapsedOffset;
 
     public override DateTimeOffset GetUtcNow() => _now;
 
+    /// <summary>Real elapsed time plus whatever <see cref="Elapse"/> added, for the jobs' time budgets.</summary>
+    public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref _elapsedOffset);
+
     public void Advance(TimeSpan by) => _now += by;
+
+    /// <summary>
+    /// Makes elapsed time (timestamps) jump forward without waiting, so a test can play a slow server
+    /// deterministically: the job's budget sees the time pass, the scheduler's real run limit does not.
+    /// </summary>
+    public void Elapse(TimeSpan by) => Interlocked.Add(ref _elapsedOffset, (long)(by.TotalSeconds * TimestampFrequency));
 }

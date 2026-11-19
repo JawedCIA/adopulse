@@ -135,6 +135,14 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             build.Property(b => b.DefinitionName).HasMaxLength(256);
             build.Property(b => b.BuildNumber).HasMaxLength(256);
             build.Property(b => b.Result).HasMaxLength(32);
+            build.Property(b => b.FailureDetails).HasMaxLength(16);
+            build.Property(b => b.FailedStage).HasMaxLength(256);
+            build.Property(b => b.FailedJob).HasMaxLength(256);
+            build.Property(b => b.FailedTask).HasMaxLength(256);
+            build.Property(b => b.FailureMessage).HasMaxLength(500);
+            build.HasIndex(b => new { b.ProfileId, b.Collection, b.Result, b.FinishTime });
+            // F-033: the failed runs window is grouped by pipeline from this index alone (covering), with no table reads.
+            build.HasIndex(b => new { b.ProfileId, b.Collection, b.FinishTime, b.ProjectName, b.DefinitionId, b.Result, b.DefinitionName });
             build.HasIndex(b => new { b.ProfileId, b.Collection, b.BuildId }).IsUnique();
             build.HasIndex(b => new { b.ProfileId, b.Collection, b.DefinitionId, b.FinishTime });
             build.HasIndex(b => new { b.ProfileId, b.Collection, b.ProjectName, b.FinishTime });

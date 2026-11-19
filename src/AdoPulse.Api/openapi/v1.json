@@ -808,6 +808,105 @@
         }
       }
     },
+    "/api/ops/runs/failed": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "Failed pipeline runs in the last 24 hours (the default) or 7 days, newest first and paged, with where each failed, a summary with the failure rate and the most failing pipelines and tasks, and the filter choices.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetFailedRuns",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definition",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "top",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailedRunsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/ops/queue": {
       "get": {
         "tags": [
@@ -1902,6 +2001,232 @@
           }
         }
       },
+      "FailedRun": {
+        "required": [
+          "collection",
+          "project",
+          "definitionId",
+          "pipelineName",
+          "buildId",
+          "buildNumber",
+          "finishTime",
+          "durationSeconds",
+          "details",
+          "failedStage",
+          "failedJob",
+          "failedTask",
+          "message",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "buildId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buildNumber": {
+            "type": "string"
+          },
+          "finishTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationSeconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "details": {
+            "type": "string"
+          },
+          "failedStage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failedJob": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "failedTask": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "FailedRunsResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "window",
+          "summary",
+          "runs",
+          "nextCursor",
+          "projects",
+          "pipelines"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "window": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FailureSummary"
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailedRun"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineChoice"
+            }
+          }
+        }
+      },
+      "FailingPipeline": {
+        "required": [
+          "collection",
+          "project",
+          "definitionId",
+          "pipelineName",
+          "failed",
+          "completed"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FailingTask": {
+        "required": [
+          "task",
+          "failed"
+        ],
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "FailureSummary": {
+        "required": [
+          "failed",
+          "completed",
+          "failureRate",
+          "topPipelines",
+          "topTasks"
+        ],
+        "type": "object",
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failureRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "topPipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailingPipeline"
+            }
+          },
+          "topTasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FailingTask"
+            }
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -1987,6 +2312,26 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "PipelineChoice": {
+        "required": [
+          "project",
+          "definitionId",
+          "pipelineName"
+        ],
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineName": {
+            "type": "string"
           }
         }
       },

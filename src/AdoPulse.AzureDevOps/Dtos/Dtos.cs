@@ -233,6 +233,22 @@ public sealed class TimelineRecord
     public DateTimeOffset? StartTime { get; init; }
 
     public DateTimeOffset? FinishTime { get; init; }
+
+    public int? ErrorCount { get; init; }
+
+    public int? WarningCount { get; init; }
+
+    /// <summary>The record's errors and warnings (F-033 reads the first error of a failed task).</summary>
+    public IReadOnlyList<Issue>? Issues { get; init; }
+}
+
+/// <summary>Issue (build/timeline/get, api-version 7.0): only the type and message are read.</summary>
+public sealed class Issue
+{
+    /// <summary>IssueType: error, warning.</summary>
+    public string? Type { get; init; }
+
+    public string? Message { get; init; }
 }
 
 /// <summary>WorkItemQueryResult (wit/wiql/query-by-wiql, api-version 7.0): only the ids are read.</summary>

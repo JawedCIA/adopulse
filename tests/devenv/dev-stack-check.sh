@@ -173,6 +173,22 @@ test_work_item_counts_come_with_types_and_categories() {
   return 1
 }
 
+# F-033: failed runs with the task they failed at, from the mock's failed builds.
+test_failed_runs_come_with_their_failing_task() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 180); do
+    body="$(api -fsS "$WEB/api/ops/runs/failed?connectionId=$CONNECTION_ID&window=7d")" || return 1
+    if echo "$body" | grep -q '"details":"read"' && echo "$body" | grep -q '"failedTask":"[A-Za-z]'; then
+      echo "$body" | grep -q '"url":"http://127.0.0.1:5080/' || { echo "     run link not built from the base URL: ${body:0:300}"; return 1; }
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     failed runs: ${body:0:300}"
+  return 1
+}
+
 test_the_mock_accepts_the_printed_token() {
   local pat
   pat="$(sed -n 's/^ *Token *//p' "$OUT" | head -n 1)"
@@ -211,6 +227,7 @@ check test_all_agents_come_in_one_request
 check test_the_queue_shows_the_mock_pools_and_wait_times
 check test_running_pipelines_show_mock_builds_with_stages
 check test_work_item_counts_come_with_types_and_categories
+check test_failed_runs_come_with_their_failing_task
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

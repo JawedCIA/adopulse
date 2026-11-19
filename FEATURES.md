@@ -1189,12 +1189,60 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Criteria refined and approved 2026-11-17 (parallel track with F-040, built after F-013). Typical duration and the stuck rule are defaults documented in docs/ARCHITECTURE.md. Who requested a build is left out on purpose (personal data; F-050 decides what named detail is shown and to whom). Built 2026-11-18: the capability probe gained a `build` area (checked through the first project's builds), so Test connection now reports 3 areas. The first preview showed "Not collected yet" on the large scenario: the first run's 7-day backfill exceeded the 120-second run limit and was discarded each time; the job now saves running builds first, saves completed builds page by page, and reads at most 2,000 per project per run, with tests for both. Elapsed time in the API is measured to the capture time so the response (and its ETag) only changes with new data; the page shows live elapsed time from the start time. dev-stack-check.sh now runs on its own throwaway database and moves the mock's time on through a known admin key (dev-stack.sh accepts MOCK_ADMIN_KEY), instead of leaving connections in the preview database or hoping a build is running. One probe test's path check was widened from `/DefaultCollection/_apis/` to `/DefaultCollection/` because builds are checked under a project. Mutation check: 18 of 18 caught after three tests were strengthened (only succeeded runs count, only the last 20 count, stuck runs come first). Security review: no findings (Viewer group endpoint, LINQ only, ADO text rendered as text, run links built from the profile's base URL with each segment escaped, outbound calls through the typed client, no new dependencies).
 
 ## F-033: Failed pipelines
-- Status: planned
+- Status: done
 - Phase: 3
+- Depends on: F-032
 - Acceptance:
-  - [ ] Failures in the last 24 hours and 7 days with failing stage and task, filterable by project and definition
-  - [ ] Deep link to the run in Azure DevOps
+  - [x] For each newly stored build with result `failed` (an abandoned run counts as failed; canceled and partially succeeded do not), the builds job reads its timeline once and records the first failed Stage, Job, and Task by name and the task's first error message (at most 500 characters); the client's TimelineRecord gains `errorCount`, `warningCount`, and `issues` from the Learn 7.0 reference; timeline reads are capped per collection per run (default 200), so a burst of failures catches up over several runs; a build whose timeline cannot be read is kept and shown as "details not available"; details go with their build under the existing retention
+  - [x] `GET /api/ops/runs/failed?connectionId=&collection=&project=&definition=&window=24h|7d` (Viewer; ETag and compression; field errors and 404 as the Ops endpoints) returns a summary (failed runs, failure rate as failed out of completed in the window, the most-failing pipelines and tasks), the failed runs newest first (project, pipeline, run number, finish time, duration, failing stage, job, and task, error message, and a link to the run built from the profile's base URL), paged (50 by default, at most 200, with a cursor), every project and pipeline name for the filters, and freshness per collection
+  - [x] The Failed runs page (`/failures`) for the connection chosen in the header: summary tiles with a failure icon, a "Most failing" card for pipelines and tasks, and the failed runs table with the error message rendered as text and a "show more" control; each run links to Azure DevOps in a new tab (`rel="noopener noreferrer"`); the 24h/7d switch and the project and pipeline filters are kept in the address (`?window=&project=&definition=`)
+  - [x] States, each with a test: no connection, not collected yet, loading, error with retry, no failures (a positive "No failed runs" state), data, stale, and details not available; axe-clean in both themes
+  - [x] With the dev stack and the mock connection added, the endpoint through the dev proxy reports the mock's failed builds with a failing task, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+  - test: tests/AdoPulse.AzureDevOps.Tests/BuildContractTests.cs::A_failed_builds_timeline_names_its_failed_task_with_an_error_issue
+  - test: tests/AdoPulse.Data.Tests/BuildStorageTests.cs::A_failed_build_keeps_its_failing_stage_job_task_and_message
+  - test: tests/AdoPulse.Data.Tests/BuildStorageTests.cs::Retention_removes_old_builds_snapshots_and_captures_each_by_its_own_window
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::A_failed_build_records_its_first_failed_task_with_its_job_stage_and_first_error
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::The_error_message_is_kept_to_500_characters
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::Without_an_error_on_the_task_the_jobs_error_is_kept_and_an_abandoned_task_counts_as_failed
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::Only_failed_builds_are_read_and_each_only_once
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::Timeline_reads_are_capped_per_run_newest_first_and_the_rest_catch_up_later
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::A_build_whose_timeline_cannot_be_read_is_kept_as_details_unavailable
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::A_failed_build_without_a_failed_task_is_read_with_what_the_timeline_has
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::A_run_stops_reading_in_time_on_its_own_succeeds_and_the_next_run_continues
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::Details_of_failures_already_stored_are_read_before_the_history_continues
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::The_cap_defaults_to_200_and_must_be_at_least_1
+  - test: tests/AdoPulse.Collector.Tests/BuildFailureDetailsTests.cs::Reads_the_failing_task_of_the_mocks_failed_builds
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::The_last_24_hours_by_default_with_summary_rate_and_runs_newest_first
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::The_7_day_window_reaches_further_back
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::The_most_failing_pipelines_and_tasks_come_first_with_each_pipelines_own_rate
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::The_most_failing_lists_hold_five_each
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::Filters_narrow_by_project_and_pipeline_and_the_lists_offer_every_choice
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::Runs_come_in_pages_with_a_cursor_to_the_next
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::Runs_whose_details_are_not_read_yet_or_not_available_say_so
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::A_connection_never_collected_has_no_runs_no_rate_and_no_as_of
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::Bad_input_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Ops/FailedRunsEndpointTests.cs::An_unknown_connection_is_404_and_anonymous_requests_are_refused_and_viewers_get_an_etag
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
+  - test: web/src/features/failures/failures-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/failures/failures-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/failures/failures-page.test.tsx::shows a loading state while the failed runs load
+  - test: web/src/features/failures/failures-page.test.tsx::offers a retry when the failed runs fail to load
+  - test: web/src/features/failures/failures-page.test.tsx::says when the builds have not been collected yet
+  - test: web/src/features/failures/failures-page.test.tsx::says when nothing failed in the window, as good news
+  - test: web/src/features/failures/failures-page.test.tsx::summarizes the window and lists the most failing pipelines and tasks
+  - test: web/src/features/failures/failures-page.test.tsx::lists each failed run with where it failed, its error as text, and a link that opens Azure DevOps safely
+  - test: web/src/features/failures/failures-page.test.tsx::says when a run’s details are still being read or are not available
+  - test: web/src/features/failures/failures-page.test.tsx::clamps a long error until "Show more"
+  - test: web/src/features/failures/failures-page.test.tsx::keeps the window and the project and pipeline filters in the address
+  - test: web/src/features/failures/failures-page.test.tsx::ignores filter values in the address that the endpoint would refuse
+  - test: web/src/features/failures/failures-page.test.tsx::loads more runs page by page with the cursor
+  - test: web/src/features/failures/failures-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/failures/failures-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/app/a11y.test.tsx::%s has no serious or critical axe violations
+  - test: tests/devenv/dev-stack-check.sh::test_failed_runs_come_with_their_failing_task
+  - manual: the user reviewed /failures on the large scenario (24 hours: 1,229 failed of 9,494 completed, 12.9%; failing stage, job, task, and message on the newest runs) and asked to close
+- Notes: Criteria refined and approved 2026-11-18. Decisions (user): only result `failed` counts as a failure; the endpoint is `/api/ops/runs/failed`, matching `/api/ops/runs/running`; the first error message is stored, at most 500 characters, and rendered as text (Azure DevOps masks secret variables in issue messages, but paths or machine names may appear). Built 2026-11-19. The filter lists offer the projects and pipelines with a run that finished in the window (one grouped pass over the window, served by a covering index), not every one ever stored. Found on the large preview, each fixed with a test first: the first builds run on a large server overran the 120-second limit once failure details were added (the builds job now keeps a time budget like the work items job, stopping new reads at 75% of the limit and succeeding, and reads details of failures already stored before continuing the history, so a backfill cannot starve them); the page did three passes over the week's builds (now one). The time-budget tests for this job and for F-040's work items job now play slow servers with the test clock instead of real delays, after the F-040 test failed twice under load. On the preview, whose database sits on a Windows folder mounted into the container, the endpoint takes about 2 s (24 hours) to 3.5 s (7 days); the queries take about 0.2 s on local disk. Mutation check: 27 of 27 caught after four tests were strengthened (failed task by start time, the top-5 limit, a new project clearing the pipeline, the error clamp); the strengthened filter test found that choosing a new project did not clear the pipeline (two address updates in a row, the second undoing the first), fixed by setting both in one navigation (useSearchValue takes other values to change with it). Security review: no findings (Ops group under the Viewer policy; LINQ only, with the cursor decoded and validated; ADO text rendered as text, tested with markup in a message; run links from the profile's base URL with escaped segments, opened with noopener noreferrer; timelines read through the typed client with escaped path segments; nothing logged; no new dependencies).
 
 ## F-034: Data freshness indicators and live status
 - Status: planned

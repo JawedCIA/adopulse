@@ -198,13 +198,13 @@ public sealed partial class WorkItemsJobTests
         var server = new Server();
         server.Add(1, 2000, harness.Clock.GetUtcNow().AddDays(-3));
         var handler = server.Handler();
-        // Each read of 200 work items takes 600 ms: 2,000 items would need 6 seconds. The job stops starting
-        // reads at 4.5 seconds, leaving 1.5 seconds for the read in flight even on a busy machine.
+        // Each read of 200 work items takes 600 ms of the job's time (played by the clock, not waited for): 2,000
+        // items would need 6 seconds, and the job stops starting reads at 4.5 seconds of its 6-second limit.
         harness.Clients.Serve("Slow", () => new FakeAdo(async (request, token) =>
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/_apis/wit/workitems", StringComparison.Ordinal))
             {
-                await Task.Delay(600, token);
+                harness.Clock.Elapse(TimeSpan.FromMilliseconds(600));
             }
             return await new HttpMessageInvoker(handler, disposeHandler: false).SendAsync(request, token);
         }));
@@ -215,7 +215,8 @@ public sealed partial class WorkItemsJobTests
         Assert.Equal(CollectorRun.Succeeded, Assert.Single(await harness.RunsAsync()).Outcome);
         var scan = await ScanAsync(harness);
         Assert.False(scan.FirstPassCompleted);
-        Assert.InRange(scan.PassPosition, 200, 1800);
+        // At most eight reads of 200 start before 4.5 seconds (fewer if the machine itself is slow).
+        Assert.InRange(scan.PassPosition, 200, 1600);
         Assert.Equal(scan.PassPosition, (await RecordsAsync(harness)).Count);
     }
 

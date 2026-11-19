@@ -83,4 +83,35 @@ public sealed class BuildContractTests(MockAdoServer mock) : IClassFixture<MockA
         var ids = records.Select(record => record.Id).ToHashSet();
         Assert.All(records.Where(record => record.Type != "Stage"), record => Assert.Contains(record.ParentId!.Value, ids));
     }
+
+    [Fact]
+    public async Task A_failed_builds_timeline_names_its_failed_task_with_an_error_issue()
+    {
+        using var client = AdoClient.Create(mock.Connection());
+        var projects = await client.GetProjectsAsync(MockAdoServer.Collection, 100, TestContext.Current.CancellationToken)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        (string Project, Build Build)? failed = null;
+        foreach (var project in projects)
+        {
+            failed ??= await client.GetBuildsAsync(
+                    MockAdoServer.Collection, project.Name!, BuildStatus.Completed, DateTimeOffset.UtcNow.AddDays(-30), 100, TestContext.Current.CancellationToken)
+                .Where(build => build.Result == "failed")
+                .Select(build => ((string, Build)?)(project.Name!, build))
+                .FirstOrDefaultAsync(TestContext.Current.CancellationToken);
+        }
+        Assert.NotNull(failed);
+
+        var timeline = await client.GetTimelineAsync(MockAdoServer.Collection, failed.Value.Project, failed.Value.Build.Id, TestContext.Current.CancellationToken);
+
+        var records = timeline.Records ?? [];
+        var task = Assert.Single(records, record => record.Type == "Task" && record.Result is "failed" or "abandoned");
+        if (task.Result == "failed")
+        {
+            Assert.Equal(1, task.ErrorCount);
+            var issue = Assert.Single(task.Issues ?? []);
+            Assert.Equal("error", issue.Type);
+            Assert.False(string.IsNullOrEmpty(issue.Message));
+        }
+        Assert.All(records, record => Assert.True(record.WarningCount is null or >= 0));
+    }
 }
