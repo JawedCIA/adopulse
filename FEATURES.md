@@ -1417,13 +1417,53 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Criteria refined and approved 2026-11-17, revised and approved again 2026-11-18 after the user described their environment: mostly Scrum with customized processes (so nothing may assume names), a high and unknown number of work items (so the scan is resumable and capped per run, by id keyset rather than created-date ranges), and Analytics installed (so F-044 adds an OData source that becomes the default where Analytics exists). Built 2026-11-18. Found on the large preview (70,006 work items), each fixed with a failing test first: a long first count hit the 120-second run limit and showed as failing (a run now stops starting reads at 75% of the limit, saves its place, and succeeds); the scan position was saved per 20,000 ids (now per batch of 200); projects a run had not reached were invisible to `complete` (every listed project is now tracked, and projects gone from the server are dropped with their data). At closing, the counting was moved behind `IWorkItemCountSource` (default `WiqlScanCountSource`), which the first criterion asked for, and two light-theme category colors failed 3:1 (In progress #e87ba4 2.7:1, Resolved #eda100 2.2:1); they are now #cc4d8c, #b87700, and Completed #00573f, each at least 3.7:1, with better color-blind separation, and the category colors are in contrast.test.ts. Mutation check: 20 of 20 caught after one test was added (merging a type across projects with a shared category). Security review: no findings (Viewer group endpoint, ProblemDetails errors, WIQL built only from integers, a self-formatted ISO date, and the @project macro, with no user text; type and project names escaped in paths; ADO text rendered as React text and ECharts rich text; no new dependencies).
 
 ## F-044: Analytics OData source for work item counts
-- Status: planned
+- Status: done
 - Phase: 4
 - Depends on: F-040
 - Acceptance:
-  - [ ] Refine at start: the capability probe detects Analytics (OData) per collection; where it is available, work item counts by project, type, and state come from one aggregated OData query per project (no per-item scan) behind the F-040 interface, falling back to the WIQL scan where it is not; the mock gains the needed OData subset from Microsoft's Analytics reference; the page shows which source the counts came from
+  - [x] The capability probe gains an `analytics` area: a project-scoped `WorkItems?$apply=aggregate($count as Count)` on the first project with OData `v2.0`, reported as available, notPermitted (401/403), or notAvailable (404/410) like the other areas
+  - [x] `AnalyticsCountSource` implements the F-040 `IWorkItemCountSource` with one aggregated query per project (`{collection}/{project}/_odata/v2.0/WorkItems?$apply=groupby((WorkItemType, State), aggregate($count as Count))`), writes the same counts table, and marks the project counted in one run; the query holds no user input (the project name is only an escaped path segment); `@odata.nextLink` is followed only when it stays under the profile's base URL; OData errors (400 with an error body, 410, 403) fail the run with a clear message
+  - [x] `Collector:Jobs:WorkItems:Source` = `Auto` (default), `Analytics`, or `Wiql`: Auto uses Analytics where the last Test connection found it available and the WIQL scan otherwise; the source used is stored per project; switching from Analytics to the scan starts a fresh full pass (shown as counting), and switching to Analytics drops the scan's per-item rows
+  - [x] The mock serves `GET {collection}/{project}/_odata/{version}/WorkItems` with only the documented `$apply` forms (`aggregate($count as Count)` and `groupby((WorkItemType, State), aggregate($count as Count))`), a 400 OData error for anything else, and 410 with Microsoft's message for an unsupported version; counts match the simulation's work items (the same ones WIQL returns); a scenario can turn Analytics off per collection; fixtures and the open questions in docs/MOCK-ADO.md are updated
+  - [x] `GET /api/insights/work-items` adds `source` per project and overall, and the page shows "Counted by Analytics" or "Counted by work item scan" near the counts (mixed sources say which projects use which), each with a test
+  - [x] With the dev stack and the mock connection, Test connection reports `analytics` available and the endpoint returns `source: "analytics"` with complete counts after the first run, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
-- Notes: Proposed 2026-11-18. The user's Azure DevOps Server 2022 has the Analytics extension installed and holds a high number of work items, so on their server this becomes the default source; AdoPulse stays generic for servers without Analytics.
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::Counts_by_type_and_state_match_the_projects_work_items
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::The_total_matches_what_wiql_returns_for_the_project
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::Every_version_Server_2022_supports_is_served
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::An_unsupported_version_is_410_with_microsofts_message
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::Anything_but_the_documented_aggregations_is_a_400_odata_error
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::A_collection_with_analytics_turned_off_answers_404
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::An_unknown_project_is_404_and_requests_need_credentials
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::Rows_match_the_documented_shapes
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/AnalyticsTests.cs::The_analytics_setting_defaults_to_on_and_must_be_true_or_false
+  - test: tests/AdoPulse.AzureDevOps.Tests/AnalyticsClientTests.cs::Counts_by_type_and_state_come_from_the_mocks_analytics
+  - test: tests/AdoPulse.AzureDevOps.Tests/AnalyticsClientTests.cs::The_query_is_the_documented_aggregation_on_the_project_scoped_v2_endpoint_without_an_api_version
+  - test: tests/AdoPulse.AzureDevOps.Tests/AnalyticsClientTests.cs::A_next_link_under_the_base_url_is_followed
+  - test: tests/AdoPulse.AzureDevOps.Tests/AnalyticsClientTests.cs::A_next_link_outside_the_base_url_is_refused
+  - test: tests/AdoPulse.AzureDevOps.Tests/AnalyticsClientTests.cs::An_odata_error_body_becomes_the_message_kept_short
+  - test: tests/AdoPulse.AzureDevOps.Tests/AnalyticsClientTests.cs::Missing_or_refused_analytics_is_reported_by_kind
+  - test: tests/AdoPulse.AzureDevOps.Tests/AnalyticsClientTests.cs::The_probe_checks_analytics_through_the_first_projects_total
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobAnalyticsTests.cs::With_analytics_available_one_aggregated_query_counts_the_project_complete_in_one_run
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobAnalyticsTests.cs::Without_analytics_auto_uses_the_scan
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobAnalyticsTests.cs::The_setting_forces_either_source_whatever_the_probe_found
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobAnalyticsTests.cs::Moving_to_analytics_drops_the_scans_rows_and_moving_back_starts_a_fresh_pass
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobAnalyticsTests.cs::Moving_back_to_the_scan_shows_the_project_as_counting_until_the_fresh_pass_completes
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobAnalyticsTests.cs::An_analytics_error_fails_the_run_with_its_message
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobAnalyticsTests.cs::The_source_setting_defaults_to_auto_and_must_be_known
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::Against_the_mock_every_area_is_available
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Counts_the_mocks_work_items_through_analytics_and_agree_with_wiql
+  - test: tests/AdoPulse.Collector.Tests/WorkItemsJobTests.cs::Counts_come_from_the_registered_count_source_so_another_source_can_replace_the_scan
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::Each_project_says_where_its_counts_came_from_and_the_whole_says_whether_it_is_one_source_or_mixed
+  - test: tests/AdoPulse.Api.Tests/Insights/WorkItemsEndpointTests.cs::A_connection_never_collected_has_no_projects_and_no_as_of
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionTestTests.cs::Testing_runs_the_probe_with_the_saved_pat_and_saves_the_result
+  - test: web/src/features/work-items/work-items-page.test.tsx::says the counts came from Analytics
+  - test: web/src/features/work-items/work-items-page.test.tsx::says the counts came from the work item scan
+  - test: web/src/features/work-items/work-items-page.test.tsx::says which projects each source counted when they differ
+  - test: web/src/features/work-items/work-items-page.test.tsx::shows no source when there are no projects
+  - test: tests/devenv/dev-stack-check.sh::test_work_item_counts_come_from_analytics
+  - manual: the user reviewed /work-items on the large scenario after Test connection recorded Analytics: "Counted by Analytics", 70,002 work items complete in one run of about 30 seconds, the Support project's Scrum and custom types intact, and asked to close
+- Notes: Proposed 2026-11-18. The user's Azure DevOps Server 2022 has the Analytics extension installed and holds a high number of work items, so on their server this becomes the default source; AdoPulse stays generic for servers without Analytics. Criteria refined and approved 2026-11-19 from Microsoft Learn's Analytics pages (OData API versioning, query guidelines, aggregated data, Boards entity reference). Decisions (user): OData `v2.0` (the latest released version; previews may break); `Auto` is the default source. `StateCategory` is not valid on the WorkItems entity, so state categories keep coming from the REST states list (F-040). Built 2026-11-19. On the large preview, one run of about 30 seconds counted all 70,002 work items through Analytics (F-040's scan needed two runs and read every item), and moving each project to Analytics dropped its per-item rows. As approved, Auto follows the last Test connection: a just-saved connection's first run may use the scan before the probe records Analytics, and connections tested before F-044 stay on the scan until Test connection runs again; dev-stack-check.sh shortens the work items interval so the run after its probe uses Analytics in time. Mutation check: 21 of 21 caught after two tests were strengthened (other $ options next to a valid $apply; moving back to the scan shows counting). Security review: no findings (the OData query is a constant with the project only as an escaped path segment; @odata.nextLink followed only under the profile's base URL, tested with another host, scheme, path, and a relative link; OData error text kept to 300 characters and stored as run text; reads through the typed client; no new dependencies). Open questions recorded in docs/MOCK-ADO.md for the validation sprint: deleted items in WorkItems, the answer without Analytics, the exact groupby response, the status without View analytics, and unknown projects on OData routes.
 
 ## F-041: Recently attached work items and test cases
 - Status: planned

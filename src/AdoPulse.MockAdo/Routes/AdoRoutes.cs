@@ -27,6 +27,12 @@ public static class AdoRoutes
         collectionScope.MapGroup("").AddEndpointFilter<ApiVersionFilter>().MapWorkItemRoutes();
         projectScope.MapGroup("").AddEndpointFilter<ApiVersionFilter>().MapWorkItemProjectRoutes();
 
+        // Analytics OData (F-044): the version is part of the path, so no api-version check.
+        app.MapGroup("/{collection}/{project}/_odata/{version}")
+            .AddEndpointFilter<CollectionFilter>()
+            .AddEndpointFilter<ProjectFilter>()
+            .MapAnalyticsRoutes();
+
         // Anything else under _apis is an unknown route. Catch-alls have the lowest routing precedence.
         collectionScope.Map("/{**rest}", AdoErrors.RouteNotFound);
         projectScope.Map("/{**rest}", AdoErrors.RouteNotFound);

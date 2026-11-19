@@ -1352,6 +1352,7 @@ export interface components {
             /** Format: int32 */
             total: number;
             complete: boolean;
+            source: string;
             categories: components["schemas"]["CategoryCount"][];
             types: components["schemas"]["TypeCounts"][];
         };
@@ -1471,6 +1472,7 @@ export interface components {
             complete: boolean;
             /** Format: int32 */
             scanned: number;
+            source: null | string;
             categories: components["schemas"]["CategoryCount"][];
             projects: components["schemas"]["ProjectWorkItems"][];
         };

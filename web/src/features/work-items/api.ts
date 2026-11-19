@@ -22,6 +22,8 @@ export const projectWorkItemsSchema = z.object({
   project: z.string(),
   total: z.number(),
   complete: z.boolean(),
+  /** Where the counts came from (F-044): wiql (the work item scan) or analytics. */
+  source: z.string(),
   categories: z.array(categoryCountSchema),
   types: z.array(typeCountsSchema),
 });
@@ -33,6 +35,8 @@ export const workItemsResponseSchema = z.object({
   total: z.number(),
   complete: z.boolean(),
   scanned: z.number(),
+  /** wiql or analytics when every project shown used it, mixed when they differ, null with no project shown. */
+  source: z.string().nullable(),
   categories: z.array(categoryCountSchema),
   projects: z.array(projectWorkItemsSchema),
 });

@@ -1,0 +1,7 @@
+{
+  "definition": "AnalyticsWorkItemCount",
+  "source": "https://learn.microsoft.com/en-us/azure/devops/report/extend-analytics/odata-query-guidelines?view=azure-devops-2022 (OData, not REST 7.0: WorkItems?$apply=aggregate($count as Count))",
+  "properties": {
+    "Count": "integer"
+  }
+}

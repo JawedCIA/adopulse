@@ -94,6 +94,16 @@ public sealed class CollectorHarness : IAsyncDisposable
         return profile;
     }
 
+    /// <summary>Replaces a profile's probe results, as a new Test connection would.</summary>
+    public async Task SetProbeAreasAsync(Guid profileId, params ProbeArea[] probeAreas)
+    {
+        await using var scope = _services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AdoPulseDbContext>();
+        var profile = await db.ConnectionProfiles.SingleAsync(candidate => candidate.Id == profileId, TestContext.Current.CancellationToken);
+        profile.ProbeAreas = [.. probeAreas];
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
     public async Task<List<CollectorRun>> RunsAsync()
     {
         await using var scope = _services.CreateAsyncScope();

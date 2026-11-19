@@ -34,7 +34,14 @@ public static class CapabilityProbe
         ("workItems", (collection, project) => project is null
             ? null
             : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_apis/wit/workitemtypes"),
+        // Analytics OData through the first project's work item total (F-044).
+        (Analytics, (collection, project) => project is null
+            ? null
+            : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_odata/{AdoClient.ODataVersion}/WorkItems?$apply=aggregate($count as Count)"),
     ];
+
+    /// <summary>The Analytics (OData) area: read through OData, with no api-version.</summary>
+    public const string Analytics = "analytics";
 
     public static async Task<ProbeReport> RunAsync(AdoClient client, IReadOnlyList<string> collections, CancellationToken cancellationToken)
     {
@@ -53,6 +60,11 @@ public static class CapabilityProbe
                 }
                 try
                 {
+                    if (area == Analytics)
+                    {
+                        await client.GetODataAsync<JsonElement>(target, cancellationToken);
+                        continue;
+                    }
                     var body = await client.GetAsync<JsonElement>(target, cancellationToken);
                     if (area == "core")
                     {
@@ -62,6 +74,11 @@ public static class CapabilityProbe
                 catch (AdoException error) when (error.Kind == AdoErrorKind.Forbidden)
                 {
                     statuses[area] = Worse(statuses[area], NotPermitted);
+                }
+                catch (AdoException error) when (area == Analytics && error.Kind == AdoErrorKind.InvalidResponse)
+                {
+                    // Analytics refusing even the simplest count is Analytics not working here, not a broken server.
+                    statuses[area] = Worse(statuses[area], NotAvailable);
                 }
                 catch (AdoException error) when (error.Kind == AdoErrorKind.NotFound && area != "core")
                 {

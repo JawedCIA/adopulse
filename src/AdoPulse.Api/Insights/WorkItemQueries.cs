@@ -15,6 +15,9 @@ public sealed class WorkItemQueries(AdoPulseDbContext db, CollectorStatusQuery c
     /// <summary>A state with no category on record.</summary>
     public const string UnknownCategory = "Unknown";
 
+    /// <summary>The overall source when the projects shown were counted in different ways (F-044).</summary>
+    public const string MixedSource = "mixed";
+
     public async Task<WorkItemsResponse> CountsAsync(
         ConnectionProfile profile, IReadOnlyList<string> collections, string? project, CancellationToken cancellationToken)
     {
@@ -69,14 +72,21 @@ public sealed class WorkItemQueries(AdoPulseDbContext db, CollectorStatusQuery c
                     })
                     .ToList();
                 var all = types.SelectMany(type => type.States).ToList();
-                projects.Add(new ProjectWorkItems(collection, scan.Project, all.Sum(state => state.Count), scan.FirstPassCompleted, Totals(all), types));
+                projects.Add(new ProjectWorkItems(collection, scan.Project, all.Sum(state => state.Count), scan.FirstPassCompleted, scan.Source, Totals(all), types));
             }
         }
         var sorted = projects.OrderBy(item => item.Project, StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Collection, StringComparer.Ordinal).ToList();
         var every = sorted.SelectMany(item => item.Types).SelectMany(type => type.States).ToList();
+        var sources = sorted.Select(item => item.Source).Distinct(StringComparer.Ordinal).ToList();
+        var source = sources.Count switch
+        {
+            0 => null,
+            1 => sources[0],
+            _ => MixedSource,
+        };
         return new WorkItemsResponse(
             profile.Id, freshness, [.. names], every.Sum(state => state.Count),
-            sorted.All(item => item.Complete), scanned, Totals(every), sorted);
+            sorted.All(item => item.Complete), scanned, source, Totals(every), sorted);
     }
 
     private static int CategoryRank(string category)

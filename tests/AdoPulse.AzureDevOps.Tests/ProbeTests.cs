@@ -22,9 +22,9 @@ public sealed class ProbeTests(MockAdoServer mock) : IClassFixture<MockAdoServer
 
         Assert.True(report.Succeeded);
         Assert.Equal(
-            [("core", "available"), ("distributedTask", "available"), ("build", "available"), ("workItems", "available")],
+            [("core", "available"), ("distributedTask", "available"), ("build", "available"), ("workItems", "available"), ("analytics", "available")],
             report.Areas.Select(area => (area.Area, area.Status)));
-        Assert.Equal("Connected. 4 of 4 areas available.", report.Summary);
+        Assert.Equal("Connected. 5 of 5 areas available.", report.Summary);
     }
 
     [Fact]
@@ -63,9 +63,9 @@ public sealed class ProbeTests(MockAdoServer mock) : IClassFixture<MockAdoServer
 
         Assert.True(report.Succeeded);
         Assert.Equal(
-            [("core", "available"), ("distributedTask", "notPermitted"), ("build", "available"), ("workItems", "available")],
+            [("core", "available"), ("distributedTask", "notPermitted"), ("build", "available"), ("workItems", "available"), ("analytics", "available")],
             report.Areas.Select(area => (area.Area, area.Status)));
-        Assert.Equal("Connected. 3 of 4 areas available.", report.Summary);
+        Assert.Equal("Connected. 4 of 5 areas available.", report.Summary);
 
         using var missing = Fake(path => path.Contains("/distributedtask/", StringComparison.Ordinal)
             ? FakeAdo.Status(HttpStatusCode.NotFound)

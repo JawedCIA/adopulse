@@ -41,6 +41,11 @@ public sealed partial class WorkItemsJobTests
 
         public List<(string Query, bool TimePrecision, int Top)> Queries { get; } = [];
 
+        /// <summary>Analytics OData queries received (F-044), and the status to answer them with (null: the counts).</summary>
+        public List<string> ODataQueries { get; } = [];
+
+        public HttpStatusCode? ODataStatus { get; set; }
+
         [GeneratedRegex(@"\[System\.Id\] > (\d+)")]
         private static partial Regex IdAfter();
 
@@ -96,6 +101,19 @@ public sealed partial class WorkItemsJobTests
                 });
                 return Task.FromResult(FakeAdo.Json($"{{\"count\":{ids.Count},\"value\":[{string.Join(',', found)}]}}"));
             }
+            if (path.Contains("/_odata/v2.0/WorkItems", StringComparison.Ordinal))
+            {
+                var project = path.Split('/')[^4];
+                ODataQueries.Add($"{project}|{query["$apply"]}");
+                if (ODataStatus is { } status)
+                {
+                    return Task.FromResult(FakeAdo.Json("{\"error\":{\"code\":\"0\",\"message\":\"VS403670: The query is not valid.\"}}", status));
+                }
+                var rows = Items.Values.Where(item => item.Project == project)
+                    .GroupBy(item => (item.Type, item.State))
+                    .Select(group => $"{{\"WorkItemType\":\"{group.Key.Type}\",\"State\":\"{group.Key.State}\",\"Count\":{group.Count()}}}");
+                return Task.FromResult(FakeAdo.Json($"{{\"@odata.context\":\"x\",\"value\":[{string.Join(',', rows)}]}}"));
+            }
             return Task.FromResult(FakeAdo.Json("{\"message\":\"no route\"}", HttpStatusCode.NotFound));
         });
 
@@ -108,9 +126,13 @@ public sealed partial class WorkItemsJobTests
         }
     }
 
-    private static Task<CollectorHarness> StartAsync(int maxPerRun = 20_000) =>
+    private static Task<CollectorHarness> StartAsync(int maxPerRun = 20_000, string source = "Auto") =>
         CollectorHarness.StartAsync(
-            new Dictionary<string, string?> { ["Collector:Jobs:WorkItems:MaxItemsPerProjectPerRun"] = maxPerRun.ToString(CultureInfo.InvariantCulture) },
+            new Dictionary<string, string?>
+            {
+                ["Collector:Jobs:WorkItems:MaxItemsPerProjectPerRun"] = maxPerRun.ToString(CultureInfo.InvariantCulture),
+                ["Collector:Jobs:WorkItems:Source"] = source,
+            },
             services =>
             {
                 CollectorHarness.OnlyJobs()(services);
@@ -366,6 +388,9 @@ public sealed partial class WorkItemsJobTests
     {
         public List<string> Asked { get; } = [];
 
+        /// <summary>Registered under the scan's name, so it replaces the scan.</summary>
+        public string Name => WiqlScanCountSource.SourceName;
+
         public async Task<int> RefreshAsync(CollectorJobContext context, string project, Func<bool> outOfTime, CancellationToken cancellationToken)
         {
             Asked.Add(project);
@@ -520,6 +545,53 @@ public sealed partial class WorkItemsJobTests
         Assert.Contains(categories, c => c.Type == "Bug" && c.State == "Resolved" && c.Category == "Resolved");
         Assert.All(await ReadAsync(harness, db => db.WorkItemScans.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken)),
             scan => Assert.True(scan.FirstPassCompleted));
+        await mock.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Counts_the_mocks_work_items_through_analytics_and_agree_with_wiql()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            EnvironmentName = "Production",
+            ApplicationName = typeof(MockHost).Assembly.GetName().Name,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["MockAdo:Pat"] = Pat,
+            ["MockAdo:AdminKey"] = "example-admin-key-for-work-item-tests",
+            ["MockAdo:Scenario"] = "default",
+        });
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        MockHost.ConfigureServices(builder);
+        await using var mock = builder.Build();
+        MockHost.ConfigurePipeline(mock);
+        await mock.StartAsync(TestContext.Current.CancellationToken);
+        var url = new Uri(mock.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single() + "/");
+
+        await using var harness = await StartAsync();
+        harness.Clock.Advance(DateTimeOffset.UtcNow - harness.Clock.GetUtcNow());
+        await harness.AddProfileAsync("Mock", null, new ProbeArea { Area = "analytics", Status = "available" });
+        harness.Clients.Serve("Mock", _ => AdoClient.Create(new AdoConnection { BaseUrl = url, AuthMode = AdoAuthMode.Pat, Secret = Pat }));
+
+        await harness.TickAsync();
+
+        Assert.Equal(CollectorRun.Succeeded, Assert.Single(await harness.RunsAsync()).Outcome);
+        var scans = await ReadAsync(harness, db => db.WorkItemScans.AsNoTracking().ToListAsync(TestContext.Current.CancellationToken));
+        Assert.All(scans, scan => Assert.Equal(("analytics", true), (scan.Source, scan.FirstPassCompleted)));
+        Assert.Empty(await RecordsAsync(harness));
+        var counts = await CountsAsync(harness);
+        Assert.Contains(counts, c => c.Type == "User Story");
+        // The same totals WIQL finds (states may move between the two reads; totals do not, as nothing is deleted).
+        using var client = AdoClient.Create(new AdoConnection { BaseUrl = url, AuthMode = AdoAuthMode.Pat, Secret = Pat });
+        foreach (var project in scans.Select(scan => scan.Project))
+        {
+            var ids = await client.QueryWiqlAsync("DefaultCollection", project,
+                "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project", 20_000, false, TestContext.Current.CancellationToken);
+            Assert.InRange(counts.Where(c => c.Project == project).Sum(c => c.Count), ids.Count - 1, ids.Count);
+        }
         await mock.StopAsync(TestContext.Current.CancellationToken);
     }
 }

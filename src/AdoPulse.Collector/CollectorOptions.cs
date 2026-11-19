@@ -80,6 +80,15 @@ public sealed class WorkItemsJobSettings : JobSettings
     /// each continuing where the last stopped.
     /// </summary>
     public int MaxItemsPerProjectPerRun { get; set; } = 20_000;
+
+    /// <summary>The ways work items can be counted (F-044).</summary>
+    public static readonly IReadOnlyList<string> Sources = ["Auto", "Analytics", "Wiql"];
+
+    /// <summary>
+    /// Where counts come from (F-044): Auto (the default) uses Analytics where the last Test connection found it
+    /// available and the WIQL scan otherwise; Analytics or Wiql forces one.
+    /// </summary>
+    public string Source { get; set; } = "Auto";
 }
 
 /// <summary>Refuses settings that cannot work, each with the setting's full name.</summary>
@@ -111,6 +120,10 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         if (options.Jobs.Builds.MaxFailureDetailsPerRun < 1)
         {
             errors.Add("Collector:Jobs:Builds:MaxFailureDetailsPerRun must be at least 1.");
+        }
+        if (!WorkItemsJobSettings.Sources.Contains(options.Jobs.WorkItems.Source, StringComparer.OrdinalIgnoreCase))
+        {
+            errors.Add($"Collector:Jobs:WorkItems:Source must be one of {string.Join(", ", WorkItemsJobSettings.Sources)}.");
         }
         if (options.Jobs.WorkItems.MaxItemsPerProjectPerRun < WorkItemsJobSettings.MinimumItemsPerRun)
         {

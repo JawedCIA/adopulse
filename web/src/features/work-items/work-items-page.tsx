@@ -1,4 +1,12 @@
-import { ChevronDown, ChevronRight, ClipboardList, LoaderCircle } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  ClipboardList,
+  Database,
+  Layers,
+  LoaderCircle,
+  ScanSearch,
+} from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
@@ -107,23 +115,26 @@ function Board({
         </EmptyState>
       ) : (
         <>
-          <label className="flex items-center gap-2 self-start text-sm">
-            <span>Project</span>
-            <select
-              value={project}
-              onChange={(event) => {
-                onProject(event.target.value);
-              }}
-              className="h-9 rounded-md border border-control-border bg-surface px-2 text-sm"
-            >
-              <option value="">All projects</option>
-              {projects.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <label className="flex items-center gap-2 text-sm">
+              <span>Project</span>
+              <select
+                value={project}
+                onChange={(event) => {
+                  onProject(event.target.value);
+                }}
+                className="h-9 rounded-md border border-control-border bg-surface px-2 text-sm"
+              >
+                <option value="">All projects</option>
+                {projects.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <SourceNote data={data} />
+          </div>
           {data.complete ? null : (
             <div
               role="status"
@@ -156,6 +167,42 @@ function Board({
         </>
       )}
     </div>
+  );
+}
+
+const sourceLabel: Record<string, string> = {
+  analytics: 'Counted by Analytics',
+  wiql: 'Counted by work item scan',
+};
+
+/**
+ * Where the counts came from (F-044): Analytics (one query per project, on the server) or the work item scan.
+ * When the projects shown differ, it says which projects each source counted.
+ */
+function SourceNote({ data }: { data: WorkItemsResponse }) {
+  if (data.source === null) {
+    return null;
+  }
+  const mixed = data.source === 'mixed';
+  const Icon = mixed ? Layers : data.source === 'analytics' ? Database : ScanSearch;
+  const text = mixed
+    ? Object.entries(sourceLabel)
+        .map(([source, label]) => {
+          const names = data.projects.filter((item) => item.source === source).map((item) => item.project);
+          return names.length === 0 ? null : `${label}: ${names.join(', ')}.`;
+        })
+        .filter((part): part is string => part !== null)
+        .join(' ')
+    : (sourceLabel[data.source] ?? `Counted by ${data.source}`);
+  return (
+    <p
+      role="note"
+      aria-label="Where the counts came from"
+      className="flex items-center gap-1.5 text-sm text-muted-foreground"
+    >
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span>{text}</span>
+    </p>
   );
 }
 

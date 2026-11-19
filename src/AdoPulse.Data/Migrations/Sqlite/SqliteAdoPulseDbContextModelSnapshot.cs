@@ -699,6 +699,13 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("wiql");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ProfileId", "Collection", "Project")

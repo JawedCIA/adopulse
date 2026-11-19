@@ -24,6 +24,12 @@ public sealed record CollectionScenario
     /// <summary>Job run time range in minutes: [minimum, maximum]. Default 3 to 15.</summary>
     public IReadOnlyList<int> JobMinutes { get; init; } = [3, 15];
 
+    /// <summary>
+    /// Whether the collection has the Analytics service (F-044). Default true, as Server 2020 and later install
+    /// it for new collections; false makes the OData routes answer 404, so clients fall back to WIQL.
+    /// </summary>
+    public bool Analytics { get; init; } = true;
+
     /// <summary>Chance per agent per hour of being disabled for a while. Default 0.</summary>
     public double AgentDisableChancePerHour { get; init; }
 }

@@ -293,3 +293,34 @@ public sealed class WorkItemStateColor
 
     public string? Category { get; init; }
 }
+
+/// <summary>
+/// A page of an Analytics OData entity set (F-044): the rows, and the link to the next page when Analytics
+/// pages a large result. Source: Microsoft Learn, OData query guidelines (server-driven paging), Server 2022.
+/// https://learn.microsoft.com/en-us/azure/devops/report/extend-analytics/odata-query-guidelines?view=azure-devops-2022
+/// </summary>
+public sealed class ODataPage<T>
+{
+    [JsonPropertyName("value")]
+    public IReadOnlyList<T>? Value { get; init; }
+
+    [JsonPropertyName("@odata.nextLink")]
+    public string? NextLink { get; init; }
+}
+
+/// <summary>
+/// One row of WorkItems?$apply=groupby((WorkItemType, State), aggregate($count as Count)) (F-044).
+/// Source: Microsoft Learn, Aggregate work tracking data using Analytics, Server 2022.
+/// https://learn.microsoft.com/en-us/azure/devops/report/extend-analytics/aggregated-data-analytics?view=azure-devops-2022
+/// </summary>
+public sealed class WorkItemTypeStateCount
+{
+    [JsonPropertyName("WorkItemType")]
+    public string? WorkItemType { get; init; }
+
+    [JsonPropertyName("State")]
+    public string? State { get; init; }
+
+    [JsonPropertyName("Count")]
+    public int Count { get; init; }
+}

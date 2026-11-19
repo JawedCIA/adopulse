@@ -189,6 +189,7 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
         modelBuilder.Entity<WorkItemScan>(scan =>
         {
+            scan.Property(s => s.Source).HasMaxLength(16).HasDefaultValue("wiql");
             scan.Property(s => s.Collection).HasMaxLength(256);
             scan.Property(s => s.Project).HasMaxLength(256);
             scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Project }).IsUnique();

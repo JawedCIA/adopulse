@@ -19,6 +19,10 @@ namespace AdoPulse.Collector.Jobs;
 /// </summary>
 public sealed class WiqlScanCountSource(IOptions<CollectorOptions> options) : IWorkItemCountSource
 {
+    public const string SourceName = "wiql";
+
+    public string Name => SourceName;
+
     /// <summary>How often a full pass starts again.</summary>
     public static readonly TimeSpan FullPassEvery = TimeSpan.FromHours(24);
 

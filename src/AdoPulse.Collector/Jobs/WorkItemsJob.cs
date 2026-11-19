@@ -13,7 +13,7 @@ namespace AdoPulse.Collector.Jobs;
 /// successfully, so a long first count shows as "counting", never as a failing collector. The item count is
 /// work items read.
 /// </summary>
-public sealed class WorkItemsJob(IOptions<CollectorOptions> options, TimeProvider time, IWorkItemCountSource source) : ICollectorJob
+public sealed class WorkItemsJob(IOptions<CollectorOptions> options, TimeProvider time, IEnumerable<IWorkItemCountSource> sources) : ICollectorJob
 {
     /// <summary>The share of the run time limit a run may use before it stops starting new reads.</summary>
     public const double TimeShare = 0.75;
@@ -48,6 +48,7 @@ public sealed class WorkItemsJob(IOptions<CollectorOptions> options, TimeProvide
         }
 
         await TrackProjectsAsync(context, projects, cancellationToken);
+        var source = SourceFor(context.Profile);
 
         var started = time.GetTimestamp();
         var allowed = TimeSpan.FromSeconds(options.Value.RunTimeoutSeconds * TimeShare);
@@ -62,9 +63,63 @@ public sealed class WorkItemsJob(IOptions<CollectorOptions> options, TimeProvide
                 break;
             }
             await RefreshCategoriesAsync(context, project, cancellationToken);
+            await SwitchSourceAsync(context, project, source.Name, cancellationToken);
             read += await source.RefreshAsync(context, project, outOfTime, cancellationToken);
         }
         return read;
+    }
+
+    /// <summary>
+    /// The source for this profile (F-044): the setting when it forces one, else Analytics where the last Test
+    /// connection found it available and the WIQL scan otherwise. A later registration of the same name wins,
+    /// so a host or test can replace a source.
+    /// </summary>
+    private IWorkItemCountSource SourceFor(ConnectionProfile profile)
+    {
+        var setting = options.Value.Jobs.WorkItems.Source;
+        var name = setting.ToUpperInvariant() switch
+        {
+            "ANALYTICS" => AnalyticsCountSource.SourceName,
+            "WIQL" => WiqlScanCountSource.SourceName,
+            _ => profile.ProbeAreas.Any(area => area.Area == "analytics" && area.Status == "available")
+                ? AnalyticsCountSource.SourceName
+                : WiqlScanCountSource.SourceName,
+        };
+        return sources.LastOrDefault(candidate => candidate.Name == name)
+            ?? throw new InvalidOperationException($"No work item count source named '{name}' is registered.");
+    }
+
+    /// <summary>
+    /// When a project's source changes: to Analytics, the scan's per-item rows are dropped (Analytics needs none);
+    /// to the scan, a fresh full pass starts, so the project shows as counting until it completes.
+    /// </summary>
+    private static async Task SwitchSourceAsync(CollectorJobContext context, string project, string name, CancellationToken cancellationToken)
+    {
+        var scan = await context.Db.WorkItemScans.SingleAsync(
+            candidate => candidate.ProfileId == context.Profile.Id && candidate.Collection == context.Collection && candidate.Project == project,
+            cancellationToken);
+        if (scan.Source == name)
+        {
+            return;
+        }
+        if (name == AnalyticsCountSource.SourceName)
+        {
+            await context.Db.WorkItemRecords
+                .Where(row => row.ProfileId == context.Profile.Id && row.Collection == context.Collection && row.Project == project)
+                .ExecuteDeleteAsync(cancellationToken);
+        }
+        else
+        {
+            scan.PassId = Guid.NewGuid();
+            scan.PassStartedAt = context.Now;
+            scan.PassPosition = 0;
+            scan.PassScanned = 0;
+            scan.FirstPassCompleted = false;
+            scan.LastPassCompletedAt = null;
+            scan.ChangedSince = null;
+        }
+        scan.Source = name;
+        await context.Db.SaveChangesAsync(cancellationToken);
     }
 
     /// <summary>

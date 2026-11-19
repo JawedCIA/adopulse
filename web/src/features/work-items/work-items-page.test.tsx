@@ -23,6 +23,7 @@ const platform: ProjectWorkItems = {
   project: 'Platform',
   total: 12,
   complete: true,
+  source: 'analytics',
   categories: [
     { category: 'Proposed', count: 3 },
     { category: 'InProgress', count: 4 },
@@ -55,6 +56,7 @@ const support: ProjectWorkItems = {
   project: 'Support',
   total: 3,
   complete: true,
+  source: 'wiql',
   categories: [
     { category: 'InProgress', count: 2 },
     { category: 'OnHold', count: 1 },
@@ -83,6 +85,7 @@ function response(overrides: Partial<WorkItemsResponse> = {}): WorkItemsResponse
     total: 15,
     complete: true,
     scanned: 0,
+    source: 'mixed',
     categories: [
       { category: 'Proposed', count: 3 },
       { category: 'InProgress', count: 6 },
@@ -262,6 +265,36 @@ describe('work items page', () => {
       expect(tile('All')).toHaveTextContent('3');
     });
     expect(screen.getByRole('img', { name: /for Support:/ })).toBeInTheDocument();
+  });
+
+  it('says the counts came from Analytics', async () => {
+    workItems(response({ source: 'analytics', projects: [platform] }));
+    renderApp('/work-items');
+
+    expect(await screen.findByText('Counted by Analytics')).toBeInTheDocument();
+  });
+
+  it('says the counts came from the work item scan', async () => {
+    workItems(response({ source: 'wiql', projects: [support] }));
+    renderApp('/work-items');
+
+    expect(await screen.findByText('Counted by work item scan')).toBeInTheDocument();
+  });
+
+  it('says which projects each source counted when they differ', async () => {
+    workItems();
+    renderApp('/work-items');
+
+    const source = await screen.findByRole('note', { name: 'Where the counts came from' });
+    expect(source).toHaveTextContent('Counted by Analytics: Platform. Counted by work item scan: Support.');
+  });
+
+  it('shows no source when there are no projects', async () => {
+    workItems(response({ source: null, total: 0, categories: [], projects: [] }));
+    renderApp('/work-items');
+
+    await screen.findByText('No work items');
+    expect(screen.queryByRole('note', { name: 'Where the counts came from' })).not.toBeInTheDocument();
   });
 
   it('warns when the data is stale and still shows it', async () => {

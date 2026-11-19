@@ -9,6 +9,7 @@ function project(name: string, types: TypeCounts[]): ProjectWorkItems {
     project: name,
     total: types.reduce((sum, type) => sum + type.total, 0),
     complete: true,
+    source: 'wiql',
     categories: [],
     types,
   };

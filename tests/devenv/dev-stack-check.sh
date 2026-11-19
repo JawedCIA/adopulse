@@ -20,6 +20,9 @@ LOCAL_ACCOUNTS=0
 # The check runs on its own throwaway database, so it never adds connections to the preview's
 # database (src/AdoPulse.Api/data/adopulse.db), where their one-time tokens would fail every run.
 export ConnectionStrings__AdoPulse="Data Source=$(mktemp -d)/adopulse-check.db"
+# F-044: the work items job may run once before Test connection records whether Analytics is there (that
+# run uses the scan, as approved); a short interval lets the next run, after the probe, use Analytics in time.
+export Collector__Jobs__WorkItems__IntervalSeconds=20
 # A known mock admin key lets checks move the simulated time on (F-032).
 export MOCK_ADMIN_KEY="local-admin-check-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' 
 ')"
@@ -66,7 +69,7 @@ test_test_connection_reaches_the_mock() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
   local result
   result="$(api -fsS -X POST "$WEB/api/admin/connections/$CONNECTION_ID/test" -H 'X-AdoPulse-Request: 1')" || return 1
-  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 4 of 4 areas available.'; }; then
+  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 5 of 5 areas available.'; }; then
     echo "     test returned: $result"
     return 1
   fi
@@ -173,6 +176,23 @@ test_work_item_counts_come_with_types_and_categories() {
   return 1
 }
 
+# F-044: with Analytics available on the mock, the counts come from one OData query per project.
+test_work_item_counts_come_from_analytics() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local probe body=""
+  probe="$(api -fsS "$WEB/api/admin/connections/$CONNECTION_ID")" || return 1
+  echo "$probe" | grep -q '"analytics"' || { echo "     probe did not report analytics: ${probe:0:300}"; return 1; }
+  for _ in $(seq 1 180); do
+    body="$(api -fsS "$WEB/api/insights/work-items?connectionId=$CONNECTION_ID")" || return 1
+    if echo "$body" | grep -q '"source":"analytics"' && echo "$body" | grep -q '"complete":true,"scanned"'; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     work items: ${body:0:300}"
+  return 1
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -228,6 +248,7 @@ check test_the_queue_shows_the_mock_pools_and_wait_times
 check test_running_pipelines_show_mock_builds_with_stages
 check test_work_item_counts_come_with_types_and_categories
 check test_failed_runs_come_with_their_failing_task
+check test_work_item_counts_come_from_analytics
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

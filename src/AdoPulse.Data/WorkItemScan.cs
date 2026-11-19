@@ -33,4 +33,10 @@ public sealed class WorkItemScan
 
     /// <summary>Changed items are read from this time on, between passes.</summary>
     public DateTimeOffset? ChangedSince { get; set; }
+
+    /// <summary>
+    /// Where the project's counts come from (F-044): <c>wiql</c> (the scan, per-item rows) or <c>analytics</c>
+    /// (one aggregated OData query, no per-item rows).
+    /// </summary>
+    public string Source { get; set; } = "wiql";
 }

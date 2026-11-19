@@ -2655,6 +2655,7 @@
           "project",
           "total",
           "complete",
+          "source",
           "categories",
           "types"
         ],
@@ -2672,6 +2673,9 @@
           },
           "complete": {
             "type": "boolean"
+          },
+          "source": {
+            "type": "string"
           },
           "categories": {
             "type": "array",
@@ -3111,6 +3115,7 @@
           "total",
           "complete",
           "scanned",
+          "source",
           "categories",
           "projects"
         ],
@@ -3142,6 +3147,12 @@
           "scanned": {
             "type": "integer",
             "format": "int32"
+          },
+          "source": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "categories": {
             "type": "array",

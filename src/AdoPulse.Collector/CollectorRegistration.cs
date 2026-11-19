@@ -23,7 +23,8 @@ public static class CollectorRegistration
         services.AddSingleton<ICollectorJob, AgentsJob>();
         services.AddSingleton<ICollectorJob, QueueJob>();
         services.AddSingleton<ICollectorJob, BuildsJob>();
-        services.TryAddSingleton<IWorkItemCountSource, WiqlScanCountSource>();
+        services.AddSingleton<IWorkItemCountSource, WiqlScanCountSource>();
+        services.AddSingleton<IWorkItemCountSource, AnalyticsCountSource>();
         services.AddSingleton<ICollectorJob, WorkItemsJob>();
         services.AddSingleton<CollectorScheduler>();
         services.AddScoped<CollectorStatusQuery>();

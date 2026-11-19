@@ -141,6 +141,108 @@ public sealed class AdoClient : IDisposable
         (await GetAsync<ListEnvelope<WorkItemStateColor>>(
             $"{Escape(collection)}/{Escape(project)}/_apis/wit/workitemtypes/{Escape(type)}/states", cancellationToken)).Value ?? [];
 
+    /// <summary>The Analytics OData version AdoPulse uses: the latest released one Server 2022 supports (F-044).</summary>
+    public const string ODataVersion = "v2.0";
+
+    /// <summary>Longest OData error message kept, so a server's text cannot flood the run record.</summary>
+    private const int MaxODataMessage = 300;
+
+    /// <summary>
+    /// Work item counts by type and state for one project from Analytics (F-044): one aggregated query on the
+    /// project-scoped WorkItems entity set. The query is a constant; the project is only an escaped path segment.
+    /// </summary>
+    public Task<IReadOnlyList<WorkItemTypeStateCount>> CountWorkItemsByTypeAndStateAsync(
+        string collection, string project, CancellationToken cancellationToken) =>
+        GetODataAsync<WorkItemTypeStateCount>(
+            $"{Escape(collection)}/{Escape(project)}/_odata/{ODataVersion}/WorkItems?$apply=groupby((WorkItemType, State), aggregate($count as Count))",
+            cancellationToken);
+
+    /// <summary>
+    /// GETs an Analytics OData path (relative to the base URL; the version is in the path, so no api-version)
+    /// and every page after it. A next page is followed only when its link stays under the base URL.
+    /// A 410 (unsupported version) counts as not found; a refused query keeps the server's message, kept short.
+    /// </summary>
+    public async Task<IReadOnlyList<T>> GetODataAsync<T>(string path, CancellationToken cancellationToken)
+    {
+        var rows = new List<T>();
+        var target = new Uri(_connection.BaseUrl, path);
+        for (var page = 1; ; page++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, target);
+            request.Headers.Accept.Clear();
+            request.Headers.Accept.ParseAdd("application/json;odata.metadata=minimal");
+            request.Headers.TryAddWithoutValidation("OData-MaxVersion", "4.0");
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw ODataFailure(response.StatusCode, body, response.Headers.RetryAfter?.Delta);
+            }
+            var result = Read<ODataPage<T>>(body);
+            rows.AddRange(result.Value ?? []);
+            if (string.IsNullOrEmpty(result.NextLink))
+            {
+                return rows;
+            }
+            if (!Uri.TryCreate(result.NextLink, UriKind.Absolute, out var next) || !UnderBaseUrl(next))
+            {
+                throw new AdoException(AdoErrorKind.InvalidResponse, "Analytics linked the next page outside the connection's base URL, so paging stopped.");
+            }
+            if (page >= _options.MaxPages)
+            {
+                throw new AdoException(AdoErrorKind.InvalidResponse, $"Paging stopped after {_options.MaxPages} pages.");
+            }
+            target = next;
+        }
+    }
+
+    private bool UnderBaseUrl(Uri link)
+    {
+        var root = _connection.BaseUrl;
+        var rootPath = root.AbsolutePath.EndsWith('/') ? root.AbsolutePath : root.AbsolutePath + "/";
+        return string.Equals(link.Scheme, root.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(link.Host, root.Host, StringComparison.OrdinalIgnoreCase)
+            && link.Port == root.Port
+            && link.AbsolutePath.StartsWith(rootPath, StringComparison.Ordinal);
+    }
+
+    private static AdoException ODataFailure(HttpStatusCode status, byte[] body, TimeSpan? retryAfter)
+    {
+        if (status == HttpStatusCode.Gone)
+        {
+            return new(AdoErrorKind.NotFound, $"Analytics does not serve OData {ODataVersion} on this server (410).", status);
+        }
+        if (status == HttpStatusCode.BadRequest)
+        {
+            var message = ODataErrorMessage(body);
+            return new(AdoErrorKind.InvalidResponse,
+                message is null ? "Analytics refused the query (400)." : $"Analytics refused the query (400): {message}", status);
+        }
+        return Failure(status, retryAfter);
+    }
+
+    /// <summary>The message of an OData error body ({"error":{"code","message"}}), cut to a safe length.</summary>
+    private static string? ODataErrorMessage(byte[] body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("error", out var error)
+                && error.ValueKind == JsonValueKind.Object
+                && error.TryGetProperty("message", out var message)
+                && message.ValueKind == JsonValueKind.String
+                && message.GetString() is { Length: > 0 } text)
+            {
+                return text.Length <= MaxODataMessage ? text : text[..MaxODataMessage] + "…";
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        return null;
+    }
+
     /// <summary>
     /// GETs <paramref name="pathOrUrl"/> (relative to the base URL, or absolute) with the api-version and
     /// reads the JSON body. Any failure is an <see cref="AdoException"/>.

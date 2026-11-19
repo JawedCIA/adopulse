@@ -1,0 +1,9 @@
+{
+  "definition": "AnalyticsWorkItemTypeStateCount",
+  "source": "https://learn.microsoft.com/en-us/azure/devops/report/extend-analytics/aggregated-data-analytics?view=azure-devops-2022 (OData, not REST 7.0: WorkItems?$apply=groupby((WorkItemType, State), aggregate($count as Count)); Learn shows rows only for groupby((WorkItemType)), so State is taken from the groupby columns)",
+  "properties": {
+    "Count": "integer",
+    "State": "string",
+    "WorkItemType": "string"
+  }
+}

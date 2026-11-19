@@ -66,8 +66,9 @@ public sealed class WorkItemsEndpointTests : IDisposable
         Category = category,
     };
 
-    private static WorkItemScan Scan(Guid profile, string project, bool complete, int scanned = 0) => new()
+    private static WorkItemScan Scan(Guid profile, string project, bool complete, int scanned = 0, string source = "wiql") => new()
     {
+        Source = source,
         ProfileId = profile,
         Collection = "DefaultCollection",
         Project = project,
@@ -141,6 +142,24 @@ public sealed class WorkItemsEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_project_says_where_its_counts_came_from_and_the_whole_says_whether_it_is_one_source_or_mixed()
+    {
+        var profile = await ProfileAsync();
+        await StoreAsync(
+            Scan(profile, "Platform", complete: true, source: "analytics"), Scan(profile, "Support", complete: true),
+            Count(profile, "Platform", "Bug", "New", 3), Count(profile, "Support", "Bug", "New", 1));
+
+        var mixed = await GetAsync($"/api/insights/work-items?connectionId={profile}");
+        var one = await GetAsync($"/api/insights/work-items?connectionId={profile}&project=Platform");
+
+        Assert.Equal(
+            [("Platform", "analytics"), ("Support", "wiql")],
+            mixed.GetProperty("projects").EnumerateArray().Select(p => (p.GetProperty("project").GetString(), p.GetProperty("source").GetString())));
+        Assert.Equal("mixed", mixed.GetProperty("source").GetString());
+        Assert.Equal("analytics", one.GetProperty("source").GetString());
+    }
+
+    [Fact]
     public async Task A_state_without_a_known_category_is_counted_as_unknown()
     {
         var profile = await ProfileAsync();
@@ -188,6 +207,7 @@ public sealed class WorkItemsEndpointTests : IDisposable
 
         Assert.Empty(body.GetProperty("projects").EnumerateArray());
         Assert.Equal(JsonValueKind.Null, body.GetProperty("freshness")[0].GetProperty("asOf").ValueKind);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("source").ValueKind);
     }
 
     [Fact]
