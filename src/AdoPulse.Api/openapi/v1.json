@@ -1291,6 +1291,91 @@
         }
       }
     },
+    "/api/insights/attachments": {
+      "get": {
+        "tags": [
+          "Insights"
+        ],
+        "summary": "Files attached to work items in the last 7 (the default) or 30 days: totals, per type (test cases marked), per day, and the most recently attached work items with links.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetAttachments",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "testCases",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -1809,6 +1894,134 @@
             "items": {
               "$ref": "#/components/schemas/PooledAgentSummary"
             }
+          }
+        }
+      },
+      "AttachmentsByDay": {
+        "required": [
+          "date",
+          "attachments",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AttachmentsByType": {
+        "required": [
+          "type",
+          "isTestCase",
+          "attachments",
+          "bytes"
+        ],
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "isTestCase": {
+            "type": "boolean"
+          },
+          "attachments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "AttachmentsResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "window",
+          "summary",
+          "types",
+          "days",
+          "recent",
+          "projects"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "window": {
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/AttachmentSummary"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentsByType"
+            }
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentsByDay"
+            }
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecentAttachments"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AttachmentSummary": {
+        "required": [
+          "attachments",
+          "bytes",
+          "workItems",
+          "testCases"
+        ],
+        "type": "object",
+        "properties": {
+          "attachments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workItems": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "testCases": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -3219,6 +3432,64 @@
             "items": {
               "$ref": "#/components/schemas/PoolQueueSummary"
             }
+          }
+        }
+      },
+      "RecentAttachments": {
+        "required": [
+          "collection",
+          "project",
+          "workItemId",
+          "type",
+          "isTestCase",
+          "title",
+          "attachments",
+          "bytes",
+          "lastAttached",
+          "fileNames",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "workItemId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "type": {
+            "type": "string"
+          },
+          "isTestCase": {
+            "type": "boolean"
+          },
+          "title": {
+            "type": "string"
+          },
+          "attachments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastAttached": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "fileNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "url": {
+            "type": "string"
           }
         }
       },

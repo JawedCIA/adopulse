@@ -9,6 +9,7 @@
 
 import type { z } from 'zod';
 
+import type { attachmentsResponseSchema } from '@/features/attachments/api';
 import type { currentUserSchema } from '@/features/auth/current-user';
 import type { collectorJobStatusSchema } from '@/features/collector/api';
 import type {
@@ -69,4 +70,5 @@ export type ApiContract = [
   Assert<Fits<z.infer<typeof failedRunsResponseSchema>, Schemas['FailedRunsResponse']>>,
   Assert<Fits<z.infer<typeof testsResponseSchema>, Schemas['TestsResponse']>>,
   Assert<Fits<z.infer<typeof pullRequestsResponseSchema>, Schemas['PullRequestsResponse']>>,
+  Assert<Fits<z.infer<typeof attachmentsResponseSchema>, Schemas['AttachmentsResponse']>>,
 ];

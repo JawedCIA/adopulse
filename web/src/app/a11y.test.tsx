@@ -15,6 +15,7 @@ const paths = [
   '/pipelines',
   '/failures',
   '/work-items',
+  '/attachments',
   '/tests',
   '/pull-requests',
   '/usage',

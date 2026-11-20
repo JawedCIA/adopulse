@@ -46,6 +46,10 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<PullRequestScan> PullRequestScans => Set<PullRequestScan>();
 
+    public DbSet<AttachmentRecord> AttachmentRecords => Set<AttachmentRecord>();
+
+    public DbSet<AttachmentScan> AttachmentScans => Set<AttachmentScan>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -257,6 +261,26 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
         });
 
         modelBuilder.Entity<PullRequestScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.Project).HasMaxLength(256);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Project }).IsUnique();
+        });
+
+        modelBuilder.Entity<AttachmentRecord>(attachment =>
+        {
+            attachment.Property(a => a.Collection).HasMaxLength(256);
+            attachment.Property(a => a.AttachmentKey).HasMaxLength(64);
+            attachment.Property(a => a.Project).HasMaxLength(256);
+            attachment.Property(a => a.Type).HasMaxLength(256);
+            attachment.Property(a => a.Title).HasMaxLength(200);
+            attachment.Property(a => a.FileName).HasMaxLength(200);
+            attachment.HasIndex(a => new { a.ProfileId, a.Collection, a.AttachmentKey }).IsUnique();
+            attachment.HasIndex(a => new { a.ProfileId, a.Collection, a.AttachedDate });
+            attachment.HasIndex(a => a.AttachedDate);
+        });
+
+        modelBuilder.Entity<AttachmentScan>(scan =>
         {
             scan.Property(s => s.Collection).HasMaxLength(256);
             scan.Property(s => s.Project).HasMaxLength(256);

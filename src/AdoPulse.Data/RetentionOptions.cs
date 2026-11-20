@@ -25,6 +25,9 @@ public sealed class RetentionOptions
     /// <summary>Closed pull requests (F-043); open ones are kept while they stay open.</summary>
     public int PullRequestDays { get; set; } = 90;
 
+    /// <summary>Recently attached files (F-041).</summary>
+    public int AttachmentDays { get; set; } = 90;
+
     /// <summary>Rows deleted per statement, so a large purge never locks a table for long.</summary>
     public int BatchSize { get; set; } = 1000;
 }

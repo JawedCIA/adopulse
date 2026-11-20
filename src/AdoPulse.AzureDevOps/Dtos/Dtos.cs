@@ -269,6 +269,22 @@ public sealed class WorkItem
     public int Id { get; init; }
 
     public IReadOnlyDictionary<string, System.Text.Json.JsonElement>? Fields { get; init; }
+
+    /// <summary>With <c>$expand=relations</c> (F-041): links, including attachments (<c>rel</c> AttachedFile).</summary>
+    public IReadOnlyList<WorkItemRelation>? Relations { get; init; }
+}
+
+/// <summary>
+/// WorkItemRelation (wit/work-items/list, api-version 7.0): an attachment is <c>rel</c> AttachedFile, its
+/// <c>url</c> the attachment's, and its attributes (per the Learn samples) include authorizedDate, resourceSize, and name.
+/// </summary>
+public sealed class WorkItemRelation
+{
+    public string? Rel { get; init; }
+
+    public string? Url { get; init; }
+
+    public IReadOnlyDictionary<string, System.Text.Json.JsonElement>? Attributes { get; init; }
 }
 
 /// <summary>WorkItemType (wit/work-item-types/list, api-version 7.0), the fields AdoPulse reads.</summary>

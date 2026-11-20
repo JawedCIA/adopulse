@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
 
 import { AgentsPage } from '@/features/agents/agents-page';
+import { AttachmentsPage } from '@/features/attachments/attachments-page';
 import { AuthGate } from '@/features/auth/auth-gate';
 import { FailuresPage } from '@/features/failures/failures-page';
 import { PipelinesPage } from '@/features/pipelines/pipelines-page';
@@ -24,6 +25,7 @@ const builtPages: Record<string, ReactNode> = {
   '/pipelines': <PipelinesPage />,
   '/failures': <FailuresPage />,
   '/work-items': <WorkItemsPage />,
+  '/attachments': <AttachmentsPage />,
   '/tests': <TestsPage />,
   '/pull-requests': <PullRequestsPage />,
   '/settings': <SettingsPage />,

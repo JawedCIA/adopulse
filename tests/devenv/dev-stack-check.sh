@@ -25,6 +25,8 @@ export ConnectionStrings__AdoPulse="Data Source=$(mktemp -d)/adopulse-check.db"
 export Collector__Jobs__WorkItems__IntervalSeconds=20
 # F-042: likewise, flaky tests need the probe's analytics result, so the tests job runs often here too.
 export Collector__Jobs__Tests__IntervalSeconds=20
+# F-041: the attachments job runs often here too, so attachments the mock adds are read in time.
+export Collector__Jobs__Attachments__IntervalSeconds=20
 # A known mock admin key lets checks move the simulated time on (F-032).
 export MOCK_ADMIN_KEY="local-admin-check-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' 
 ')"
@@ -225,6 +227,23 @@ test_pull_requests_open_and_completed() {
   return 1
 }
 
+# F-041: recently attached files from the mock, at least one of them on a test case. The mock attaches files
+# to recent work items as its time passes, so it is moved on until a test case has one.
+test_recent_attachments_include_a_test_case() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 36); do
+    body="$(api -fsS "$WEB/api/insights/attachments?connectionId=$CONNECTION_ID&window=30d")" || return 1
+    if echo "$body" | grep -q '"attachments":[1-9]' && echo "$body" | grep -q '"isTestCase":true'       && echo "$body" | grep -q '"url":"http://127.0.0.1:5080/[^"]*/_workitems/edit/[0-9]'; then
+      return 0
+    fi
+    curl -fsS -X POST -H "X-Mock-Admin-Key: $MOCK_ADMIN_KEY" "http://127.0.0.1:5080/_mock/advance?seconds=3600" > /dev/null || return 1
+    sleep 5
+  done
+  echo "     attachments: ${body:0:400}"
+  return 1
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -283,6 +302,7 @@ check test_failed_runs_come_with_their_failing_task
 check test_work_item_counts_come_from_analytics
 check test_test_pass_rate_and_flaky_tests
 check test_pull_requests_open_and_completed
+check test_recent_attachments_include_a_test_case
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

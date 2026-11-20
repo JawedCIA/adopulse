@@ -7,6 +7,7 @@ import {
   ListOrdered,
   type LucideIcon,
   OctagonAlert,
+  Paperclip,
   Server,
   Settings,
   Users,
@@ -81,6 +82,15 @@ export const areas: Area[] = [
     icon: ClipboardList,
     summary: 'Work item statistics per project.',
     emptyDescription: 'Counts of work items by type and state will appear here.',
+  },
+  {
+    path: '/attachments',
+    title: 'Attachments',
+    group: 'Insights',
+    icon: Paperclip,
+    summary: 'Files recently attached to work items and test cases.',
+    emptyDescription:
+      'Files attached to work items and test cases in the last week and month will appear here.',
   },
   {
     path: '/tests',

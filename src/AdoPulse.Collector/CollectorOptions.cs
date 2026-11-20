@@ -44,6 +44,9 @@ public sealed class CollectorJobsOptions
     /// <summary>Running and completed builds (F-032) and failure details (F-033); every 60 seconds by default.</summary>
     public BuildsJobSettings Builds { get; set; } = new() { IntervalSeconds = 60 };
 
+    /// <summary>Recently attached files (F-041); every 15 minutes by default.</summary>
+    public AttachmentsJobSettings Attachments { get; set; } = new() { IntervalSeconds = 900 };
+
     /// <summary>Pull requests (F-043); every 5 minutes by default.</summary>
     public PullRequestsJobSettings PullRequests { get; set; } = new() { IntervalSeconds = 300 };
 
@@ -74,6 +77,15 @@ public sealed class BuildsJobSettings : JobSettings
     /// of failures is read over several runs, newest first.
     /// </summary>
     public int MaxFailureDetailsPerRun { get; set; } = 200;
+}
+
+/// <summary>Collector:Jobs:Attachments: the attachments job, with how many work items one run may read per project.</summary>
+public sealed class AttachmentsJobSettings : JobSettings
+{
+    public const int MinimumWorkItemsPerRun = 200;
+
+    /// <summary>Work items with attachments read per project in one run (default 2,000); an unfinished read continues next run.</summary>
+    public int MaxWorkItemsPerRun { get; set; } = 2000;
 }
 
 /// <summary>Collector:Jobs:PullRequests: the pull requests job, with how many closed ones one run may read per project.</summary>
@@ -125,12 +137,16 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {
                 errors.Add($"Collector:Jobs:{job}:IntervalSeconds must be between {JobSettings.MinimumIntervalSeconds} and {JobSettings.MaximumIntervalSeconds}.");
             }
+        }
+        if (options.Jobs.Attachments.MaxWorkItemsPerRun < AttachmentsJobSettings.MinimumWorkItemsPerRun)
+        {
+            errors.Add($"Collector:Jobs:Attachments:MaxWorkItemsPerRun must be at least {AttachmentsJobSettings.MinimumWorkItemsPerRun}.");
         }
         if (options.Jobs.PullRequests.MaxClosedPerRun < PullRequestsJobSettings.MinimumClosedPerRun)
         {

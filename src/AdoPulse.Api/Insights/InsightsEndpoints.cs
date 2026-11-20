@@ -99,6 +99,40 @@ public static class InsightsEndpoints
             .WithSummary("Pull request health: open ones by age with what needs attention (drafts apart), those closed in the last 7 (the default) or 30 days with time to complete, each repository, the oldest open ones with links, and the filter choices.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        insights.MapGet("/attachments", async Task<Results<Ok<AttachmentsResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, string? project, string? testCases, string? window,
+                AdoPulseDbContext db, AttachmentQueries queries, CancellationToken cancellationToken) =>
+            {
+                var errors = new Dictionary<string, string[]>();
+                window ??= AttachmentQueries.DefaultWindow;
+                if (!AttachmentQueries.Windows.ContainsKey(window))
+                {
+                    errors["window"] = [$"Choose a window: {string.Join(", ", AttachmentQueries.Windows.Keys)}."];
+                }
+                var testCasesOnly = false;
+                if (testCases is not null && !bool.TryParse(testCases, out testCasesOnly))
+                {
+                    errors["testCases"] = ["Use true or false."];
+                }
+                if (errors.Count > 0)
+                {
+                    return TypedResults.ValidationProblem(errors);
+                }
+                var target = await OpsEndpoints.ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.AttachmentsAsync(target.Profile!, target.Collections, window, project, testCasesOnly, cancellationToken));
+            })
+            .WithName("GetAttachments")
+            .WithSummary("Files attached to work items in the last 7 (the default) or 30 days: totals, per type (test cases marked), per day, and the most recently attached work items with links.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return app;
     }
 }

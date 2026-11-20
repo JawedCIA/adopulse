@@ -1,0 +1,243 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import axe from 'axe-core';
+import { delay, http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+
+import type { CollectionFreshness } from '@/features/ops/api';
+import { minutesAgo, problem, server, viewerUser } from '@/test/msw';
+import { renderApp } from '@/test/render-app';
+
+import type { AttachmentsResponse } from './api';
+
+const connectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+function fresh(
+  collectorState: CollectionFreshness['collectorState'] = 'ok',
+  asOf: string | null = minutesAgo(0),
+): CollectionFreshness {
+  return { collection: 'DefaultCollection', asOf, collectorState };
+}
+
+function response(overrides: Partial<AttachmentsResponse> = {}): AttachmentsResponse {
+  return {
+    connectionId,
+    freshness: [fresh()],
+    window: '7d',
+    summary: { attachments: 6, bytes: 3 * 1024 * 1024, workItems: 4, testCases: 2 },
+    types: [
+      { type: 'Test Case', isTestCase: true, attachments: 2, bytes: 2048 },
+      { type: 'Bug', isTestCase: false, attachments: 4, bytes: 3 * 1024 * 1024 - 2048 },
+    ],
+    days: [
+      { date: '2026-11-19', attachments: 0, bytes: 0 },
+      { date: '2026-11-20', attachments: 6, bytes: 3 * 1024 * 1024 },
+    ],
+    recent: [
+      {
+        collection: 'DefaultCollection',
+        project: 'Platform',
+        workItemId: 42,
+        type: 'Test Case',
+        isTestCase: true,
+        title: 'Checkout works',
+        attachments: 2,
+        bytes: 2048,
+        lastAttached: minutesAgo(30),
+        fileNames: ['results.trx', '<b>shot</b>.png'],
+        url: 'https://ado.example.local/tfs/DefaultCollection/Platform/_workitems/edit/42',
+      },
+    ],
+    projects: ['Payments', 'Platform'],
+    ...overrides,
+  };
+}
+
+function attachments(body: AttachmentsResponse | ((url: URL) => AttachmentsResponse) = response()) {
+  const requests: URL[] = [];
+  server.use(
+    http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
+    http.get('*/api/insights/attachments', ({ request }) => {
+      const url = new URL(request.url);
+      requests.push(url);
+      return HttpResponse.json(typeof body === 'function' ? body(url) : body);
+    }),
+  );
+  return requests;
+}
+
+function tile(label: string) {
+  return within(screen.getByRole('region', { name: 'Summary' })).getByRole('group', { name: label });
+}
+
+describe('attachments page', () => {
+  it('asks Admins to add a connection when there is none', async () => {
+    renderApp('/attachments');
+
+    expect(await screen.findByText('No Azure DevOps connection yet')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Add a connection in Settings' })).toHaveAttribute(
+      'href',
+      '/settings',
+    );
+  });
+
+  it('tells other users to ask an administrator for a connection', async () => {
+    server.use(http.get('*/api/me', () => HttpResponse.json(viewerUser)));
+    renderApp('/attachments');
+
+    expect(
+      await screen.findByText('Ask an administrator to add a connection to Azure DevOps.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a loading state while the attachments load', async () => {
+    attachments();
+    server.use(
+      http.get('*/api/insights/attachments', async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    renderApp('/attachments');
+
+    expect(await screen.findByRole('status', { name: 'Loading attachments' })).toBeInTheDocument();
+  });
+
+  it('offers a retry when the attachments fail to load', async () => {
+    let calls = 0;
+    attachments();
+    server.use(
+      http.get('*/api/insights/attachments', () => {
+        calls += 1;
+        return calls === 1 ? problem(500, 'Server error') : HttpResponse.json(response());
+      }),
+    );
+    const { user } = renderApp('/attachments');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Attachments could not be loaded.');
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('region', { name: 'Summary' })).toBeInTheDocument();
+  });
+
+  it('says when the attachments have not been collected yet', async () => {
+    attachments(response({ freshness: [fresh('never', null)] }));
+    renderApp('/attachments');
+
+    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+  });
+
+  it('says when nothing was attached in the window', async () => {
+    attachments(
+      response({ summary: { attachments: 0, bytes: 0, workItems: 0, testCases: 0 }, types: [], recent: [] }),
+    );
+    renderApp('/attachments?testCases=true');
+
+    expect(await screen.findByText('Nothing attached')).toBeInTheDocument();
+    expect(screen.getByText('No files were attached to test cases in the last 7 days.')).toBeInTheDocument();
+  });
+
+  it('summarizes files, size, and test cases', async () => {
+    attachments();
+    renderApp('/attachments');
+
+    await screen.findByRole('region', { name: 'Summary' });
+    expect(tile('Files attached')).toHaveTextContent('6on 4 work items');
+    expect(tile('Total size')).toHaveTextContent('3 MB');
+    expect(tile('Test cases')).toHaveTextContent('2with new attachments');
+  });
+
+  it('draws files per day with a label, and as a table on request', async () => {
+    attachments();
+    const { user } = renderApp('/attachments');
+
+    expect(
+      await screen.findByRole('img', { name: 'Files attached per day in the last 7 days: 6 files, 3 MB' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show as table' }));
+
+    expect(
+      within(screen.getByRole('table', { name: 'Files attached per day' }))
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual(['2026-11-1900 B', '2026-11-2063 MB']);
+  });
+
+  it('lists types with test cases marked, and recent work items with file names as text and safe links', async () => {
+    attachments();
+    renderApp('/attachments');
+
+    const types = await screen.findByRole('table', { name: 'Files attached by work item type' });
+    expect(
+      within(types)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => row.textContent),
+    ).toEqual(['Test Case (test case)22 KB', 'Bug43 MB']);
+    const recent = screen.getByRole('table', {
+      name: 'Work items with recently attached files, newest first',
+    });
+    const cells = within(recent)
+      .getAllByRole('cell')
+      .map((cell) => cell.textContent);
+    expect(cells).toEqual([
+      'Test Case 42: Checkout works(opens in Azure DevOps)Platform',
+      'results.trx<b>shot</b>.png',
+      '2 · 2 KB',
+      '30 min ago',
+    ]);
+    const link = within(recent).getByRole('link', { name: /Test Case 42/ });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://ado.example.local/tfs/DefaultCollection/Platform/_workitems/edit/42',
+    );
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(document.querySelector('b')).toBeNull();
+  });
+
+  it('keeps the window, project, and test-cases-only switch in the address', async () => {
+    const requests = attachments();
+    const { user, router } = renderApp('/attachments');
+
+    await screen.findByRole('region', { name: 'Summary' });
+    expect(requests.at(-1)?.searchParams.get('window')).toBe('7d');
+    await user.click(screen.getByRole('button', { name: 'Last 30 days' }));
+    await user.selectOptions(screen.getByLabelText('Project'), 'Platform');
+    await user.click(screen.getByLabelText('Test cases only'));
+
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get('testCases')).toBe('true');
+    });
+    expect(requests.at(-1)?.searchParams.get('project')).toBe('Platform');
+    expect(router.state.location.search).toBe('?window=30d&project=Platform&testCases=true');
+  });
+
+  it('ignores values in the address that the endpoint would refuse', async () => {
+    const requests = attachments();
+    renderApp('/attachments?window=24h&testCases=false');
+
+    await screen.findByRole('region', { name: 'Summary' });
+    expect(requests.at(-1)?.searchParams.get('window')).toBe('7d');
+    expect(requests.at(-1)?.searchParams.has('testCases')).toBe(false);
+    expect(screen.getByLabelText('Test cases only')).not.toBeChecked();
+  });
+
+  it('warns when the data is stale and still shows it', async () => {
+    attachments(response({ freshness: [fresh('late', minutesAgo(40))] }));
+    renderApp('/attachments');
+
+    expect(await screen.findByText('Data as of 40 min ago. Collection is late.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Summary' })).toBeInTheDocument();
+  });
+
+  it('has no serious accessibility violations with data', async () => {
+    attachments();
+    renderApp('/attachments');
+    await screen.findByRole('table', { name: 'Work items with recently attached files, newest first' });
+
+    const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
+    expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+  });
+});

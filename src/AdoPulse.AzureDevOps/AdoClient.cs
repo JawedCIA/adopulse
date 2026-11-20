@@ -113,6 +113,21 @@ public sealed class AdoClient : IDisposable
     }
 
     /// <summary>Work items by id (at most 200) with the given fields; ids that no longer exist are left out.</summary>
+    /// <summary>
+    /// Work items with their relations (F-041), at most 200 at a time: <c>$expand=relations</c> with the default
+    /// fields, since whether the server accepts <c>fields</c> together with <c>$expand</c> is unconfirmed.
+    /// </summary>
+    public async Task<IReadOnlyList<WorkItem>> GetWorkItemsWithRelationsAsync(string collection, IReadOnlyList<int> ids, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        if (ids.Count is 0 or > MaxWorkItemsPerRead)
+        {
+            throw new ArgumentOutOfRangeException(nameof(ids), $"Read between 1 and {MaxWorkItemsPerRead} work items at a time.");
+        }
+        var path = $"{Escape(collection)}/_apis/wit/workitems?ids={string.Join(',', ids)}&{Uri.EscapeDataString("$expand")}=relations&errorPolicy=omit";
+        return [.. ((await GetAsync<ListEnvelope<WorkItem?>>(path, cancellationToken)).Value ?? []).OfType<WorkItem>()];
+    }
+
     public async Task<IReadOnlyList<WorkItem>> GetWorkItemsAsync(
         string collection, IReadOnlyList<int> ids, IReadOnlyList<string> fields, CancellationToken cancellationToken)
     {

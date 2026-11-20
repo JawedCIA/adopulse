@@ -700,6 +700,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Files attached to work items in the last 7 (the default) or 30 days: totals, per type (test cases marked), per day, and the most recently attached work items with links.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetAttachments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1136,6 +1156,42 @@ export interface components {
             freshness: components["schemas"]["CollectionFreshness"][];
             agents: components["schemas"]["PooledAgentSummary"][];
         };
+        AttachmentsByDay: {
+            date: string;
+            /** Format: int32 */
+            attachments: number;
+            /** Format: int64 */
+            bytes: number;
+        };
+        AttachmentsByType: {
+            type: string;
+            isTestCase: boolean;
+            /** Format: int32 */
+            attachments: number;
+            /** Format: int64 */
+            bytes: number;
+        };
+        AttachmentsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            window: string;
+            summary: components["schemas"]["AttachmentSummary"];
+            types: components["schemas"]["AttachmentsByType"][];
+            days: components["schemas"]["AttachmentsByDay"][];
+            recent: components["schemas"]["RecentAttachments"][];
+            projects: string[];
+        };
+        AttachmentSummary: {
+            /** Format: int32 */
+            attachments: number;
+            /** Format: int64 */
+            bytes: number;
+            /** Format: int32 */
+            workItems: number;
+            /** Format: int32 */
+            testCases: number;
+        };
         CategoryCount: {
             category: string;
             /** Format: int32 */
@@ -1501,6 +1557,23 @@ export interface components {
             connectionId: string;
             freshness: components["schemas"]["CollectionFreshness"][];
             pools: components["schemas"]["PoolQueueSummary"][];
+        };
+        RecentAttachments: {
+            collection: string;
+            project: string;
+            /** Format: int32 */
+            workItemId: number;
+            type: string;
+            isTestCase: boolean;
+            title: string;
+            /** Format: int32 */
+            attachments: number;
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            lastAttached: string;
+            fileNames: string[];
+            url: string;
         };
         RepositoryChoice: {
             project: string;
@@ -2440,6 +2513,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PullRequestsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAttachments: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                testCases?: string;
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachmentsResponse"];
                 };
             };
             /** @description Bad Request */
