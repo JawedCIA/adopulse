@@ -1206,6 +1206,91 @@
         }
       }
     },
+    "/api/insights/pull-requests": {
+      "get": {
+        "tags": [
+          "Insights"
+        ],
+        "summary": "Pull request health: open ones by age with what needs attention (drafts apart), those closed in the last 7 (the default) or 30 days with time to complete, each repository, the oldest open ones with links, and the filter choices.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetPullRequests",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repository",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequestsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -1553,6 +1638,22 @@
   },
   "components": {
     "schemas": {
+      "AgeBucket": {
+        "required": [
+          "bucket",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "bucket": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "AgentsResponse": {
         "required": [
           "connectionId",
@@ -1724,6 +1825,39 @@
           "count": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "ClosedPullRequests": {
+        "required": [
+          "completed",
+          "abandoned",
+          "medianHoursToComplete",
+          "p90HoursToComplete"
+        ],
+        "type": "object",
+        "properties": {
+          "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "abandoned": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "medianHoursToComplete": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "p90HoursToComplete": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },
@@ -2427,6 +2561,111 @@
           }
         }
       },
+      "OpenPullRequest": {
+        "required": [
+          "collection",
+          "project",
+          "repository",
+          "pullRequestId",
+          "title",
+          "createdDate",
+          "ageDays",
+          "conflicts",
+          "approvals",
+          "rejections",
+          "waitingForAuthor",
+          "requiredWithoutVote",
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "pullRequestId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "title": {
+            "type": "string"
+          },
+          "createdDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ageDays": {
+            "type": "number",
+            "format": "double"
+          },
+          "conflicts": {
+            "type": "boolean"
+          },
+          "approvals": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rejections": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waitingForAuthor": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requiredWithoutVote": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "OpenPullRequests": {
+        "required": [
+          "total",
+          "drafts",
+          "conflicts",
+          "waitingOnReviewers",
+          "changesRequested",
+          "ages"
+        ],
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "drafts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conflicts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waitingOnReviewers": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "changesRequested": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgeBucket"
+            }
+          }
+        }
+      },
       "PasswordChangeRequest": {
         "required": [
           "currentPassword",
@@ -2898,6 +3137,65 @@
           }
         }
       },
+      "PullRequestsResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "window",
+          "open",
+          "closed",
+          "repositories",
+          "oldest",
+          "projects",
+          "repositoryChoices"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "window": {
+            "type": "string"
+          },
+          "open": {
+            "$ref": "#/components/schemas/OpenPullRequests"
+          },
+          "closed": {
+            "$ref": "#/components/schemas/ClosedPullRequests"
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryPullRequests"
+            }
+          },
+          "oldest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenPullRequest"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "repositoryChoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RepositoryChoice"
+            }
+          }
+        }
+      },
       "QueueResponse": {
         "required": [
           "connectionId",
@@ -2921,6 +3219,66 @@
             "items": {
               "$ref": "#/components/schemas/PoolQueueSummary"
             }
+          }
+        }
+      },
+      "RepositoryChoice": {
+        "required": [
+          "project",
+          "repository"
+        ],
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        }
+      },
+      "RepositoryPullRequests": {
+        "required": [
+          "collection",
+          "project",
+          "repository",
+          "open",
+          "oldestOpenDays",
+          "completed",
+          "medianHoursToComplete"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "open": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "oldestOpenDays": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "completed": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "medianHoursToComplete": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

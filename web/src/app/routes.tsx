@@ -5,6 +5,7 @@ import { AgentsPage } from '@/features/agents/agents-page';
 import { AuthGate } from '@/features/auth/auth-gate';
 import { FailuresPage } from '@/features/failures/failures-page';
 import { PipelinesPage } from '@/features/pipelines/pipelines-page';
+import { PullRequestsPage } from '@/features/pull-requests/pull-requests-page';
 import { QueuePage } from '@/features/queue/queue-page';
 import { TestsPage } from '@/features/tests/tests-page';
 import { WorkItemsPage } from '@/features/work-items/work-items-page';
@@ -24,6 +25,7 @@ const builtPages: Record<string, ReactNode> = {
   '/failures': <FailuresPage />,
   '/work-items': <WorkItemsPage />,
   '/tests': <TestsPage />,
+  '/pull-requests': <PullRequestsPage />,
   '/settings': <SettingsPage />,
 };
 

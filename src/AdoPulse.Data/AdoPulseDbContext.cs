@@ -42,6 +42,10 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<TestsScan> TestsScans => Set<TestsScan>();
 
+    public DbSet<PullRequestRecord> PullRequestRecords => Set<PullRequestRecord>();
+
+    public DbSet<PullRequestScan> PullRequestScans => Set<PullRequestScan>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -232,6 +236,27 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
         });
 
         modelBuilder.Entity<TestsScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.Project).HasMaxLength(256);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Project }).IsUnique();
+        });
+
+        modelBuilder.Entity<PullRequestRecord>(pr =>
+        {
+            pr.Property(p => p.Collection).HasMaxLength(256);
+            pr.Property(p => p.Project).HasMaxLength(256);
+            pr.Property(p => p.Repository).HasMaxLength(256);
+            pr.Property(p => p.TargetBranch).HasMaxLength(256);
+            pr.Property(p => p.Status).HasMaxLength(16);
+            pr.Property(p => p.Title).HasMaxLength(200);
+            pr.Property(p => p.MergeStatus).HasMaxLength(32);
+            pr.HasIndex(p => new { p.ProfileId, p.Collection, p.PullRequestId }).IsUnique();
+            pr.HasIndex(p => new { p.ProfileId, p.Collection, p.Status });
+            pr.HasIndex(p => p.ClosedDate);
+        });
+
+        modelBuilder.Entity<PullRequestScan>(scan =>
         {
             scan.Property(s => s.Collection).HasMaxLength(256);
             scan.Property(s => s.Project).HasMaxLength(256);

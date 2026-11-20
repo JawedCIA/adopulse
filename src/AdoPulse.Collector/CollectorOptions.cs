@@ -44,6 +44,9 @@ public sealed class CollectorJobsOptions
     /// <summary>Running and completed builds (F-032) and failure details (F-033); every 60 seconds by default.</summary>
     public BuildsJobSettings Builds { get; set; } = new() { IntervalSeconds = 60 };
 
+    /// <summary>Pull requests (F-043); every 5 minutes by default.</summary>
+    public PullRequestsJobSettings PullRequests { get; set; } = new() { IntervalSeconds = 300 };
+
     /// <summary>Test runs and flaky tests (F-042); every 5 minutes by default.</summary>
     public JobSettings Tests { get; set; } = new() { IntervalSeconds = 300 };
 
@@ -71,6 +74,15 @@ public sealed class BuildsJobSettings : JobSettings
     /// of failures is read over several runs, newest first.
     /// </summary>
     public int MaxFailureDetailsPerRun { get; set; } = 200;
+}
+
+/// <summary>Collector:Jobs:PullRequests: the pull requests job, with how many closed ones one run may read per project.</summary>
+public sealed class PullRequestsJobSettings : JobSettings
+{
+    public const int MinimumClosedPerRun = 100;
+
+    /// <summary>Completed and abandoned pull requests read per project in one run (default 1,000); a backlog continues next run.</summary>
+    public int MaxClosedPerRun { get; set; } = 1000;
 }
 
 /// <summary>Collector:Jobs:WorkItems: the work items job, with how much one run may read per project.</summary>
@@ -113,12 +125,16 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {
                 errors.Add($"Collector:Jobs:{job}:IntervalSeconds must be between {JobSettings.MinimumIntervalSeconds} and {JobSettings.MaximumIntervalSeconds}.");
             }
+        }
+        if (options.Jobs.PullRequests.MaxClosedPerRun < PullRequestsJobSettings.MinimumClosedPerRun)
+        {
+            errors.Add($"Collector:Jobs:PullRequests:MaxClosedPerRun must be at least {PullRequestsJobSettings.MinimumClosedPerRun}.");
         }
         if (options.Jobs.Builds.MaxFailureDetailsPerRun < 1)
         {

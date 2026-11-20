@@ -1547,11 +1547,72 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Criteria refined and approved 2026-11-19 from Microsoft Learn (Analytics test entities, test sample reports, flaky test management, Test Runs - List and Query, Test Results - List). Azure DevOps' own flaky detection is Services-only, so AdoPulse defines flaky itself. Analytics test entities exist only in OData v3.0-preview and v4.0-preview. Decisions (user): OData `v4.0-preview` for test analytics; flaky = both passed and failed on the same pipeline within the window; windows of 7 and 30 days. Built 2026-11-19. On the large preview the first runs read 4,061 test runs (240,800 results) and found 167 flaky tests; with the approved definition, a test that broke and was fixed within the window also counts, so sorting by failures puts the truly flaky ones first (a stricter rule, such as two or more switches, would need per-day Analytics data: a candidate follow-up). Pipelines are named from the stored build (Runs - Query's pipelineReference.pipelineId is not documented as the definition id), and flaky tests are matched to a chosen pipeline by the names its runs carried. The tests job, like the work items job, waits on the probe's analytics result for flaky tests, so dev-stack-check.sh runs it every 20 seconds. Mutation check: 24 of 25 caught after four tests were added (a build that failed before its Test task publishes no run; a run out of time leaves the next project; a stale flaky snapshot is not shown without Analytics; bad address values are ignored); the 25th, the per-project time check, is equivalent (the window loop and flaky refresh check the budget themselves). Security review: no findings (Viewer group endpoint; LINQ only; test runs and the OData query built from escaped path segments, formatted dates, and a constant $apply; @odata.nextLink checked against the base URL; test names stored to 512 characters and rendered as text; nothing logged; no new dependencies). Open questions recorded in docs/MOCK-ADO.md.
 
 ## F-043: Pull request health
-- Status: planned
+- Status: done
 - Phase: 4
+- Depends on: F-023
 - Acceptance:
-  - [ ] Refine at start
+  - [x] A pull requests collector job (`Collector:Jobs:PullRequests`, default every 5 minutes) per project: all active pull requests are read each run as a snapshot (Get Pull Requests By Project, api-version 7.0, 100 per page with `$skip`); completed and abandoned ones are read newest pages first until a page holds only ones already stored or a per-run cap (default 1,000 per project), keeping the last 30 days on the first run; stored: id, repository, target branch, status, draft, creation and closed dates, merge status, title (at most 200 characters), and review state as counts (approvals, rejections, waiting-for-author, required reviewers without a vote), no names of authors or reviewers; closed pull requests are kept 90 days (`Database:Retention:PullRequestDays`); the capability probe gains a `git` area (the first project's repositories) and profiles without it are skipped
+  - [x] `GET /api/insights/pull-requests?connectionId=&collection=&project=&repository=&window=7d|30d` (Viewer; ETag and compression; field errors and 404 as the other endpoints) returns: open pull requests (count, age buckets under 1 day, 1 to 3, 3 to 7, 7 to 30, and over 30 days, drafts, merge conflicts, waiting on reviewers with no approval, changes requested by a rejection or waiting-for-author vote; drafts are counted separately and never as needing attention); completed and abandoned in the window with the median and 90th percentile time to complete; per repository open, oldest open, and median completion time; the oldest open pull requests with a link to each built from the profile's base URL; and freshness
+  - [x] The Pull requests page (`/pull-requests`): tiles with clear icons (needs-attention icons pulse), the age breakdown as a bar chart with the existing ECharts wrapper (with a table view), the repository table, and the oldest open pull requests with titles as text and links opening in a new tab (`rel="noopener noreferrer"`); window, project, and repository kept in the address; states, each with a test: no connection, not collected yet, loading, error with retry, no pull requests, data, and stale; axe-clean in both themes
+  - [x] The mock: repositories per project and pull requests simulated over time (opened, voted on, completed or abandoned; some drafts, some with conflicts), served at Repositories - List and Get Pull Requests By Project with status, `$top`, and `$skip`; fixtures and open questions (sort order, default page size) recorded in docs/MOCK-ADO.md
+  - [x] With the dev stack and the mock connection, the endpoint through the dev proxy reports open and completed pull requests from the mock, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::Each_project_has_two_to_four_repositories_with_main_as_the_default_branch
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::Active_pull_requests_by_default_newest_first_with_votes_and_no_closed_date
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::Closed_pull_requests_have_their_closed_date_after_creation_and_the_mix_includes_drafts_and_conflicts
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::Paging_by_top_and_skip_covers_every_pull_request_once
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::A_pull_request_reads_the_same_until_time_moves_and_then_may_close_but_never_reopens
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::A_pull_request_is_read_by_id_as_it_shows_in_the_list_and_an_unknown_id_is_404
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::Bad_parameters_are_a_400
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::A_collection_without_pull_requests_per_hour_opens_none_and_the_setting_must_not_be_negative
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PullRequestsTests.cs::Responses_match_the_learn_definitions_and_fields_left_out_are_open_questions
+  - test: tests/AdoPulse.AzureDevOps.Tests/PullRequestsClientTests.cs::Repositories_and_pull_requests_are_read_from_the_mock_with_their_review_votes
+  - test: tests/AdoPulse.AzureDevOps.Tests/PullRequestsClientTests.cs::A_page_asks_for_the_status_top_and_skip
+  - test: tests/AdoPulse.AzureDevOps.Tests/PullRequestsClientTests.cs::The_probe_checks_git_through_the_first_projects_repositories
+  - test: tests/AdoPulse.Data.Tests/PullRequestStorageTests.cs::Pull_requests_and_scans_round_trip
+  - test: tests/AdoPulse.Data.Tests/PullRequestStorageTests.cs::A_pull_request_is_stored_once_per_collection
+  - test: tests/AdoPulse.Data.Tests/PullRequestStorageTests.cs::Retention_removes_closed_pull_requests_older_than_their_window_and_keeps_open_ones
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::Open_pull_requests_are_stored_with_review_counts_and_no_names_and_closed_ones_of_the_last_30_days
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::A_pull_request_that_left_the_open_set_is_read_by_id_and_one_that_is_gone_is_dropped
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::Later_runs_stop_reading_closed_pages_at_one_holding_only_known_pull_requests
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::Closed_pull_requests_read_in_one_run_are_capped_and_the_rest_come_next_time
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::A_deep_backlog_resumes_where_it_stopped_rather_than_from_the_top
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::Abandoned_pull_requests_are_read_even_while_a_long_completed_backlog_uses_the_cap
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::A_profile_without_git_is_skipped
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::A_run_stops_reading_in_time_and_succeeds
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::Is_registered_every_5_minutes_by_default_with_its_own_settings
+  - test: tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs::Reads_the_mocks_open_and_closed_pull_requests
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::Open_pull_requests_by_age_with_attention_counts_and_drafts_kept_apart
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::An_age_on_a_range_edge_belongs_to_the_older_range
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::The_90th_percentile_is_the_nearest_rank_value
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::Closed_in_the_window_with_median_and_90th_percentile_time_to_complete
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::Each_repository_has_its_open_oldest_and_median_and_the_oldest_list_links_to_each
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::Filters_narrow_by_project_and_repository_and_the_lists_offer_every_choice
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::A_connection_never_collected_has_nothing_and_no_as_of
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::Bad_input_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Insights/PullRequestsEndpointTests.cs::An_unknown_connection_is_404_anonymous_is_refused_and_viewers_get_an_etag
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::shows a loading state while the pull requests load
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::offers a retry when the pull requests fail to load
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::says when the pull requests have not been collected yet
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::says when no pull requests are open or closed in the window
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::summarizes open pull requests, drafts apart, and what needs attention
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::draws open pull requests by age with a label, and as a table on request
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::lists the oldest open pull requests with titles as text, review state, and safe links
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::lists each repository
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::keeps the window and the project and repository filters in the address
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::ignores a window in the address that the endpoint would refuse
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/features/pull-requests/age-chart-options.test.ts::draws one bar per age range in order, the oldest ranges in the warning color
+  - test: web/src/features/pull-requests/age-chart-options.test.ts::draws its tooltip inside the chart, not as injected HTML
+  - test: web/src/app/a11y.test.tsx::%s has no serious or critical axe violations
+  - test: tests/AdoPulse.AzureDevOps.Tests/ProbeTests.cs::Against_the_mock_every_area_is_available
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::Viewers_see_each_job_for_each_profile_and_collection
+  - test: tests/devenv/dev-stack-check.sh::test_pull_requests_open_and_completed
+  - manual: the user reviewed /pull-requests on the large scenario (244 open plus 102 drafts, 78 waiting on reviewers, 98 with changes requested, 19 with conflicts, 185 completed and 32 abandoned in 7 days, median about 24 hours to complete) and asked to close
+- Notes: Criteria refined and approved 2026-11-19 from Microsoft Learn (Get Pull Requests By Project and by repository, Repositories - List, Pull Request Threads - List; api-version 7.0). Api-version 7.0 has no time filter (minTime and maxTime arrive in 7.1) and pages by `$skip` only, with no documented order. Decisions (user): titles are stored (at most 200 characters, shown as text); no author or reviewer names; drafts are counted separately and never as needing attention. Built 2026-11-20. Because closed pull requests are listed newest-created first, an old one completed today sits deep in the list, so each pull request that leaves the open set is read with Get Pull Request By Id (Learn, api-version 7.0; a 404 drops it). Found on the large preview, each fixed with a test: the per-run cap counted pages read, so a long backlog stalled (it now counts pull requests newly stored, and a backlog resumes where it stopped); abandoned pull requests were starved by a long completed backlog (abandoned ones are now read first); the mock's left-open pull requests never ended (they are now abandoned after 20 to 100 days). Mutation check: 27 of 27 caught after three tests were added (a deep backlog resumes where it stopped; an age on a range edge belongs to the older range; the 90th percentile is the nearest-rank value). Security review: no findings (Viewer group endpoint; LINQ only; requests built from escaped path segments, a fixed status, and integers; pull request links from the profile's base URL with each segment escaped, opened with noopener noreferrer; titles stored to 200 characters and rendered as text, tested with markup in a title; no author or reviewer names stored, tested; nothing logged; no new dependencies). Open questions recorded in docs/MOCK-ADO.md.
 
 ## F-050: Usage and active users (on-prem activity log)
 - Status: planned

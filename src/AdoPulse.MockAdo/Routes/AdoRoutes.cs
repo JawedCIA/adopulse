@@ -23,7 +23,8 @@ public static class AdoRoutes
         projectScope.MapGroup("")
             .AddEndpointFilter<ApiVersionFilter>()
             .MapBuildRoutes()
-            .MapTestRoutes();
+            .MapTestRoutes()
+            .MapGitRoutes();
         // Work items (F-014): WIQL is served at collection and project scope, the rest at collection scope.
         collectionScope.MapGroup("").AddEndpointFilter<ApiVersionFilter>().MapWorkItemRoutes();
         projectScope.MapGroup("").AddEndpointFilter<ApiVersionFilter>().MapWorkItemProjectRoutes();

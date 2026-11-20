@@ -98,6 +98,10 @@ public static class ScenarioLoader
         AtLeastZero(errors, $"{path}.historicalBuilds", collection.HistoricalBuilds);
         Rate(errors, $"{path}.agentOfflineChancePerHour", collection.AgentOfflineChancePerHour);
         Rate(errors, $"{path}.agentDisableChancePerHour", collection.AgentDisableChancePerHour);
+        if (collection.PullRequestsPerHour is < 0 or > MaxPullRequestsPerHour || double.IsNaN(collection.PullRequestsPerHour))
+        {
+            errors.Add($"{path}.pullRequestsPerHour: must be between 0 and {MaxPullRequestsPerHour.ToString(CultureInfo.InvariantCulture)}");
+        }
         if (collection.JobMinutes is not { Count: 2 })
         {
             errors.Add($"{path}.jobMinutes: must be [minimum, maximum]");
@@ -226,6 +230,9 @@ public static class ScenarioLoader
             errors.Add($"{path}: must be 0 or more, got {value.ToString(CultureInfo.InvariantCulture)}");
         }
     }
+
+    /// <summary>F-043: pull requests opened per hour across a collection, at most.</summary>
+    private const double MaxPullRequestsPerHour = 100;
 
     private static void Range(List<string> errors, string path, int value, int minimum, int maximum)
     {

@@ -20,6 +20,7 @@ import type { failedRunsResponseSchema } from '@/features/failures/api';
 import type { agentsResponseSchema, allAgentsResponseSchema, poolsResponseSchema } from '@/features/ops/api';
 import type { runningPipelinesResponseSchema } from '@/features/pipelines/api';
 import type { workItemsResponseSchema } from '@/features/work-items/api';
+import type { pullRequestsResponseSchema } from '@/features/pull-requests/api';
 import type { queueResponseSchema, waitsResponseSchema } from '@/features/queue/api';
 import type { testsResponseSchema } from '@/features/tests/api';
 
@@ -67,4 +68,5 @@ export type ApiContract = [
   Assert<Fits<z.infer<typeof workItemsResponseSchema>, Schemas['WorkItemsResponse']>>,
   Assert<Fits<z.infer<typeof failedRunsResponseSchema>, Schemas['FailedRunsResponse']>>,
   Assert<Fits<z.infer<typeof testsResponseSchema>, Schemas['TestsResponse']>>,
+  Assert<Fits<z.infer<typeof pullRequestsResponseSchema>, Schemas['PullRequestsResponse']>>,
 ];

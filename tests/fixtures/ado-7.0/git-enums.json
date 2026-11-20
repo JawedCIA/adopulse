@@ -1,0 +1,7 @@
+{
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests-by-project?view=azure-devops-server-rest-7.0 (PullRequestStatus, PullRequestAsyncStatus)",
+  "enums": {
+    "PullRequestStatus": ["notSet", "active", "abandoned", "completed", "all"],
+    "PullRequestAsyncStatus": ["notSet", "queued", "conflicts", "succeeded", "rejectedByPolicy", "failure"]
+  }
+}

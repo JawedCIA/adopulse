@@ -72,6 +72,33 @@ public static class InsightsEndpoints
             .WithSummary("Test pass rate over 7 (the default) or 30 days: overall, per pipeline worst first, and per day; flaky tests where Analytics is available; and the filter choices.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        insights.MapGet("/pull-requests", async Task<Results<Ok<PullRequestsResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, string? project, string? repository, string? window,
+                AdoPulseDbContext db, PullRequestQueries queries, CancellationToken cancellationToken) =>
+            {
+                window ??= PullRequestQueries.DefaultWindow;
+                if (!PullRequestQueries.Windows.ContainsKey(window))
+                {
+                    return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["window"] = [$"Choose a window: {string.Join(", ", PullRequestQueries.Windows.Keys)}."],
+                    });
+                }
+                var target = await OpsEndpoints.ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.PullRequestsAsync(target.Profile!, target.Collections, window, project, repository, cancellationToken));
+            })
+            .WithName("GetPullRequests")
+            .WithSummary("Pull request health: open ones by age with what needs attention (drafts apart), those closed in the last 7 (the default) or 30 days with time to complete, each repository, the oldest open ones with links, and the filter choices.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return app;
     }
 }

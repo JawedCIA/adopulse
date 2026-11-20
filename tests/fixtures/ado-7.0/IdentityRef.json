@@ -1,0 +1,19 @@
+{
+  "definition": "IdentityRef",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests-by-project?view=azure-devops-server-rest-7.0#identityref",
+  "properties": {
+    "_links": "object",
+    "descriptor": "string",
+    "directoryAlias": "string",
+    "displayName": "string",
+    "id": "string",
+    "imageUrl": "string",
+    "inactive": "boolean",
+    "isAadIdentity": "boolean",
+    "isContainer": "boolean",
+    "isDeletedInOrigin": "boolean",
+    "profileUrl": "string",
+    "uniqueName": "string",
+    "url": "string"
+  }
+}

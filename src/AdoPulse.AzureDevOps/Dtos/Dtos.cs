@@ -417,3 +417,54 @@ public sealed class AnalyticsTest
     [JsonPropertyName("ContainerName")]
     public string? ContainerName { get; init; }
 }
+
+/// <summary>
+/// GitPullRequest (git/pull-requests/get-pull-requests-by-project, api-version 7.0, F-043): only what AdoPulse
+/// reads. Author and reviewer identities are deliberately not read.
+/// https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-requests/get-pull-requests-by-project?view=azure-devops-server-rest-7.0
+/// </summary>
+public sealed class GitPullRequest
+{
+    public int PullRequestId { get; init; }
+
+    /// <summary>PullRequestStatus: notSet, active, abandoned, completed.</summary>
+    public string? Status { get; init; }
+
+    public string? Title { get; init; }
+
+    public DateTimeOffset? CreationDate { get; init; }
+
+    public DateTimeOffset? ClosedDate { get; init; }
+
+    public bool IsDraft { get; init; }
+
+    /// <summary>PullRequestAsyncStatus: notSet, queued, conflicts, succeeded, rejectedByPolicy, failure.</summary>
+    public string? MergeStatus { get; init; }
+
+    public string? TargetRefName { get; init; }
+
+    public GitRepositoryReference? Repository { get; init; }
+
+    public IReadOnlyList<ReviewerVote>? Reviewers { get; init; }
+}
+
+/// <summary>GitRepository (git/repositories/list, api-version 7.0): only what AdoPulse reads.</summary>
+public sealed class GitRepositoryReference
+{
+    public Guid Id { get; init; }
+
+    public string? Name { get; init; }
+
+    public bool IsDisabled { get; init; }
+}
+
+/// <summary>
+/// The vote of an IdentityRefWithVote: 10 approved, 5 approved with suggestions, 0 no vote, -5 waiting for author,
+/// -10 rejected. Only the vote and whether the reviewer is required are read, never who they are.
+/// </summary>
+public sealed class ReviewerVote
+{
+    public int Vote { get; init; }
+
+    public bool IsRequired { get; init; }
+}

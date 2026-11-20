@@ -28,6 +28,7 @@
       ],
       "definitionsPerProject": 20,
       "buildsPerHour": 400,
+      "pullRequestsPerHour": 12,
       "historicalBuilds": 50000,
       "outcomes": {
         "succeeded": 0.78,

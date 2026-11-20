@@ -38,6 +38,10 @@ public static class CapabilityProbe
         ("test", (collection, project) => project is null
             ? null
             : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_apis/test/runs?{Uri.EscapeDataString("$top")}=1"),
+        // Git through the first project's repositories (F-043).
+        ("git", (collection, project) => project is null
+            ? null
+            : $"{Uri.EscapeDataString(collection)}/{Uri.EscapeDataString(project)}/_apis/git/repositories"),
         // Analytics OData through the first project's work item total (F-044).
         (Analytics, (collection, project) => project is null
             ? null

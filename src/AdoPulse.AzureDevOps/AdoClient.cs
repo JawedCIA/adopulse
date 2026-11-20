@@ -157,6 +157,28 @@ public sealed class AdoClient : IDisposable
             $"{Escape(collection)}/{Escape(project)}/_odata/{ODataVersion}/WorkItems?$apply=groupby((WorkItemType, State), aggregate($count as Count))",
             cancellationToken);
 
+    /// <summary>The project's Git repositories (Repositories - List, F-043).</summary>
+    public async Task<IReadOnlyList<GitRepositoryReference>> GetRepositoriesAsync(string collection, string project, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<GitRepositoryReference>>($"{Escape(collection)}/{Escape(project)}/_apis/git/repositories", cancellationToken)).Value ?? [];
+
+    /// <summary>
+    /// One page of the project's pull requests in a status (Get Pull Requests By Project, F-043). Api-version 7.0
+    /// pages by <c>$top</c> and <c>$skip</c> only and has no time filter.
+    /// </summary>
+    public async Task<IReadOnlyList<GitPullRequest>> GetPullRequestsAsync(
+        string collection, string project, string status, int top, int skip, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<GitPullRequest>>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/git/pullrequests?searchCriteria.status={Uri.EscapeDataString(status)}" +
+            $"&{Uri.EscapeDataString("$top")}={top.ToString(System.Globalization.CultureInfo.InvariantCulture)}" +
+            $"&{Uri.EscapeDataString("$skip")}={skip.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+            cancellationToken)).Value ?? [];
+
+    /// <summary>One pull request by id (Get Pull Request By Id, F-043): how a pull request that left the open set ended.</summary>
+    public Task<GitPullRequest> GetPullRequestAsync(string collection, string project, int pullRequestId, CancellationToken cancellationToken) =>
+        GetAsync<GitPullRequest>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/git/pullrequests/{pullRequestId.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+            cancellationToken);
+
     /// <summary>Analytics test entities exist only in the preview versions (F-042); this is the newest.</summary>
     public const string TestODataVersion = "v4.0-preview";
 

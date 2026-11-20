@@ -680,6 +680,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/pull-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pull request health: open ones by age with what needs attention (drafts apart), those closed in the last 7 (the default) or 30 days with time to complete, each repository, the oldest open ones with links, and the filter choices.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetPullRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1073,6 +1093,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AgeBucket: {
+            bucket: string;
+            /** Format: int32 */
+            count: number;
+        };
         AgentsResponse: {
             /** Format: uuid */
             connectionId: string;
@@ -1115,6 +1140,16 @@ export interface components {
             category: string;
             /** Format: int32 */
             count: number;
+        };
+        ClosedPullRequests: {
+            /** Format: int32 */
+            completed: number;
+            /** Format: int32 */
+            abandoned: number;
+            /** Format: double */
+            medianHoursToComplete: null | number;
+            /** Format: double */
+            p90HoursToComplete: null | number;
         };
         CollectionFreshness: {
             collection: string;
@@ -1287,6 +1322,41 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        OpenPullRequest: {
+            collection: string;
+            project: string;
+            repository: string;
+            /** Format: int32 */
+            pullRequestId: number;
+            title: string;
+            /** Format: date-time */
+            createdDate: string;
+            /** Format: double */
+            ageDays: number;
+            conflicts: boolean;
+            /** Format: int32 */
+            approvals: number;
+            /** Format: int32 */
+            rejections: number;
+            /** Format: int32 */
+            waitingForAuthor: number;
+            /** Format: int32 */
+            requiredWithoutVote: number;
+            url: string;
+        };
+        OpenPullRequests: {
+            /** Format: int32 */
+            total: number;
+            /** Format: int32 */
+            drafts: number;
+            /** Format: int32 */
+            conflicts: number;
+            /** Format: int32 */
+            waitingOnReviewers: number;
+            /** Format: int32 */
+            changesRequested: number;
+            ages: components["schemas"]["AgeBucket"][];
+        };
         PasswordChangeRequest: {
             currentPassword: null | string;
             newPassword: null | string;
@@ -1414,11 +1484,40 @@ export interface components {
             categories: components["schemas"]["CategoryCount"][];
             types: components["schemas"]["TypeCounts"][];
         };
+        PullRequestsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            window: string;
+            open: components["schemas"]["OpenPullRequests"];
+            closed: components["schemas"]["ClosedPullRequests"];
+            repositories: components["schemas"]["RepositoryPullRequests"][];
+            oldest: components["schemas"]["OpenPullRequest"][];
+            projects: string[];
+            repositoryChoices: components["schemas"]["RepositoryChoice"][];
+        };
         QueueResponse: {
             /** Format: uuid */
             connectionId: string;
             freshness: components["schemas"]["CollectionFreshness"][];
             pools: components["schemas"]["PoolQueueSummary"][];
+        };
+        RepositoryChoice: {
+            project: string;
+            repository: string;
+        };
+        RepositoryPullRequests: {
+            collection: string;
+            project: string;
+            repository: string;
+            /** Format: int32 */
+            open: number;
+            /** Format: double */
+            oldestOpenDays: null | number;
+            /** Format: int32 */
+            completed: number;
+            /** Format: double */
+            medianHoursToComplete: null | number;
         };
         RunningPipeline: {
             collection: string;
@@ -2283,6 +2382,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TestsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPullRequests: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                repository?: string;
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullRequestsResponse"];
                 };
             };
             /** @description Bad Request */

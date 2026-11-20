@@ -1,0 +1,20 @@
+{
+  "definition": "GitRepository",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/list?view=azure-devops-server-rest-7.0#gitrepository",
+  "properties": {
+    "_links": "object",
+    "defaultBranch": "string",
+    "id": "uuid",
+    "isDisabled": "boolean",
+    "isFork": "boolean",
+    "name": "string",
+    "parentRepository": "object",
+    "project": "TeamProjectReference",
+    "remoteUrl": "string",
+    "size": "integer",
+    "sshUrl": "string",
+    "url": "string",
+    "validRemoteUrls": "string[]",
+    "webUrl": "string"
+  }
+}

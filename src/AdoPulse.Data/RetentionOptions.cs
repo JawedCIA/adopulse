@@ -22,6 +22,9 @@ public sealed class RetentionOptions
     /// <summary>Automated test runs, for pass rates (F-042).</summary>
     public int TestRunDays { get; set; } = 90;
 
+    /// <summary>Closed pull requests (F-043); open ones are kept while they stay open.</summary>
+    public int PullRequestDays { get; set; } = 90;
+
     /// <summary>Rows deleted per statement, so a large purge never locks a table for long.</summary>
     public int BatchSize { get; set; } = 1000;
 }

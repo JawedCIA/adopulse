@@ -71,7 +71,7 @@ test_test_connection_reaches_the_mock() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
   local result
   result="$(api -fsS -X POST "$WEB/api/admin/connections/$CONNECTION_ID/test" -H 'X-AdoPulse-Request: 1')" || return 1
-  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 6 of 6 areas available.'; }; then
+  if ! { echo "$result" | grep -q '"succeeded":true' && echo "$result" | grep -q 'Connected. 7 of 7 areas available.'; }; then
     echo "     test returned: $result"
     return 1
   fi
@@ -210,6 +210,21 @@ test_test_pass_rate_and_flaky_tests() {
   return 1
 }
 
+# F-043: open and completed pull requests from the mock.
+test_pull_requests_open_and_completed() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 180); do
+    body="$(api -fsS "$WEB/api/insights/pull-requests?connectionId=$CONNECTION_ID")" || return 1
+    if echo "$body" | grep -q '"open":{"total":[1-9]' && echo "$body" | grep -q '"closed":{"completed":[1-9]'       && echo "$body" | grep -q '"url":"http://127.0.0.1:5080/[^"]*/_git/[^"]*/pullrequest/[0-9]'; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     pull requests: ${body:0:400}"
+  return 1
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -267,6 +282,7 @@ check test_work_item_counts_come_with_types_and_categories
 check test_failed_runs_come_with_their_failing_task
 check test_work_item_counts_come_from_analytics
 check test_test_pass_rate_and_flaky_tests
+check test_pull_requests_open_and_completed
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then
