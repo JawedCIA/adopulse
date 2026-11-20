@@ -1329,6 +1329,13 @@
             }
           },
           {
+            "name": "mismatches",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "window",
             "in": "query",
             "schema": {
@@ -1897,6 +1904,38 @@
           }
         }
       },
+      "AttachedFile": {
+        "required": [
+          "name",
+          "realType",
+          "realTypeName",
+          "mismatch"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "realType": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "realTypeName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mismatch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "AttachmentsByDay": {
         "required": [
           "date",
@@ -2003,7 +2042,9 @@
           "attachments",
           "bytes",
           "workItems",
-          "testCases"
+          "testCases",
+          "mismatches",
+          "unchecked"
         ],
         "type": "object",
         "properties": {
@@ -2020,6 +2061,14 @@
             "format": "int32"
           },
           "testCases": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mismatches": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "unchecked": {
             "type": "integer",
             "format": "int32"
           }
@@ -3445,8 +3494,9 @@
           "title",
           "attachments",
           "bytes",
+          "mismatches",
           "lastAttached",
-          "fileNames",
+          "files",
           "url"
         ],
         "type": "object",
@@ -3478,14 +3528,18 @@
             "type": "integer",
             "format": "int64"
           },
+          "mismatches": {
+            "type": "integer",
+            "format": "int32"
+          },
           "lastAttached": {
             "type": "string",
             "format": "date-time"
           },
-          "fileNames": {
+          "files": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/AttachedFile"
             }
           },
           "url": {

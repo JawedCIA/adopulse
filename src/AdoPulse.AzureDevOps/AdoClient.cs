@@ -172,6 +172,27 @@ public sealed class AdoClient : IDisposable
             $"{Escape(collection)}/{Escape(project)}/_odata/{ODataVersion}/WorkItems?$apply=groupby((WorkItemType, State), aggregate($count as Count))",
             cancellationToken);
 
+    /// <summary>
+    /// The first bytes of an attachment (Attachments - Get, F-045), at most <paramref name="maxBytes"/>: the response is
+    /// read as a stream and closed once they are in, so the rest of the file is never downloaded (Range requests are
+    /// not documented for this API). Nothing is kept beyond what is returned.
+    /// </summary>
+    public async Task<byte[]> ReadAttachmentStartAsync(string collection, Guid attachmentId, int maxBytes, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxBytes, 1);
+        using var request = new HttpRequestMessage(HttpMethod.Get, WithApiVersion($"{Escape(collection)}/_apis/wit/attachments/{attachmentId:D}"));
+        request.Headers.Accept.Clear();
+        request.Headers.Accept.ParseAdd("application/octet-stream");
+        request.Options.Set(ResponseLimitHandler.ReadAtMost, maxBytes);
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw Failure(response.StatusCode, response.Headers.RetryAfter?.Delta);
+        }
+        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        return bytes.Length <= maxBytes ? bytes : bytes[..maxBytes];
+    }
+
     /// <summary>The project's Git repositories (Repositories - List, F-043).</summary>
     public async Task<IReadOnlyList<GitRepositoryReference>> GetRepositoriesAsync(string collection, string project, CancellationToken cancellationToken) =>
         (await GetAsync<ListEnvelope<GitRepositoryReference>>($"{Escape(collection)}/{Escape(project)}/_apis/git/repositories", cancellationToken)).Value ?? [];

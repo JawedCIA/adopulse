@@ -1156,6 +1156,12 @@ export interface components {
             freshness: components["schemas"]["CollectionFreshness"][];
             agents: components["schemas"]["PooledAgentSummary"][];
         };
+        AttachedFile: {
+            name: string;
+            realType: null | string;
+            realTypeName: null | string;
+            mismatch: null | string;
+        };
         AttachmentsByDay: {
             date: string;
             /** Format: int32 */
@@ -1191,6 +1197,10 @@ export interface components {
             workItems: number;
             /** Format: int32 */
             testCases: number;
+            /** Format: int32 */
+            mismatches: number;
+            /** Format: int32 */
+            unchecked: number;
         };
         CategoryCount: {
             category: string;
@@ -1570,9 +1580,11 @@ export interface components {
             attachments: number;
             /** Format: int64 */
             bytes: number;
+            /** Format: int32 */
+            mismatches: number;
             /** Format: date-time */
             lastAttached: string;
-            fileNames: string[];
+            files: components["schemas"]["AttachedFile"][];
             url: string;
         };
         RepositoryChoice: {
@@ -2556,6 +2568,7 @@ export interface operations {
                 collection?: string;
                 project?: string;
                 testCases?: string;
+                mismatches?: string;
                 window?: string;
             };
             header?: never;

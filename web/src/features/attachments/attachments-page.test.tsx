@@ -23,7 +23,14 @@ function response(overrides: Partial<AttachmentsResponse> = {}): AttachmentsResp
     connectionId,
     freshness: [fresh()],
     window: '7d',
-    summary: { attachments: 6, bytes: 3 * 1024 * 1024, workItems: 4, testCases: 2 },
+    summary: {
+      attachments: 6,
+      bytes: 3 * 1024 * 1024,
+      workItems: 4,
+      testCases: 2,
+      mismatches: 1,
+      unchecked: 1,
+    },
     types: [
       { type: 'Test Case', isTestCase: true, attachments: 2, bytes: 2048 },
       { type: 'Bug', isTestCase: false, attachments: 4, bytes: 3 * 1024 * 1024 - 2048 },
@@ -40,10 +47,20 @@ function response(overrides: Partial<AttachmentsResponse> = {}): AttachmentsResp
         type: 'Test Case',
         isTestCase: true,
         title: 'Checkout works',
-        attachments: 2,
+        attachments: 3,
         bytes: 2048,
+        mismatches: 1,
         lastAttached: minutesAgo(30),
-        fileNames: ['results.trx', '<b>shot</b>.png'],
+        files: [
+          {
+            name: '<b>shot</b>.png',
+            realType: 'windowsExecutable',
+            realTypeName: 'Windows executable',
+            mismatch: 'Named .png, but the content is a Windows executable.',
+          },
+          { name: 'results.trx', realType: 'text', realTypeName: 'text', mismatch: null },
+          { name: 'later.log', realType: null, realTypeName: null, mismatch: null },
+        ],
         url: 'https://ado.example.local/tfs/DefaultCollection/Platform/_workitems/edit/42',
       },
     ],
@@ -68,6 +85,8 @@ function attachments(body: AttachmentsResponse | ((url: URL) => AttachmentsRespo
 function tile(label: string) {
   return within(screen.getByRole('region', { name: 'Summary' })).getByRole('group', { name: label });
 }
+
+const empty = { attachments: 0, bytes: 0, workItems: 0, testCases: 0, mismatches: 0, unchecked: 0 };
 
 describe('attachments page', () => {
   it('asks Admins to add a connection when there is none', async () => {
@@ -128,13 +147,22 @@ describe('attachments page', () => {
   });
 
   it('says when nothing was attached in the window', async () => {
-    attachments(
-      response({ summary: { attachments: 0, bytes: 0, workItems: 0, testCases: 0 }, types: [], recent: [] }),
-    );
+    attachments(response({ summary: { ...empty }, types: [], recent: [] }));
     renderApp('/attachments?testCases=true');
 
     expect(await screen.findByText('Nothing attached')).toBeInTheDocument();
     expect(screen.getByText('No files were attached to test cases in the last 7 days.')).toBeInTheDocument();
+  });
+
+  it('says so when no file name hides its content', async () => {
+    attachments(response({ summary: { ...empty }, types: [], recent: [] }));
+    renderApp('/attachments?mismatches=true');
+
+    expect(await screen.findByText('No mismatches')).toBeInTheDocument();
+    expect(
+      screen.getByText('No file attached in the last 7 days has a name that hides what it is.'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Mismatches only')).toBeChecked();
   });
 
   it('summarizes files, size, and test cases', async () => {
@@ -145,6 +173,17 @@ describe('attachments page', () => {
     expect(tile('Files attached')).toHaveTextContent('6on 4 work items');
     expect(tile('Total size')).toHaveTextContent('3 MB');
     expect(tile('Test cases')).toHaveTextContent('2with new attachments');
+    expect(tile("Name doesn't match content")).toHaveTextContent('1to look at · 1 not checked yet');
+    expect(tile("Name doesn't match content").querySelector('.motion-safe\\:animate-pulse')).not.toBeNull();
+  });
+
+  it('shows a calm tile when every checked name fits', async () => {
+    attachments(response({ summary: { ...response().summary, mismatches: 0, unchecked: 0 } }));
+    renderApp('/attachments');
+
+    await screen.findByRole('region', { name: 'Summary' });
+    expect(tile("Name doesn't match content")).toHaveTextContent('0every checked name fits');
+    expect(tile("Name doesn't match content").querySelector('.motion-safe\\:animate-pulse')).toBeNull();
   });
 
   it('draws files per day with a label, and as a table on request', async () => {
@@ -183,8 +222,8 @@ describe('attachments page', () => {
       .map((cell) => cell.textContent);
     expect(cells).toEqual([
       'Test Case 42: Checkout works(opens in Azure DevOps)Platform',
-      'results.trx<b>shot</b>.png',
-      '2 · 2 KB',
+      "<b>shot</b>.pngWindows executableName doesn't match content: Named .png, but the content is a Windows executable.results.trxtextlater.lognot checked yet",
+      '3 · 2 KB',
       '30 min ago',
     ]);
     const link = within(recent).getByRole('link', { name: /Test Case 42/ });
@@ -206,22 +245,26 @@ describe('attachments page', () => {
     await user.click(screen.getByRole('button', { name: 'Last 30 days' }));
     await user.selectOptions(screen.getByLabelText('Project'), 'Platform');
     await user.click(screen.getByLabelText('Test cases only'));
+    await user.click(screen.getByLabelText('Mismatches only'));
 
     await waitFor(() => {
-      expect(requests.at(-1)?.searchParams.get('testCases')).toBe('true');
+      expect(requests.at(-1)?.searchParams.get('mismatches')).toBe('true');
     });
+    expect(requests.at(-1)?.searchParams.get('testCases')).toBe('true');
     expect(requests.at(-1)?.searchParams.get('project')).toBe('Platform');
-    expect(router.state.location.search).toBe('?window=30d&project=Platform&testCases=true');
+    expect(router.state.location.search).toBe('?window=30d&project=Platform&testCases=true&mismatches=true');
   });
 
   it('ignores values in the address that the endpoint would refuse', async () => {
     const requests = attachments();
-    renderApp('/attachments?window=24h&testCases=false');
+    renderApp('/attachments?window=24h&testCases=false&mismatches=yes');
 
     await screen.findByRole('region', { name: 'Summary' });
     expect(requests.at(-1)?.searchParams.get('window')).toBe('7d');
     expect(requests.at(-1)?.searchParams.has('testCases')).toBe(false);
+    expect(requests.at(-1)?.searchParams.has('mismatches')).toBe(false);
     expect(screen.getByLabelText('Test cases only')).not.toBeChecked();
+    expect(screen.getByLabelText('Mismatches only')).not.toBeChecked();
   });
 
   it('warns when the data is stale and still shows it', async () => {

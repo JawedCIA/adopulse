@@ -275,6 +275,7 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             attachment.Property(a => a.Type).HasMaxLength(256);
             attachment.Property(a => a.Title).HasMaxLength(200);
             attachment.Property(a => a.FileName).HasMaxLength(200);
+            attachment.Property(a => a.RealType).HasMaxLength(32);
             attachment.HasIndex(a => new { a.ProfileId, a.Collection, a.AttachmentKey }).IsUnique();
             attachment.HasIndex(a => new { a.ProfileId, a.Collection, a.AttachedDate });
             attachment.HasIndex(a => a.AttachedDate);

@@ -96,7 +96,7 @@ How F-021 implements this (`src/AdoPulse.AzureDevOps`): one client per profile, 
 - Credentials: a PAT is sent as Basic with an empty username. A Windows account (`WindowsCredentials`, `DOMAIN\user` or `user@domain` plus its password) and the app's own identity (`Integrated`) are offered only to Negotiate and NTLM, never Basic or Digest, and only for URLs under the base URL. On Linux, NTLM needs the `gss-ntlmssp` package and Kerberos a configured `krb5.conf`; `Integrated` runs only where the app has a domain identity (an IIS app pool or gMSA on Windows).
 - A stored secret is reused only within the same auth mode: switching between a PAT and a Windows password needs the new secret, so one is never sent as the other.
 - TLS: always validated. A profile's PEM bundle adds its internal CA as a trusted root for that profile only; a host-name mismatch is never excused. Revocation is not checked for chains that end at a bundle CA, because internal CAs in an air-gapped network often publish no reachable revocation list.
-- Limits (`AzureDevOps:Client:TimeoutSeconds`, default 30; `AzureDevOps:Client:MaxResponseMegabytes`, default 16).
+- Limits (`AzureDevOps:Client:TimeoutSeconds`, default 30; `AzureDevOps:Client:MaxResponseMegabytes`, default 16). A request may ask the response cap for only its first bytes (`ResponseLimitHandler.ReadAtMost`, used for attachment content, F-045): the cap keeps that many bytes of a successful body and closes the download, so a large file is never read whole and never refused for its size.
 - Resilience, hand-written to avoid importing Polly: reads are retried on network errors, timeouts, 429, 502, 503, and 504, up to 3 attempts with exponential backoff (1 s, then 2 s, scaled by jitter to 50-100%); Retry-After is honored up to 60 seconds, and a longer wait fails as rate limited; 400, 401, 403, and 404 are never retried. A circuit breaker per profile opens after 5 consecutive failed requests (5xx, 429, network, timeout) and fails fast for 30 seconds.
 - Test connection (`POST /api/admin/connections/{id}/test`, Admin, antiforgery header, `RateLimiting:ConnectionTestPermitLimit` per user, default 10 per window) decrypts the secret in memory for the call only.
 
@@ -107,6 +107,24 @@ How F-021 implements this (`src/AdoPulse.AzureDevOps`): one client per profile, 
 - Data from Azure DevOps is untrusted. React escapes by default; `dangerouslySetInnerHTML` is banned. Links to ADO are built from the configured base URL plus IDs, never taken raw from a response.
 - Request DTOs are validated; unknown query parameters are ignored, not echoed.
 - Endpoints that accept a body cap its size to what they need: `/api/admin/connections` reads at most 64 KB and answers 413 beyond that (F-020).
+
+### Attachment content (F-045)
+
+To flag a file whose name hides what it is (an executable renamed `.txt`), the attachments job reads the start of each new attachment's content. What it does, and does not do:
+
+- Reads at most the first 512 bytes of each attachment, with Attachments - Get, from the connection profile's own server only (the host allowlist above applies). The download is closed after those bytes; the rest of the file is never transferred.
+- Keeps nothing of the content. The bytes live in memory only long enough to compare them with known file signatures; what is stored is the detected type (for example `windowsExecutable`, `zip`, `text`) and whether the file name's extension fits it.
+- Never runs, opens, unpacks, or renders a file, and never logs its bytes.
+- Each attachment is read once. At most `Collector:Jobs:Attachments:MaxInspectionsPerRun` (default 500) per collection per run, within the run's time budget; after three failed reads in a row the rest wait for the next run.
+- `Collector:Jobs:Attachments:InspectContent` set to `false` turns reading off entirely. The attachments page still lists files, with "not checked yet" as their type.
+- A file name cut to fit storage (200 characters) keeps its extension, so a long name cannot hide it.
+
+What it cannot catch, so it is an integrity check and not a virus scanner:
+
+- What is inside an archive: a ZIP named `.zip` holding an executable looks like a ZIP.
+- Encrypted or compressed content, and formats it has no signature for (shown as "unknown", never flagged).
+- A script saved as text: without a `#!` line it reads as text, so a `.ps1` renamed `.txt` is not flagged.
+- An extension it does not know: only listed extensions are compared, so a rare one is never flagged.
 
 ### HTTP hardening
 

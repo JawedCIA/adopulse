@@ -1,5 +1,13 @@
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { ExternalLink, FileCheck2, HardDrive, Paperclip } from 'lucide-react';
+import {
+  ExternalLink,
+  FileCheck2,
+  HardDrive,
+  Paperclip,
+  ShieldAlert,
+  ShieldCheck,
+  TriangleAlert,
+} from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
@@ -20,6 +28,7 @@ import {
   attachmentWindows,
   formatBytes,
   useAttachments,
+  type AttachedFile,
   type AttachmentWindow,
   type AttachmentsResponse,
   type RecentAttachments,
@@ -34,8 +43,10 @@ const number = new Intl.NumberFormat();
 
 /**
  * Recently attached files (F-041) for the connection chosen in the header: totals, files per day with a table
- * view, per work item type (test cases first), and the most recently attached work items with their newest file
- * names and links. The window, project, and test-cases-only switch are kept in the address.
+ * view, per work item type (test cases first), and the most recently attached work items with their newest files
+ * and links. F-045: each file shows its real type from its first bytes, a file whose name does not fit its content
+ * is flagged with the reason, and a tile counts them. The window, project, and the test-cases-only and
+ * mismatches-only switches are kept in the address.
  */
 export function AttachmentsPage() {
   const user = useCurrentUser();
@@ -43,12 +54,14 @@ export function AttachmentsPage() {
   const [windowValue, setWindow] = useSearchValue('window');
   const [project, setProject] = useSearchValue('project');
   const [testCasesValue, setTestCases] = useSearchValue('testCases');
+  const [mismatchesValue, setMismatches] = useSearchValue('mismatches');
   // Only values the endpoint accepts reach it: anything else in the address falls back to the default.
   const window: AttachmentWindow = (attachmentWindows as readonly string[]).includes(windowValue)
     ? (windowValue as AttachmentWindow)
     : '7d';
   const testCases = testCasesValue === 'true';
-  const attachments = useAttachments(current?.id, { window, project, testCases });
+  const mismatches = mismatchesValue === 'true';
+  const attachments = useAttachments(current?.id, { window, project, testCases, mismatches });
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
@@ -96,12 +109,16 @@ export function AttachmentsPage() {
         window={window}
         project={project}
         testCases={testCases}
+        mismatches={mismatches}
         onWindow={(next) => {
           setWindow(next === '7d' ? '' : next);
         }}
         onProject={setProject}
         onTestCases={(next) => {
           setTestCases(next ? 'true' : '');
+        }}
+        onMismatches={(next) => {
+          setMismatches(next ? 'true' : '');
         }}
       />
     );
@@ -113,12 +130,24 @@ type BoardProps = {
   window: AttachmentWindow;
   project: string;
   testCases: boolean;
+  mismatches: boolean;
   onWindow: (window: AttachmentWindow) => void;
   onProject: (project: string) => void;
   onTestCases: (testCases: boolean) => void;
+  onMismatches: (mismatches: boolean) => void;
 };
 
-function Board({ data, window, project, testCases, onWindow, onProject, onTestCases }: BoardProps) {
+function Board({
+  data,
+  window,
+  project,
+  testCases,
+  mismatches,
+  onWindow,
+  onProject,
+  onTestCases,
+  onMismatches,
+}: BoardProps) {
   const neverCollected = data.freshness.every((freshness) => freshness.asOf === null);
   const projects =
     project !== '' && !data.projects.includes(project) ? [...data.projects, project] : data.projects;
@@ -189,8 +218,23 @@ function Board({ data, window, project, testCases, onWindow, onProject, onTestCa
               />
               Test cases only
             </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={mismatches}
+                onChange={(event) => {
+                  onMismatches(event.target.checked);
+                }}
+                className="size-4 accent-(--ap-accent)"
+              />
+              Mismatches only
+            </label>
           </div>
-          {data.summary.attachments === 0 ? (
+          {data.summary.attachments === 0 && mismatches ? (
+            <EmptyState icon={ShieldCheck} title="No mismatches">
+              <p>{`No file attached${testCases ? ' to test cases' : ''} in the ${scope} has a name that hides what it is.`}</p>
+            </EmptyState>
+          ) : data.summary.attachments === 0 ? (
             <EmptyState icon={Paperclip} title="Nothing attached">
               <p>{`No files were attached${testCases ? ' to test cases' : ''} in the ${scope}.`}</p>
             </EmptyState>
@@ -211,7 +255,7 @@ function Board({ data, window, project, testCases, onWindow, onProject, onTestCa
 function SummaryTiles({ data }: { data: AttachmentsResponse }) {
   const { summary: totals } = data;
   return (
-    <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Tile
         label="Files attached"
         value={number.format(totals.attachments)}
@@ -228,6 +272,21 @@ function SummaryTiles({ data }: { data: AttachmentsResponse }) {
         value={number.format(totals.testCases)}
         note="with new attachments"
         icon={<FileCheck2 aria-hidden="true" className="size-5 text-success" />}
+      />
+      <Tile
+        label="Name doesn't match content"
+        value={number.format(totals.mismatches)}
+        note={[
+          totals.mismatches > 0 ? 'to look at' : 'every checked name fits',
+          ...(totals.unchecked > 0 ? [`${number.format(totals.unchecked)} not checked yet`] : []),
+        ].join(' · ')}
+        icon={
+          totals.mismatches > 0 ? (
+            <ShieldAlert aria-hidden="true" className="size-5 text-failure motion-safe:animate-pulse" />
+          ) : (
+            <ShieldCheck aria-hidden="true" className="size-5 text-success" />
+          )
+        }
       />
     </section>
   );
@@ -391,14 +450,11 @@ const recentColumns: ColumnDef<RecentAttachments>[] = [
   },
   {
     id: 'files',
-    header: 'Newest files',
+    header: 'Files and real type',
     cell: ({ row }) => (
-      <ul className="flex min-w-40 flex-col gap-0.5">
-        {row.original.fileNames.map((name, index) => (
-          <li key={`${String(index)}-${name}`} className="inline-flex items-center gap-1 break-all">
-            <Paperclip aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
-            {name}
-          </li>
+      <ul className="flex min-w-56 flex-col gap-1">
+        {row.original.files.map((file, index) => (
+          <FileLine key={`${String(index)}-${file.name}`} file={file} />
         ))}
       </ul>
     ),
@@ -424,6 +480,41 @@ const recentColumns: ColumnDef<RecentAttachments>[] = [
     ),
   },
 ];
+
+/** A file name (as text), its real type, and, when the name does not fit the content, a warning with the reason. */
+function FileLine({ file }: { file: AttachedFile }) {
+  return (
+    <li className="flex flex-col gap-0.5">
+      <span className="inline-flex flex-wrap items-center gap-1.5">
+        {file.mismatch === null ? (
+          <Paperclip aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+        ) : (
+          <TriangleAlert
+            aria-hidden="true"
+            className="size-3.5 shrink-0 text-failure motion-safe:animate-pulse"
+          />
+        )}
+        <span className="break-all">{file.name}</span>
+        <span
+          className={cn(
+            'whitespace-nowrap rounded border px-1.5 text-xs',
+            file.mismatch === null
+              ? 'border-glass-border text-muted-foreground'
+              : 'border-failure font-medium text-failure',
+          )}
+        >
+          {file.realTypeName ?? 'not checked yet'}
+        </span>
+      </span>
+      {file.mismatch === null ? null : (
+        <span className="text-xs text-failure">
+          <span className="sr-only">Name doesn&apos;t match content: </span>
+          {file.mismatch}
+        </span>
+      )}
+    </li>
+  );
+}
 
 function RecentCard({ items }: { items: RecentAttachments[] }) {
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.

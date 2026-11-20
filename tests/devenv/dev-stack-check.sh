@@ -244,6 +244,23 @@ test_recent_attachments_include_a_test_case() {
   return 1
 }
 
+# F-045: the mock's disguised files (an executable named .txt or .log, an archive named .png or .pdf) are flagged.
+# The mock's time moves on an hour at a time until one has been attached in the window and inspected.
+test_attachments_with_a_name_that_hides_their_content_are_flagged() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 60); do
+    body="$(api -fsS "$WEB/api/insights/attachments?connectionId=$CONNECTION_ID&window=30d&mismatches=true")" || return 1
+    if echo "$body" | grep -q '"mismatches":[1-9]' && echo "$body" | grep -q '"mismatch":"Named \.[a-z]*, but the content is a'; then
+      return 0
+    fi
+    curl -fsS -X POST -H "X-Mock-Admin-Key: $MOCK_ADMIN_KEY" "http://127.0.0.1:5080/_mock/advance?seconds=3600" > /dev/null || return 1
+    sleep 5
+  done
+  echo "     mismatched attachments: ${body:0:400}"
+  return 1
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -303,6 +320,7 @@ check test_work_item_counts_come_from_analytics
 check test_test_pass_rate_and_flaky_tests
 check test_pull_requests_open_and_completed
 check test_recent_attachments_include_a_test_case
+check test_attachments_with_a_name_that_hides_their_content_are_flagged
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

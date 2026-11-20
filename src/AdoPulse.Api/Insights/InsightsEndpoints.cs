@@ -100,7 +100,7 @@ public static class InsightsEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         insights.MapGet("/attachments", async Task<Results<Ok<AttachmentsResponse>, ValidationProblem, ProblemHttpResult>> (
-                string? connectionId, string? collection, string? project, string? testCases, string? window,
+                string? connectionId, string? collection, string? project, string? testCases, string? mismatches, string? window,
                 AdoPulseDbContext db, AttachmentQueries queries, CancellationToken cancellationToken) =>
             {
                 var errors = new Dictionary<string, string[]>();
@@ -113,6 +113,11 @@ public static class InsightsEndpoints
                 if (testCases is not null && !bool.TryParse(testCases, out testCasesOnly))
                 {
                     errors["testCases"] = ["Use true or false."];
+                }
+                var mismatchesOnly = false;
+                if (mismatches is not null && !bool.TryParse(mismatches, out mismatchesOnly))
+                {
+                    errors["mismatches"] = ["Use true or false."];
                 }
                 if (errors.Count > 0)
                 {
@@ -127,7 +132,7 @@ public static class InsightsEndpoints
                 {
                     return missing;
                 }
-                return TypedResults.Ok(await queries.AttachmentsAsync(target.Profile!, target.Collections, window, project, testCasesOnly, cancellationToken));
+                return TypedResults.Ok(await queries.AttachmentsAsync(target.Profile!, target.Collections, window, project, testCasesOnly, mismatchesOnly, cancellationToken));
             })
             .WithName("GetAttachments")
             .WithSummary("Files attached to work items in the last 7 (the default) or 30 days: totals, per type (test cases marked), per day, and the most recently attached work items with links.")

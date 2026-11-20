@@ -4,10 +4,18 @@ import { z } from 'zod';
 import { apiRequest } from '@/lib/api-client';
 import { collectionFreshnessSchema } from '@/features/ops/api';
 
-// The attachments endpoint (F-041).
+// The attachments endpoint (F-041), with each file's real type (F-045).
 
 export const attachmentWindows = ['7d', '30d'] as const;
 export type AttachmentWindow = (typeof attachmentWindows)[number];
+
+/** A file with its real type from its first bytes: null until checked; a reason when its name does not fit. */
+export const attachedFileSchema = z.object({
+  name: z.string(),
+  realType: z.string().nullable(),
+  realTypeName: z.string().nullable(),
+  mismatch: z.string().nullable(),
+});
 
 export const recentAttachmentsSchema = z.object({
   collection: z.string(),
@@ -18,8 +26,9 @@ export const recentAttachmentsSchema = z.object({
   title: z.string(),
   attachments: z.number(),
   bytes: z.number(),
+  mismatches: z.number(),
   lastAttached: z.string(),
-  fileNames: z.array(z.string()),
+  files: z.array(attachedFileSchema),
   url: z.string(),
 });
 
@@ -32,6 +41,8 @@ export const attachmentsResponseSchema = z.object({
     bytes: z.number(),
     workItems: z.number(),
     testCases: z.number(),
+    mismatches: z.number(),
+    unchecked: z.number(),
   }),
   types: z.array(
     z.object({ type: z.string(), isTestCase: z.boolean(), attachments: z.number(), bytes: z.number() }),
@@ -41,15 +52,29 @@ export const attachmentsResponseSchema = z.object({
   projects: z.array(z.string()),
 });
 
+export type AttachedFile = z.infer<typeof attachedFileSchema>;
 export type RecentAttachments = z.infer<typeof recentAttachmentsSchema>;
 export type AttachmentsResponse = z.infer<typeof attachmentsResponseSchema>;
 
-export type AttachmentFilters = { window: AttachmentWindow; project: string; testCases: boolean };
+export type AttachmentFilters = {
+  window: AttachmentWindow;
+  project: string;
+  testCases: boolean;
+  mismatches: boolean;
+};
 
 /** Recently attached files (GET /api/insights/attachments) for the window and filters. */
 export function useAttachments(connectionId: string | undefined, filters: AttachmentFilters) {
   return useQuery({
-    queryKey: ['insights', 'attachments', connectionId, filters.window, filters.project, filters.testCases],
+    queryKey: [
+      'insights',
+      'attachments',
+      connectionId,
+      filters.window,
+      filters.project,
+      filters.testCases,
+      filters.mismatches,
+    ],
     queryFn: ({ signal }) => {
       const search = new URLSearchParams({ connectionId: connectionId ?? '', window: filters.window });
       if (filters.project !== '') {
@@ -57,6 +82,9 @@ export function useAttachments(connectionId: string | undefined, filters: Attach
       }
       if (filters.testCases) {
         search.set('testCases', 'true');
+      }
+      if (filters.mismatches) {
+        search.set('mismatches', 'true');
       }
       return apiRequest(`/api/insights/attachments?${search.toString()}`, {
         schema: attachmentsResponseSchema,

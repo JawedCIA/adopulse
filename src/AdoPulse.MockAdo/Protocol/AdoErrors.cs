@@ -32,6 +32,11 @@ public static class AdoErrors
         $"The work item type '{type}' does not exist in this project.",
         "PlaceholderWorkItemTypeNotFound");
 
+    public static IResult AttachmentNotFound(string id) => Result(
+        StatusCodes.Status404NotFound,
+        $"The attachment '{id}' was not found.",
+        "PlaceholderAttachmentNotFound");
+
     public static IResult PullRequestNotFound(string pullRequestId) => Result(
         StatusCodes.Status404NotFound,
         $"The pull request '{pullRequestId}' was not found.",

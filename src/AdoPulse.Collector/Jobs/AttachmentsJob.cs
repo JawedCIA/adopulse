@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using AdoPulse.AzureDevOps;
 using AdoPulse.AzureDevOps.Dtos;
+using AdoPulse.Core.Files;
 using AdoPulse.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -16,6 +17,14 @@ namespace AdoPulse.Collector.Jobs;
 /// most <see cref="AttachmentsJobSettings.MaxWorkItemsPerRun"/> work items are read per project per run; an unfinished
 /// read continues next run from the last id reached. A run stops starting reads at <see cref="TimeShare"/> of the run
 /// time limit and succeeds. The item count is work items read.
+/// <para>
+/// F-045: then, unless <see cref="AttachmentsJobSettings.InspectContent"/> is off, attachments not yet inspected are
+/// inspected newest first, at most <see cref="AttachmentsJobSettings.MaxInspectionsPerRun"/> per run and within the
+/// same time budget: the first <see cref="FileSignature.BytesNeeded"/> bytes are read (Attachments - Get, cut off
+/// after them), and only the real type and whether the file name fits it are kept. A read that fails leaves the type
+/// unknown; after <see cref="FailuresInARow"/> failed reads in a row the rest wait for the next run, so an outage
+/// does not mark every file unknown.
+/// </para>
 /// </summary>
 public sealed class AttachmentsJob(IOptions<CollectorOptions> options, TimeProvider time) : ICollectorJob
 {
@@ -30,6 +39,9 @@ public sealed class AttachmentsJob(IOptions<CollectorOptions> options, TimeProvi
 
     /// <summary>Changed items are read from a little before the last run, so a change saved meanwhile is not missed.</summary>
     public static readonly TimeSpan Overlap = TimeSpan.FromMinutes(2);
+
+    /// <summary>Failed content reads in a row after which inspection waits for the next run.</summary>
+    public const int FailuresInARow = 3;
 
     private const int MaxIdsPerQuery = 20_000;
     private const string AttachedFile = "AttachedFile";
@@ -74,7 +86,45 @@ public sealed class AttachmentsJob(IOptions<CollectorOptions> options, TimeProvi
             }
             read += await ReadProjectAsync(context, project, outOfTime, cancellationToken);
         }
+        if (options.Value.Jobs.Attachments.InspectContent)
+        {
+            await InspectAsync(context, outOfTime, cancellationToken);
+        }
         return read;
+    }
+
+    private async Task InspectAsync(CollectorJobContext context, Func<bool> outOfTime, CancellationToken cancellationToken)
+    {
+        var pending = await context.Db.AttachmentRecords
+            .Where(attachment => attachment.ProfileId == context.Profile.Id && attachment.Collection == context.Collection && attachment.RealType == null)
+            .OrderByDescending(attachment => attachment.AttachedDate).ThenByDescending(attachment => attachment.Id)
+            .Take(options.Value.Jobs.Attachments.MaxInspectionsPerRun)
+            .ToListAsync(cancellationToken);
+        var failures = 0;
+        foreach (var attachment in pending)
+        {
+            if (outOfTime() || failures >= FailuresInARow)
+            {
+                break;
+            }
+            string type;
+            try
+            {
+                var start = await context.Client.ReadAttachmentStartAsync(
+                    context.Collection, Guid.Parse(attachment.AttachmentKey), FileSignature.BytesNeeded, cancellationToken);
+                type = FileSignature.Detect(start);
+                failures = 0;
+            }
+            catch (Exception error) when (error is AdoException or HttpRequestException
+                || (error is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                type = FileTypes.Unknown;
+                failures++;
+            }
+            attachment.RealType = type;
+            attachment.NameMismatch = FileSignature.Mismatch(attachment.FileName, type) is not null;
+            await context.Db.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private async Task<int> ReadProjectAsync(CollectorJobContext context, string project, Func<bool> outOfTime, CancellationToken cancellationToken)
@@ -170,7 +220,7 @@ public sealed class AttachmentsJob(IOptions<CollectorOptions> options, TimeProvi
                     Type = Truncate(type, 256),
                     IsTestCase = testCaseTypes.Contains(type),
                     Title = Truncate(title, 200),
-                    FileName = Truncate(attributes.TryGetValue("name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() ?? "" : "", 200),
+                    FileName = TruncateKeepingExtension(attributes.TryGetValue("name", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() ?? "" : "", 200),
                     Size = attributes.TryGetValue("resourceSize", out var size) && size.ValueKind == JsonValueKind.Number && size.TryGetInt64(out var bytes) ? Math.Max(0, bytes) : 0,
                     AttachedDate = attached,
                 });
@@ -192,4 +242,15 @@ public sealed class AttachmentsJob(IOptions<CollectorOptions> options, TimeProvi
         item.Fields is not null && item.Fields.TryGetValue(field, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
+
+    /// <summary>A file name cut to fit keeps its extension (up to 20 characters), so a long name cannot hide it (F-045).</summary>
+    private static string TruncateKeepingExtension(string value, int length)
+    {
+        if (value.Length <= length)
+        {
+            return value;
+        }
+        var extension = Path.GetExtension(value.TrimEnd(' ', '.'));
+        return extension.Length is > 1 and <= 20 ? value[..(length - extension.Length)] + extension : value[..length];
+    }
 }

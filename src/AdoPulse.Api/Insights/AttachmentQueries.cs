@@ -2,19 +2,20 @@ using System.Globalization;
 using AdoPulse.Api.Ops;
 using AdoPulse.Collector;
 using AdoPulse.Collector.Jobs;
+using AdoPulse.Core.Files;
 using AdoPulse.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdoPulse.Api.Insights;
 
-/// <summary>Reads recently attached files (F-041) for the Attachments page.</summary>
+/// <summary>Reads recently attached files (F-041) and their real types (F-045) for the Attachments page.</summary>
 public sealed class AttachmentQueries(AdoPulseDbContext db, CollectorStatusQuery collector, TimeProvider time)
 {
     public const string DefaultWindow = "7d";
 
-    /// <summary>How many work items the recent list holds, and how many file names each shows.</summary>
+    /// <summary>How many work items the recent list holds, and how many files each shows.</summary>
     public const int RecentListed = 50;
-    public const int FileNamesListed = 3;
+    public const int FilesListed = 3;
 
     public static readonly IReadOnlyDictionary<string, int> Windows = new Dictionary<string, int>(StringComparer.Ordinal)
     {
@@ -23,7 +24,7 @@ public sealed class AttachmentQueries(AdoPulseDbContext db, CollectorStatusQuery
     };
 
     public async Task<AttachmentsResponse> AttachmentsAsync(
-        ConnectionProfile profile, IReadOnlyList<string> collections, string window, string? project, bool testCasesOnly,
+        ConnectionProfile profile, IReadOnlyList<string> collections, string window, string? project, bool testCasesOnly, bool mismatchesOnly,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profile);
@@ -54,12 +55,14 @@ public sealed class AttachmentQueries(AdoPulseDbContext db, CollectorStatusQuery
             // Project names compare without regard to case, as Azure DevOps does.
             files.AddRange(rows.Where(row =>
                 (string.IsNullOrEmpty(project) || string.Equals(row.Project, project, StringComparison.OrdinalIgnoreCase))
-                && (!testCasesOnly || row.IsTestCase)));
+                && (!testCasesOnly || row.IsTestCase)
+                && (!mismatchesOnly || row.NameMismatch)));
         }
 
         var byWorkItem = files.GroupBy(file => (file.Collection, file.WorkItemId)).ToList();
         var summary = new AttachmentSummary(files.Count, files.Sum(file => file.Size), byWorkItem.Count,
-            byWorkItem.Count(group => group.Any(file => file.IsTestCase)));
+            byWorkItem.Count(group => group.Any(file => file.IsTestCase)),
+            files.Count(file => file.NameMismatch), files.Count(file => file.RealType is null));
         var types = files
             .GroupBy(file => (file.Type, file.IsTestCase))
             .Select(group => new AttachmentsByType(group.Key.Type, group.Key.IsTestCase, group.Count(), group.Sum(file => file.Size)))
@@ -75,8 +78,9 @@ public sealed class AttachmentQueries(AdoPulseDbContext db, CollectorStatusQuery
             {
                 var newest = group.OrderByDescending(file => file.AttachedDate).ToList();
                 var latest = newest[0];
+                var listed = newest.OrderByDescending(file => file.NameMismatch).Take(FilesListed).Select(Describe);
                 return new RecentAttachments(latest.Collection, latest.Project, latest.WorkItemId, latest.Type, latest.IsTestCase, latest.Title,
-                    newest.Count, newest.Sum(file => file.Size), latest.AttachedDate, [.. newest.Take(FileNamesListed).Select(file => file.FileName)],
+                    newest.Count, newest.Sum(file => file.Size), newest.Count(file => file.NameMismatch), latest.AttachedDate, [.. listed],
                     WorkItemUrl(profile.BaseUrl, latest.Collection, latest.Project, latest.WorkItemId));
             })
             .OrderByDescending(item => item.LastAttached).ThenByDescending(item => item.WorkItemId)
@@ -85,6 +89,13 @@ public sealed class AttachmentQueries(AdoPulseDbContext db, CollectorStatusQuery
 
         return new AttachmentsResponse(profile.Id, freshness, window, summary, types, daily, recent, [.. projects]);
     }
+
+    /// <summary>A file with its real type and, when its name does not fit, why (worded from the stored type, F-045).</summary>
+    private static AttachedFile Describe(AttachmentRecord file) => new(
+        file.FileName,
+        file.RealType,
+        file.RealType is { } type ? FileTypes.Describe(type) : null,
+        file.NameMismatch && file.RealType is { } real ? FileSignature.Mismatch(file.FileName, real) : null);
 
     /// <summary>The work item's page in Azure DevOps, from the profile's own base URL (never from server text).</summary>
     public static string WorkItemUrl(string baseUrl, string collection, string project, int workItemId)

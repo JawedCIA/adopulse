@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace AdoPulse.Api.Tests.Insights;
 
-/// <summary>F-041 criterion 2: GET /api/insights/attachments.</summary>
+/// <summary>F-041 criterion 2 and F-045 criterion 2: GET /api/insights/attachments.</summary>
 [Trait("Category", "Integration")]
 public sealed class AttachmentsEndpointTests : IDisposable
 {
@@ -58,8 +58,10 @@ public sealed class AttachmentsEndpointTests : IDisposable
     };
 
     private AttachmentRecord File(Guid profile, int workItem, double daysAgo, long size, string type = "Bug", bool testCase = false,
-        string name = "screen.png", string project = "Platform", string title = "Login fails") => new()
+        string name = "screen.png", string project = "Platform", string title = "Login fails", string? realType = null, bool mismatch = false) => new()
         {
+            RealType = realType,
+            NameMismatch = mismatch,
             ProfileId = profile,
             Collection = "DefaultCollection",
             AttachmentKey = $"key-{++_nextKey}",
@@ -128,7 +130,7 @@ public sealed class AttachmentsEndpointTests : IDisposable
         // Four files: the count covers all, the names only the three newest.
         Assert.Equal(("Bug", "Login fails", 4, 65L, _now.AddDays(-1)), (seven.GetProperty("type").GetString(), seven.GetProperty("title").GetString(),
             seven.GetProperty("attachments").GetInt32(), seven.GetProperty("bytes").GetInt64(), seven.GetProperty("lastAttached").GetDateTimeOffset()));
-        Assert.Equal(["second.png", "<b>third</b>.txt", "first.log"], seven.GetProperty("fileNames").EnumerateArray().Select(name => name.GetString()));
+        Assert.Equal(["second.png", "<b>third</b>.txt", "first.log"], seven.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("name").GetString()));
         Assert.Equal("https://ado.example.local/tfs/DefaultCollection/Platform/_workitems/edit/7", seven.GetProperty("url").GetString());
     }
 
@@ -154,6 +156,55 @@ public sealed class AttachmentsEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_carry_their_real_type_and_a_mismatched_one_comes_first_with_its_reason()
+    {
+        var profile = await ProfileAsync();
+        await StoreAsync(
+            Scan(profile),
+            File(profile, 7, 1, 10, name: "second.png", realType: "png"),
+            File(profile, 7, 5, 10, name: "notes.txt", realType: "windowsExecutable", mismatch: true),
+            File(profile, 7, 3, 10, name: "first.log"),
+            File(profile, 7, 4, 10, name: "zeroth.log", realType: "text"),
+            File(profile, 8, 2, 10, name: "diagram.png", realType: "zip", mismatch: true, project: "Payments"),
+            File(profile, 9, 2, 10, name: "data.json", realType: "text"));
+
+        var body = await GetAsync($"/api/insights/attachments?connectionId={profile}");
+
+        var summary = body.GetProperty("summary");
+        Assert.Equal((2, 1), (summary.GetProperty("mismatches").GetInt32(), summary.GetProperty("unchecked").GetInt32()));
+        var seven = body.GetProperty("recent").EnumerateArray().Single(item => item.GetProperty("workItemId").GetInt32() == 7);
+        Assert.Equal(1, seven.GetProperty("mismatches").GetInt32());
+        Assert.Equal(
+            [
+                ("notes.txt", "windowsExecutable", "Windows executable", "Named .txt, but the content is a Windows executable."),
+                ("second.png", "png", "PNG image", null),
+                ("first.log", null, null, null),
+            ],
+            seven.GetProperty("files").EnumerateArray().Select(file => (file.GetProperty("name").GetString(), file.GetProperty("realType").GetString(),
+                file.GetProperty("realTypeName").GetString(), file.GetProperty("mismatch").GetString())));
+    }
+
+    [Fact]
+    public async Task Mismatches_only_keeps_just_the_files_whose_name_does_not_fit()
+    {
+        var profile = await ProfileAsync();
+        await StoreAsync(
+            Scan(profile),
+            File(profile, 7, 1, 10, name: "second.png", realType: "png"),
+            File(profile, 7, 5, 30, name: "notes.txt", realType: "windowsExecutable", mismatch: true),
+            File(profile, 9, 2, 10, name: "data.json", realType: "text"));
+
+        var body = await GetAsync($"/api/insights/attachments?connectionId={profile}&mismatches=true");
+        var all = await GetAsync($"/api/insights/attachments?connectionId={profile}&mismatches=false");
+
+        var summary = body.GetProperty("summary");
+        Assert.Equal((1, 30L, 1), (summary.GetProperty("attachments").GetInt32(), summary.GetProperty("bytes").GetInt64(), summary.GetProperty("mismatches").GetInt32()));
+        var item = Assert.Single(body.GetProperty("recent").EnumerateArray());
+        Assert.Equal(["notes.txt"], item.GetProperty("files").EnumerateArray().Select(file => file.GetProperty("name").GetString()));
+        Assert.Equal(3, all.GetProperty("summary").GetProperty("attachments").GetInt32());
+    }
+
+    [Fact]
     public async Task A_connection_never_collected_has_nothing_and_no_as_of()
     {
         var profile = await ProfileAsync();
@@ -168,6 +219,7 @@ public sealed class AttachmentsEndpointTests : IDisposable
     [Theory]
     [InlineData("window=24h", "window")]
     [InlineData("testCases=maybe", "testCases")]
+    [InlineData("mismatches=yes", "mismatches")]
     [InlineData("collection=Nope", "collection")]
     public async Task Bad_input_is_a_field_error(string query, string field)
     {

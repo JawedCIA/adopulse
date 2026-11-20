@@ -86,6 +86,17 @@ public sealed class AttachmentsJobSettings : JobSettings
 
     /// <summary>Work items with attachments read per project in one run (default 2,000); an unfinished read continues next run.</summary>
     public int MaxWorkItemsPerRun { get; set; } = 2000;
+
+    public const int MinimumInspectionsPerRun = 10;
+
+    /// <summary>
+    /// Read each new attachment's first 512 bytes to tell its real type and flag a name that does not fit (F-045,
+    /// default on). Off, no attachment content is read.
+    /// </summary>
+    public bool InspectContent { get; set; } = true;
+
+    /// <summary>Attachments inspected per collection in one run (default 500); the rest wait for the next run.</summary>
+    public int MaxInspectionsPerRun { get; set; } = 500;
 }
 
 /// <summary>Collector:Jobs:PullRequests: the pull requests job, with how many closed ones one run may read per project.</summary>
@@ -147,6 +158,10 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         if (options.Jobs.Attachments.MaxWorkItemsPerRun < AttachmentsJobSettings.MinimumWorkItemsPerRun)
         {
             errors.Add($"Collector:Jobs:Attachments:MaxWorkItemsPerRun must be at least {AttachmentsJobSettings.MinimumWorkItemsPerRun}.");
+        }
+        if (options.Jobs.Attachments.MaxInspectionsPerRun < AttachmentsJobSettings.MinimumInspectionsPerRun)
+        {
+            errors.Add($"Collector:Jobs:Attachments:MaxInspectionsPerRun must be at least {AttachmentsJobSettings.MinimumInspectionsPerRun}.");
         }
         if (options.Jobs.PullRequests.MaxClosedPerRun < PullRequestsJobSettings.MinimumClosedPerRun)
         {

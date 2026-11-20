@@ -18,7 +18,7 @@ using Microsoft.Extensions.Logging;
 
 namespace AdoPulse.Collector.Tests;
 
-/// <summary>F-041 criterion 1: the attachments job.</summary>
+/// <summary>F-041 criterion 1: the attachments job; F-045 criterion 1: inspecting what was attached.</summary>
 public sealed partial class AttachmentsJobTests
 {
     private const string Pat = "example-pat-for-attachment-tests";
@@ -36,6 +36,14 @@ public sealed partial class AttachmentsJobTests
         public List<Item> Items { get; } = [];
 
         public List<string> Queries { get; } = [];
+
+        /// <summary>Attachment content by key (F-045); a key not listed is read as a short text file.</summary>
+        public Dictionary<string, byte[]> Contents { get; } = [];
+
+        /// <summary>Attachment keys answered with this status instead of content.</summary>
+        public Dictionary<string, HttpStatusCode> Failing { get; } = [];
+
+        public List<string> ContentReads { get; } = [];
 
         [GeneratedRegex(@"\[System\.ChangedDate\] >= '([^']+)'")]
         private static partial Regex ChangedSince();
@@ -86,6 +94,22 @@ public sealed partial class AttachmentsJobTests
                         // A link that is not an attachment, though shaped like one, is not stored.
                         .Append($"{{\"rel\":\"ArtifactLink\",\"url\":\"https://x/DefaultCollection/_apis/wit/attachments/{Guid.NewGuid()}\",\"attributes\":{{\"authorizedDate\":\"{item.Changed:O}\",\"resourceSize\":5,\"name\":\"link\"}}}}"))}]}}");
                 return Task.FromResult(FakeAdo.Json($"{{\"count\":{ids.Count},\"value\":[{string.Join(',', found)}]}}"));
+            }
+            if (path.Contains("/_apis/wit/attachments/", StringComparison.Ordinal))
+            {
+                var key = path[(path.LastIndexOf('/') + 1)..];
+                lock (ContentReads)
+                {
+                    ContentReads.Add(key);
+                }
+                if (Failing.TryGetValue(key, out var status))
+                {
+                    return Task.FromResult(FakeAdo.Json("{\"message\":\"failed\"}", status));
+                }
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent(Contents.TryGetValue(key, out var bytes) ? bytes : "plain text\n"u8.ToArray()),
+                });
             }
             return Task.FromResult(FakeAdo.Json("{\"message\":\"no route\"}", HttpStatusCode.NotFound));
         });
@@ -205,6 +229,135 @@ public sealed partial class AttachmentsJobTests
         Assert.InRange((await StoredAsync(harness)).Count, 200, 600);
     }
 
+    private static readonly byte[] _windowsExecutable = [0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00];
+    private static readonly byte[] _png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+    [Fact]
+    public async Task Each_new_attachment_is_inspected_once_for_its_real_type_and_whether_its_name_fits()
+    {
+        await using var harness = await StartAsync();
+        await harness.AddProfileAsync("Types");
+        var now = harness.Clock.GetUtcNow();
+        var server = new Server();
+        var longName = new string('n', 300) + ".txt";
+        server.Items.Add(new Item(1, "Bug", "Files", now.AddDays(-1), [
+            new File(Key(1), "repro-steps.txt", 8, now.AddDays(-1)),
+            new File(Key(2), "screenshot.png", 8, now.AddDays(-1)),
+            new File(Key(3), "build.log", 8, now.AddDays(-1)),
+            new File(Key(4), longName, 8, now.AddDays(-1))]));
+        server.Contents[Key(1)] = _windowsExecutable;
+        server.Contents[Key(2)] = _png;
+        server.Contents[Key(4)] = _windowsExecutable;
+        harness.Clients.Serve("Types", server.Handler);
+
+        await harness.TickAsync();
+
+        var stored = await StoredAsync(harness);
+        Assert.Equal(
+            [("windowsExecutable", true), ("png", false), ("text", false), ("windowsExecutable", true)],
+            stored.Select(attachment => (attachment.RealType, attachment.NameMismatch)));
+        // A name cut to fit keeps its extension, so a long name cannot hide it.
+        Assert.Equal((200, true), (stored[3].FileName.Length, stored[3].FileName.EndsWith(".txt", StringComparison.Ordinal)));
+        Assert.Equal(4, server.ContentReads.Count);
+
+        harness.Clock.Advance(TimeSpan.FromMinutes(15));
+        await harness.TickAsync();
+        Assert.Equal(4, server.ContentReads.Count);
+    }
+
+    [Fact]
+    public async Task With_inspection_turned_off_no_content_is_read()
+    {
+        await using var harness = await StartAsync(new Dictionary<string, string?> { ["Collector:Jobs:Attachments:InspectContent"] = "false" });
+        await harness.AddProfileAsync("Off");
+        var now = harness.Clock.GetUtcNow();
+        var server = new Server();
+        server.Items.Add(new Item(1, "Bug", "Files", now.AddDays(-1), [new File(Key(1), "repro-steps.txt", 8, now.AddDays(-1))]));
+        server.Contents[Key(1)] = _windowsExecutable;
+        harness.Clients.Serve("Off", server.Handler);
+
+        await harness.TickAsync();
+
+        Assert.Empty(server.ContentReads);
+        var stored = Assert.Single(await StoredAsync(harness));
+        Assert.Equal(((string?)null, false), (stored.RealType, stored.NameMismatch));
+    }
+
+    [Fact]
+    public async Task A_failed_read_leaves_the_type_unknown_and_three_in_a_row_leave_the_rest_for_the_next_run()
+    {
+        await using var harness = await StartAsync();
+        await harness.AddProfileAsync("Failing");
+        var now = harness.Clock.GetUtcNow();
+        var server = new Server();
+        // Newest first: file 6 fails, 5 reads (the count starts again), 4, 3, 2 fail in a row, so 1 waits.
+        server.Items.Add(new Item(1, "Bug", "Files", now.AddMinutes(-1),
+            [.. Enumerable.Range(1, 6).Select(n => new File(Key(n), "a.png", 8, now.AddHours(-10 + n)))]));
+        foreach (var n in new[] { 2, 3, 4, 6 })
+        {
+            server.Failing[Key(n)] = HttpStatusCode.NotFound;
+        }
+        server.Contents[Key(5)] = _png;
+        harness.Clients.Serve("Failing", server.Handler);
+
+        await harness.TickAsync();
+
+        Assert.Equal(CollectorRun.Succeeded, Assert.Single(await harness.RunsAsync()).Outcome);
+        Assert.Equal([null, "unknown", "unknown", "unknown", "png", "unknown"], (await StoredAsync(harness)).Select(attachment => attachment.RealType));
+        Assert.All((await StoredAsync(harness)).Where(attachment => attachment.RealType == "unknown"), attachment => Assert.False(attachment.NameMismatch));
+
+        harness.Clock.Advance(TimeSpan.FromMinutes(15));
+        await harness.TickAsync();
+        Assert.Equal(["text", "unknown", "unknown", "unknown", "png", "unknown"], (await StoredAsync(harness)).Select(attachment => attachment.RealType));
+    }
+
+    [Fact]
+    public async Task Inspections_are_capped_per_run_newest_first()
+    {
+        await using var harness = await StartAsync(new Dictionary<string, string?> { ["Collector:Jobs:Attachments:MaxInspectionsPerRun"] = "10" });
+        await harness.AddProfileAsync("Capped");
+        var now = harness.Clock.GetUtcNow();
+        var server = new Server();
+        server.Items.Add(new Item(1, "Bug", "Files", now.AddMinutes(-1),
+            [.. Enumerable.Range(1, 25).Select(n => new File(Key(n), "a.txt", 8, now.AddHours(-30 + n)))]));
+        harness.Clients.Serve("Capped", server.Handler);
+
+        await harness.TickAsync();
+
+        var stored = await StoredAsync(harness);
+        Assert.Equal(Enumerable.Range(16, 10).Select(Key), stored.Where(attachment => attachment.RealType is not null).Select(attachment => attachment.AttachmentKey));
+        harness.Clock.Advance(TimeSpan.FromMinutes(15));
+        await harness.TickAsync();
+        Assert.Equal(20, (await StoredAsync(harness)).Count(attachment => attachment.RealType is not null));
+    }
+
+    [Fact]
+    public async Task Inspection_stops_in_time_and_the_run_succeeds()
+    {
+        await using var harness = await StartAsync(new Dictionary<string, string?> { ["Collector:RunTimeoutSeconds"] = "6" });
+        await harness.AddProfileAsync("SlowRead");
+        var now = harness.Clock.GetUtcNow();
+        var server = new Server();
+        server.Items.Add(new Item(1, "Bug", "Files", now.AddMinutes(-1),
+            [.. Enumerable.Range(1, 20).Select(n => new File(Key(n), "a.txt", 8, now.AddHours(-30 + n)))]));
+        var handler = server.Handler();
+        // Each content read takes 2 seconds of the job's time (played by the clock): reads stop at 4.5.
+        harness.Clients.Serve("SlowRead", () => new FakeAdo(async (request, token) =>
+        {
+            if (request.RequestUri!.AbsolutePath.Contains("/_apis/wit/attachments/", StringComparison.Ordinal))
+            {
+                harness.Clock.Elapse(TimeSpan.FromSeconds(2));
+            }
+            return await new HttpMessageInvoker(handler, disposeHandler: false).SendAsync(request, token);
+        }));
+
+        await harness.TickAsync();
+
+        Assert.Equal(CollectorRun.Succeeded, Assert.Single(await harness.RunsAsync()).Outcome);
+        Assert.Equal(3, server.ContentReads.Count);
+        Assert.Equal(20, (await StoredAsync(harness)).Count);
+    }
+
     [Theory]
     [InlineData("notPermitted")]
     [InlineData("notAvailable")]
@@ -232,10 +385,14 @@ public sealed partial class AttachmentsJobTests
         var defaults = new CollectorOptions().Jobs.Attachments;
 
         Assert.Equal((true, 900, 2000), (defaults.Enabled, defaults.IntervalSeconds, defaults.MaxWorkItemsPerRun));
+        Assert.Equal((true, 500), (defaults.InspectContent, defaults.MaxInspectionsPerRun));
         Assert.Equal(600, job.Settings.IntervalSeconds);
         var options = new CollectorOptions();
         options.Jobs.Attachments.MaxWorkItemsPerRun = 199;
-        Assert.Contains("Collector:Jobs:Attachments:MaxWorkItemsPerRun", new CollectorOptionsValidator().Validate(null, options).FailureMessage, StringComparison.Ordinal);
+        options.Jobs.Attachments.MaxInspectionsPerRun = 9;
+        var failure = new CollectorOptionsValidator().Validate(null, options).FailureMessage;
+        Assert.Contains("Collector:Jobs:Attachments:MaxWorkItemsPerRun", failure, StringComparison.Ordinal);
+        Assert.Contains("Collector:Jobs:Attachments:MaxInspectionsPerRun must be at least 10", failure, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -277,6 +434,10 @@ public sealed partial class AttachmentsJobTests
             Assert.True(attachment.Size > 0);
             Assert.False(string.IsNullOrEmpty(attachment.FileName));
             Assert.Equal(attachment.Type == "Test Case", attachment.IsTestCase);
+            // F-045: the mock's content is inspected; it never makes up a type this check cannot tell.
+            Assert.NotNull(attachment.RealType);
+            Assert.NotEqual("unknown", attachment.RealType);
+            Assert.Equal(AdoPulse.Core.Files.FileSignature.Mismatch(attachment.FileName, attachment.RealType!) is not null, attachment.NameMismatch);
         });
         await mock.StopAsync(TestContext.Current.CancellationToken);
     }

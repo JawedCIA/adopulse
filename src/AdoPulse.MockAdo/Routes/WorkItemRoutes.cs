@@ -37,6 +37,17 @@ public static class WorkItemRoutes
         collectionApis.MapGet("/wit/workItems/{id}/updates", (string collection, string id, HttpContext context, SimulationEngine engine) =>
             ListUpdates(context, collection, id, engine));
 
+        // F-045: Attachments - Get, the content of an attachment (Learn: application/octet-stream).
+        collectionApis.MapGet("/wit/attachments/{id}", (string collection, string id, SimulationEngine engine) =>
+        {
+            var attachment = Guid.TryParse(id, out var fileId)
+                ? Collection(engine.Current, collection).WorkItems.Items.SelectMany(item => item.Attachments).FirstOrDefault(candidate => candidate.FileId == fileId)
+                : null;
+            return attachment is null
+                ? AdoErrors.AttachmentNotFound(id)
+                : Results.Bytes(AttachmentContent.For(attachment), "application/octet-stream");
+        });
+
         return collectionApis;
     }
 

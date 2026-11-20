@@ -181,12 +181,19 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.Property<bool>("IsTestCase")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("NameMismatch")
+                        .HasColumnType("INTEGER");
+
                     b.Property<Guid>("ProfileId")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Project")
                         .IsRequired()
                         .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RealType")
+                        .HasMaxLength(32)
                         .HasColumnType("TEXT");
 
                     b.Property<long>("Size")

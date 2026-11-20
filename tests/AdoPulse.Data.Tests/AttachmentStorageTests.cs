@@ -51,6 +51,27 @@ public sealed class AttachmentStorageTests
     }
 
     [Fact]
+    public async Task The_real_type_and_a_name_mismatch_are_unset_until_the_content_is_inspected()
+    {
+        await using var database = await SqliteTestDatabase.CreateMigratedAsync();
+        await using (var write = database.NewContext())
+        {
+            var inspected = Attachment("a1", _now);
+            inspected.FileName = "repro-steps.txt";
+            inspected.RealType = "windowsExecutable";
+            inspected.NameMismatch = true;
+            write.AttachmentRecords.AddRange(inspected, Attachment("a2", _now));
+            await write.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        await using var read = database.NewContext();
+        var stored = await read.AttachmentRecords.OrderBy(attachment => attachment.AttachmentKey).ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(("windowsExecutable", true), (stored[0].RealType, stored[0].NameMismatch));
+        Assert.Equal(((string?)null, false), (stored[1].RealType, stored[1].NameMismatch));
+    }
+
+    [Fact]
     public async Task An_attachment_is_stored_once_per_collection()
     {
         await using var database = await SqliteTestDatabase.CreateMigratedAsync();

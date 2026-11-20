@@ -80,6 +80,8 @@ const textPairs: [string, string[]][] = [
   ['--ap-fg', sidebar],
   ['--app-muted-fg', sidebar],
   ['--app-nav-active-fg', activeNav],
+  // F-045: the reason a file name does not fit its content, and its type chip, are failure-colored text.
+  ['--app-failure', glass],
 ];
 
 const uiPairs: [string, string[]][] = [
