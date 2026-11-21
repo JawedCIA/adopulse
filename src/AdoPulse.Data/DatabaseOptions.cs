@@ -73,6 +73,10 @@ public sealed class DatabaseOptions
         {
             errors.Add("Database:Retention:AttachmentDays must be at least 1.");
         }
+        if (Retention.PlatformDays < 1)
+        {
+            errors.Add("Database:Retention:PlatformDays must be at least 1.");
+        }
         if (Retention.PullRequestDays < 1)
         {
             errors.Add("Database:Retention:PullRequestDays must be at least 1.");

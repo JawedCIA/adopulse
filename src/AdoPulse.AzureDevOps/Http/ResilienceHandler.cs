@@ -29,7 +29,8 @@ public sealed class ResilienceHandler(
         if (!breaker.AllowsRequests)
         {
             throw new AdoException(AdoErrorKind.Unavailable,
-                "Calls to Azure DevOps are paused for a moment after repeated failures. They resume shortly.");
+                "Calls to Azure DevOps are paused for a moment after repeated failures. They resume shortly.")
+            { CircuitOpen = true };
         }
 
         // GET and HEAD, and a POST the client marked as a read (a WIQL query), are safe to send again.

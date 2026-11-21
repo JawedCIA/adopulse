@@ -32,9 +32,11 @@ public sealed class AdoClientSettings
 
 /// <summary>
 /// Builds clients for profiles. Keeps one circuit breaker per profile for the life of the app, so
-/// repeated failures are remembered across clients and a struggling server is given a rest.
+/// repeated failures are remembered across clients and a struggling server is given a rest, and
+/// reports every request to <see cref="AdoPulse.Collector.Platform.PlatformMetrics"/> (F-051).
 /// </summary>
-public sealed class AdoClients(IOptions<AdoClientSettings> settings, TimeProvider time, IAdoTransportProvider transports)
+public sealed class AdoClients(
+    IOptions<AdoClientSettings> settings, TimeProvider time, IAdoTransportProvider transports, AdoPulse.Collector.Platform.PlatformMetrics metrics)
 {
     private readonly ConcurrentDictionary<Guid, CircuitBreaker> _breakers = new();
 
@@ -64,6 +66,7 @@ public sealed class AdoClients(IOptions<AdoClientSettings> settings, TimeProvide
             ApiVersion = profile.ApiVersion,
         };
         var breaker = _breakers.GetOrAdd(profile.Id, _ => new CircuitBreaker(time, options.BreakerThreshold, options.BreakerOpenFor));
-        return AdoClient.Create(connection, options, time, breaker, transports.Create(connection));
+        // Every request is measured for the Platform page (F-051).
+        return AdoClient.Create(connection, options, time, breaker, transports.Create(connection), observer: metrics.For(profile.Id));
     }
 }

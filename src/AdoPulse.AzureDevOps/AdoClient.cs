@@ -30,6 +30,7 @@ public sealed class AdoClient : IDisposable
     /// <summary>
     /// A client for <paramref name="connection"/>. Pass the profile's shared <paramref name="breaker"/> so
     /// failures are remembered across clients; <paramref name="transport"/> and <paramref name="hooks"/> are for tests.
+    /// An <paramref name="observer"/> is told the area, outcome, and duration of every request (F-051).
     /// </summary>
     public static AdoClient Create(
         AdoConnection connection,
@@ -37,7 +38,8 @@ public sealed class AdoClient : IDisposable
         TimeProvider? time = null,
         CircuitBreaker? breaker = null,
         HttpMessageHandler? transport = null,
-        AdoClientHooks? hooks = null)
+        AdoClientHooks? hooks = null,
+        IRequestObserver? observer = null)
     {
         ArgumentNullException.ThrowIfNull(connection);
         options ??= new AdoClientOptions();
@@ -51,6 +53,10 @@ public sealed class AdoClient : IDisposable
         }
         pipeline = new HostAllowlistHandler(connection.BaseUrl, pipeline);
         pipeline = new ResilienceHandler(options, breaker, time, hooks, pipeline);
+        if (observer is not null)
+        {
+            pipeline = new MeasuringHandler(observer, breaker, time, pipeline);
+        }
 
         var http = new HttpClient(pipeline, disposeHandler: true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
         http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
@@ -60,6 +66,22 @@ public sealed class AdoClient : IDisposable
     /// <summary>Projects in a collection, page by page.</summary>
     public IAsyncEnumerable<TeamProject> GetProjectsAsync(string collection, int pageSize, CancellationToken cancellationToken) =>
         GetPagedAsync<TeamProject>($"{Escape(collection)}/_apis/projects", pageSize, cancellationToken);
+
+    /// <summary>A cheap read that shows the collection answers (F-051): Projects - List for one project.</summary>
+    public async Task CheckReachableAsync(string collection, CancellationToken cancellationToken) =>
+        await GetAsync<ListEnvelope<TeamProject>>($"{Escape(collection)}/_apis/projects?{Uri.EscapeDataString("$top")}=1", cancellationToken);
+
+    /// <summary>Projects in one ProjectState, for example createPending (Projects - List stateFilter, F-051).</summary>
+    public async Task<IReadOnlyList<TeamProject>> GetProjectsInStateAsync(string collection, string state, CancellationToken cancellationToken)
+    {
+        var projects = new List<TeamProject>();
+        await foreach (var project in GetPagedAsync<TeamProject>(
+            $"{Escape(collection)}/_apis/projects?stateFilter={Uri.EscapeDataString(state)}", 100, cancellationToken))
+        {
+            projects.Add(project);
+        }
+        return projects;
+    }
 
     /// <summary>Agent pools in a collection.</summary>
     public async Task<IReadOnlyList<AgentPool>> GetPoolsAsync(string collection, CancellationToken cancellationToken) =>

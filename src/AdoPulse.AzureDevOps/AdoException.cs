@@ -56,4 +56,7 @@ public sealed class AdoException : Exception
 
     /// <summary>For <see cref="AdoErrorKind.RateLimited"/>: how long the server asked to wait, when it said.</summary>
     public TimeSpan? RetryAfter { get; }
+
+    /// <summary>Not sent: the circuit breaker was open after repeated failures (F-051).</summary>
+    public bool CircuitOpen { get; init; }
 }

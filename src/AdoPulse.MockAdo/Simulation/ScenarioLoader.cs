@@ -85,6 +85,29 @@ public static class ScenarioLoader
                 NotBlank(errors, $"{path}.projects[{i}]", collection.Projects[i]);
             }
         }
+        for (var i = 0; i < (collection.PendingProjects?.Count ?? 0); i++)
+        {
+            var pending = collection.PendingProjects![i];
+            var at = $"{path}.pendingProjects[{i}]";
+            if (pending is null)
+            {
+                errors.Add($"{at}: must not be null");
+                continue;
+            }
+            NotBlank(errors, $"{at}.name", pending.Name);
+            if (collection.Projects is { } names && names.Contains(pending.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                errors.Add($"{at}.name: '{pending.Name}' is already a wellFormed project in this collection");
+            }
+            if (!PendingProjectScenario.States.Contains(pending.State))
+            {
+                errors.Add($"{at}.state: must be {string.Join(", ", PendingProjectScenario.States)}");
+            }
+            if (pending.HoursAgo is < 0 or > 24 * 365 || double.IsNaN(pending.HoursAgo))
+            {
+                errors.Add($"{at}.hoursAgo: must be between 0 and 8760");
+            }
+        }
         if (NotEmpty(errors, $"{path}.pools", collection.Pools))
         {
             Unique(errors, $"{path}.pools", collection.Pools.Select(pool => pool?.Name));

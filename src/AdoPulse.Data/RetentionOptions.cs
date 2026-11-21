@@ -28,6 +28,9 @@ public sealed class RetentionOptions
     /// <summary>Recently attached files (F-041).</summary>
     public int AttachmentDays { get; set; } = 90;
 
+    /// <summary>Per-minute request totals and platform checks (F-051).</summary>
+    public int PlatformDays { get; set; } = 14;
+
     /// <summary>Rows deleted per statement, so a large purge never locks a table for long.</summary>
     public int BatchSize { get; set; } = 1000;
 }

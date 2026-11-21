@@ -55,6 +55,9 @@ public sealed class CollectorJobsOptions
 
     /// <summary>Work item counts (F-040); every 15 minutes by default.</summary>
     public WorkItemsJobSettings WorkItems { get; set; } = new() { IntervalSeconds = 900 };
+
+    /// <summary>Collector:Jobs:Platform: availability checks, request totals, and pending projects (F-051).</summary>
+    public JobSettings Platform { get; set; } = new() { IntervalSeconds = 60 };
 }
 
 public class JobSettings
@@ -148,7 +151,7 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments), ("Platform", options.Jobs.Platform) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {

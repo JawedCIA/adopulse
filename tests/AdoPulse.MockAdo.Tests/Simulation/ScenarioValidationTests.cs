@@ -81,6 +81,19 @@ public sealed class ScenarioValidationTests
         Assert.Contains(error.Errors, e => e.StartsWith("collections[0].pools[1].agents", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData("{\"name\":\"X\",\"state\":\"wellFormed\",\"hoursAgo\":1}", "state")]
+    [InlineData("{\"name\":\"X\",\"state\":\"new\",\"hoursAgo\":-1}", "hoursAgo")]
+    [InlineData("{\"name\":\"Platform\",\"state\":\"new\",\"hoursAgo\":1}", "name")]
+    public void A_pending_project_needs_a_pending_state_a_time_and_a_name_of_its_own(string project, string field)
+    {
+        var json = TestScenarios.With(s => s["collections"]![0]!["pendingProjects"] = System.Text.Json.Nodes.JsonNode.Parse($"[{project}]"));
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.StartsWith($"collections[0].pendingProjects[0].{field}", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Outcome_rates_must_sum_to_one()
     {

@@ -6,6 +6,7 @@
     {
       "name": "DefaultCollection",
       "projects": ["Platform", "Payments", "Portal"],
+      "pendingProjects": [{ "name": "Migration Sandbox", "state": "createPending", "hoursAgo": 3 }],
       "pools": [
         {
           "name": "Windows",

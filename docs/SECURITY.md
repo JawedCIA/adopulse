@@ -146,6 +146,17 @@ If a UI library needs inline styles, solve it with a nonce or a hash, never by a
 - Compression (F-024) only for the Ops read endpoints under `/api/ops`, with Brotli or gzip for bodies of at least `ResponseCompression:MinimumBytes` (default 1024), switchable with `ResponseCompression:Enabled`. Their bodies carry no secrets and reflect no user input, so compression cannot leak anything through size (the BREACH class of attacks); every other response is sent uncompressed. The same endpoints send a weak ETag and `Cache-Control: private, no-cache`, and answer a matching If-None-Match with 304 only after authorization.
 - The OpenAPI document is not served outside Development (F-024): production gives no map of the API.
 
+### Request measuring (F-051)
+
+For the Platform page, AdoPulse measures its own requests to Azure DevOps. What it keeps, and does not keep:
+
+- Per connection, per minute, per API area (`core`, `distributedtask`, `build`, `wit`, `test`, `git`, `analytics`, or `other`, read from the URL path): how many requests ended each way (success, client error, throttled, server error, timeout, network error, refused by the open circuit breaker), their total and longest duration, and counts in fixed latency buckets.
+- One row per availability check: collection, time, outcome, and duration.
+- The names, states, and last update times of projects stuck being created or deleted, as Projects - List returns them.
+- Never a URL, query string, project or work item name from a request, response body, header, token, or user name. Nothing is logged per request.
+- Kept `Database:Retention:PlatformDays` days (default 14).
+- The availability check is one extra read per collection per minute (Projects - List with `$top=1`), to the connection's own server only. Turn it off with `Collector:Jobs:Platform:Enabled` set to `false`; the page then shows what other jobs' requests measured, without availability.
+
 ### Privacy
 
 - User activity is aggregated by default. Named detail is Admin-only.

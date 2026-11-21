@@ -1718,11 +1718,74 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
 
 ## F-051: Server platform health
-- Status: planned
+- Status: done
 - Phase: 5
 - Acceptance:
-  - [ ] Refine at start
+  - [x] Every request AdoPulse sends to a connection is measured by a handler in the client: its area (`core`, `distributedtask`, `build`, `wit`, `test`, `git`, `analytics`), outcome (success, client error, throttled 429, server error 5xx, timeout, network error, refused by the circuit breaker), and duration; stored as one-minute totals per connection and area with counts per outcome and fixed latency buckets for p50 and p95; never URLs, query text, response bodies, or names; kept `Retention:PlatformDays` days (default 14)
+  - [x] A platform job (`Collector:Jobs:Platform`, every 60 seconds) sends one cheap read per collection (Projects - List, `$top=1`) so availability is measured even when nothing else is collecting, and lists projects in the `new`, `createPending`, and `deleting` states (Projects - List `stateFilter`, api-version 7.0) with their `lastUpdateTime`; skipped for a connection never tested
+  - [x] `GET /api/platform/health?connectionId=&window=1h|24h|7d` (Viewer, ETag) returns availability (share of platform checks that succeeded), last successful contact, the circuit breaker's current state, response-time p50, p95, and max with error rate and throttled count per area and overall, a timeline (5-minute buckets for 1h and 24h, 1-hour for 7d), projects stuck in those states for more than 30 minutes, the last connection test's areas, and an overall status: Down (the last 3 checks failed or the breaker is open), Degraded (over the last 15 minutes availability under 99%, p95 over 2 s, or error rate over 5%), otherwise Up
+  - [x] The Platform page shows tiles (availability, p95 response time, error rate, throttled), an Up / Degraded / Down badge with an animated status icon, a response-time chart with a table view, a per-area table, and the stuck projects; each state with a test (no connection, loading, error, not collected yet, data, stale); axe-clean
+  - [x] The mock lists a project stuck in creation through `stateFilter`; docs/ARCHITECTURE.md, docs/MOCK-ADO.md, and docs/SECURITY.md (what is and is not stored) are updated; with the dev stack and the mock connection the endpoint through the dev proxy reports 100% availability with response times recorded, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::Observe
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::A_successful_read_is_measured_with_its_area_and_how_long_it_took
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::A_request_retried_until_it_worked_is_one_success_timed_from_first_send_to_last_answer
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::A_failed_answer_is_measured_by_what_went_wrong
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::A_wait_longer_than_allowed_is_throttled
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::No_answer_in_time_is_a_timeout
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::A_server_that_cannot_be_reached_is_a_network_error
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::A_request_the_open_circuit_refuses_is_measured_without_being_sent
+  - test: tests/AdoPulse.AzureDevOps.Tests/MeasuringTests.cs::The_area_comes_from_the_path_alone
+  - test: tests/AdoPulse.AzureDevOps.Tests/PlatformClientTests.cs::The_check_asks_for_one_project_only
+  - test: tests/AdoPulse.AzureDevOps.Tests/PlatformClientTests.cs::Projects_in_a_state_are_read_with_the_state_filter
+  - test: tests/AdoPulse.AzureDevOps.Tests/PlatformClientTests.cs::The_mocks_project_stuck_in_creation_comes_with_its_state_and_last_update
+  - test: tests/AdoPulse.Data.Tests/PlatformStorageTests.cs::Minutes_checks_and_pending_projects_round_trip
+  - test: tests/AdoPulse.Data.Tests/PlatformStorageTests.cs::A_minute_is_stored_once_per_connection_and_area
+  - test: tests/AdoPulse.Data.Tests/PlatformStorageTests.cs::Retention_removes_minutes_and_checks_older_than_their_window_which_defaults_to_14_days
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::Observations_add_up_per_minute_and_area_with_latency_buckets_and_only_finished_minutes_are_taken
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::Each_run_checks_the_collection_once_and_records_how_it_went
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::A_failed_check_is_recorded_and_the_run_still_succeeds
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::A_check_the_open_circuit_refuses_is_recorded_as_such
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::Projects_being_created_or_deleted_are_listed_and_replaced_each_run
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::Pending_projects_are_kept_when_the_server_cannot_be_read
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::Finished_minutes_are_saved_and_a_minute_seen_again_is_merged_into_its_row
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::A_connection_never_tested_is_skipped
+  - test: tests/AdoPulse.Collector.Tests/PlatformJobTests.cs::Is_registered_every_60_seconds_by_default_with_its_own_settings
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::Up_with_availability_last_contact_and_percentiles_from_the_latency_buckets
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::Down_when_the_last_three_checks_failed
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::Down_when_the_circuit_breaker_is_open
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::Degraded_when_the_last_15_minutes_fall_short
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::Two_good_checks_after_a_failure_are_not_down
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::The_timeline_has_one_point_per_bucket_ending_now
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::Projects_stuck_for_more_than_30_minutes_are_listed
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::A_connection_never_checked_is_unknown_with_nothing_measured
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::Bad_input_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Platform/PlatformHealthEndpointTests.cs::An_unknown_connection_is_404_anonymous_is_refused_and_viewers_get_an_etag
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::Viewers_see_each_job_for_each_profile_and_collection
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Pending_projects_appear_only_through_their_state_filter_or_all
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::State_filter_selects_projects_by_state
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::A_pending_project_needs_a_pending_state_a_time_and_a_name_of_its_own
+  - test: web/src/features/platform/platform-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/platform/platform-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/platform/platform-page.test.tsx::shows a loading state while the health loads
+  - test: web/src/features/platform/platform-page.test.tsx::offers a retry when the health fails to load, and never claims the server is up
+  - test: web/src/features/platform/platform-page.test.tsx::says when the server has not been checked yet
+  - test: web/src/features/platform/platform-page.test.tsx::shows the %s status as a word with an icon and its reasons
+  - test: web/src/features/platform/platform-page.test.tsx::summarizes availability, response time, errors, and throttling
+  - test: web/src/features/platform/platform-page.test.tsx::draws response time with a label, and as a table on request
+  - test: web/src/features/platform/platform-page.test.tsx::lists each API area and the projects stuck being created or deleted
+  - test: web/src/features/platform/platform-page.test.tsx::says so when no project is stuck
+  - test: web/src/features/platform/platform-page.test.tsx::keeps the window in the address and ignores one the endpoint would refuse
+  - test: web/src/features/platform/platform-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/platform/platform-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/features/platform/response-chart-options.test.ts::draws p50 and p95 lines with a gap where nothing was sent
+  - test: web/src/features/platform/response-chart-options.test.ts::draws its tooltip inside the chart, not as injected HTML
+  - test: web/src/features/platform/response-chart-options.test.ts::writes durations, shares, and area names for people
+  - test: web/src/app/a11y.test.tsx::%s has no serious or critical axe violations
+  - test: tests/devenv/dev-stack-check.sh::test_platform_health_is_up_with_response_times
+  - manual: the user reviewed /platform on the large scenario (Up, availability 100%, p50 69 ms and p95 233 ms, seven API areas, Migration Sandbox stuck in createPending, the last connection test) and approved closing it
+- Notes: Refined and approved 2026-11-21. Learn documents no health endpoint for Azure DevOps Server 7.0: Status - Health covers the cloud service only (status.dev.azure.com, an outside host AdoPulse never calls), and Project Collections has no 7.0 page. Server internals (CPU, database, job queues) have no documented REST API, so health is measured from how the server answers AdoPulse's own requests. Resource Usage - Get (7.0-preview.2) is left out: four counts that mostly repeat the Agents page. Errors are rare against the mock until F-015 (mock failure injection); tests cover them with fake servers. Built 2026-11-21. Measuring is an outermost client handler reporting to an IRequestObserver (no URL leaves it but the area name); a refusal by the open circuit is flagged on AdoException (CircuitOpen) rather than a new error kind, so existing behaviour is unchanged. The breaker state on the page comes from the latest stored check, so it is right when the collector runs in its own process. Mutation check: 34 of 34 caught after six tests were strengthened and one unneeded guard (saving minutes from the first collection only) was removed. Security review: no findings (one extra read per collection per minute, to the profile's own host only; no URL, query, body, header, or name stored or logged; LINQ only; Viewer endpoint; names rendered as text; no new dependencies). Seen in the preview: with the large scenario the scheduler's four run slots are often busy, so a due platform check can wait its turn and the next one is skipped (overlapSkips); checks then come less often than the interval. On the large scenario: 622 requests in the first minutes, p50 69 ms, p95 233 ms, 7 of 7 areas, Up, Migration Sandbox listed as stuck.
 
 ## F-060: Trends and DORA metrics
 - Status: planned

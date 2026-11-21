@@ -27,6 +27,7 @@ export Collector__Jobs__WorkItems__IntervalSeconds=20
 export Collector__Jobs__Tests__IntervalSeconds=20
 # F-041: the attachments job runs often here too, so attachments the mock adds are read in time.
 export Collector__Jobs__Attachments__IntervalSeconds=20
+export Collector__Jobs__Platform__IntervalSeconds=10
 # A known mock admin key lets checks move the simulated time on (F-032).
 export MOCK_ADMIN_KEY="local-admin-check-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' 
 ')"
@@ -261,6 +262,21 @@ test_attachments_with_a_name_that_hides_their_content_are_flagged() {
   return 1
 }
 
+# F-051: the platform job checks the mock, request times are recorded, and the mock's project stuck in creation shows.
+test_platform_health_is_up_with_response_times() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 150); do
+    body="$(api -fsS "$WEB/api/platform/health?connectionId=$CONNECTION_ID&window=1h")" || return 1
+    if echo "$body" | grep -q '"availability":1[,.]' && echo "$body" | grep -q '"p95Ms":[0-9]'       && echo "$body" | grep -q '"name":"Migration Sandbox","state":"createPending"'; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     platform health: ${body:0:400}"
+  return 1
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -321,6 +337,7 @@ check test_test_pass_rate_and_flaky_tests
 check test_pull_requests_open_and_completed
 check test_recent_attachments_include_a_test_case
 check test_attachments_with_a_name_that_hides_their_content_are_flagged
+check test_platform_health_is_up_with_response_times
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

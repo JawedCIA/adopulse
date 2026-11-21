@@ -50,6 +50,12 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<AttachmentScan> AttachmentScans => Set<AttachmentScan>();
 
+    public DbSet<PlatformMinute> PlatformMinutes => Set<PlatformMinute>();
+
+    public DbSet<PlatformCheck> PlatformChecks => Set<PlatformCheck>();
+
+    public DbSet<PendingProject> PendingProjects => Set<PendingProject>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -279,6 +285,40 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             attachment.HasIndex(a => new { a.ProfileId, a.Collection, a.AttachmentKey }).IsUnique();
             attachment.HasIndex(a => new { a.ProfileId, a.Collection, a.AttachedDate });
             attachment.HasIndex(a => a.AttachedDate);
+        });
+
+        modelBuilder.Entity<PlatformMinute>(minute =>
+        {
+            minute.Property(m => m.Area).HasMaxLength(32);
+            // The latency buckets as a short comma-separated list of counts.
+            minute.Property(m => m.Latency).HasMaxLength(128).HasConversion(
+                buckets => string.Join(',', buckets),
+                text => text.Split(',', StringSplitOptions.None).Select(int.Parse).ToArray(),
+                new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<int[]>(
+                    (left, right) => left!.SequenceEqual(right!),
+                    buckets => buckets.Aggregate(0, (hash, count) => HashCode.Combine(hash, count)),
+                    buckets => buckets.ToArray()));
+            minute.Ignore(m => m.Sent);
+            minute.HasIndex(m => new { m.ProfileId, m.Minute, m.Area }).IsUnique();
+            minute.HasIndex(m => m.Minute);
+        });
+
+        modelBuilder.Entity<PlatformCheck>(check =>
+        {
+            check.Property(c => c.Collection).HasMaxLength(256);
+            check.Property(c => c.Outcome).HasMaxLength(32);
+            check.Ignore(c => c.Succeeded);
+            check.HasIndex(c => new { c.ProfileId, c.CheckedAt });
+            check.HasIndex(c => c.CheckedAt);
+        });
+
+        modelBuilder.Entity<PendingProject>(project =>
+        {
+            project.Property(p => p.Collection).HasMaxLength(256);
+            project.Property(p => p.ProjectId).HasMaxLength(64);
+            project.Property(p => p.Name).HasMaxLength(256);
+            project.Property(p => p.State).HasMaxLength(32);
+            project.HasIndex(p => new { p.ProfileId, p.Collection, p.ProjectId }).IsUnique();
         });
 
         modelBuilder.Entity<AttachmentScan>(scan =>

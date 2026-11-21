@@ -49,6 +49,7 @@ public static class ApiHost
         services.AddScoped<AdoPulse.Api.Insights.TestQueries>();
         services.AddScoped<AdoPulse.Api.Insights.PullRequestQueries>();
         services.AddScoped<AdoPulse.Api.Insights.AttachmentQueries>();
+        services.AddScoped<AdoPulse.Api.Platform.PlatformQueries>();
         services.AddOptions<ResponseCompressionSettings>()
             .Bind(configuration.GetSection(ResponseCompressionSettings.SectionName))
             .Validate(settings => settings.MinimumBytes >= 0, "ResponseCompression:MinimumBytes must be 0 or more.")
@@ -90,10 +91,11 @@ public static class ApiHost
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseAuthorization();
-        // ETags and compression for the read-only dashboard endpoints only (Ops, F-024; Insights, F-040), after authorization.
+        // ETags and compression for the read-only dashboard endpoints only (Ops, F-024; Insights, F-040; Platform, F-051), after authorization.
         app.UseWhen(
             context => context.Request.Path.StartsWithSegments("/api/ops", StringComparison.OrdinalIgnoreCase)
-                || context.Request.Path.StartsWithSegments("/api/insights", StringComparison.OrdinalIgnoreCase),
+                || context.Request.Path.StartsWithSegments("/api/insights", StringComparison.OrdinalIgnoreCase)
+                || context.Request.Path.StartsWithSegments("/api/platform", StringComparison.OrdinalIgnoreCase),
             ops => ops.UseMiddleware<OpsResponseMiddleware>());
         app.UsePasswordChangeGate();
 
@@ -103,6 +105,7 @@ public static class ApiHost
         app.MapCollectorEndpoints();
         app.MapOpsEndpoints();
         app.MapInsightsEndpoints();
+        AdoPulse.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app);
         if (app.Environment.IsDevelopment())
         {
             // Served for reference in Development only, and only to signed-in users; never in production.

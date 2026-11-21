@@ -720,6 +720,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platform/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How the Azure DevOps server answers AdoPulse: an up, degraded, or down status with reasons, availability, response times and errors per API area, a timeline, and projects stuck being created or deleted.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetPlatformHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1462,6 +1482,85 @@ export interface components {
             /** Format: double */
             passRate: null | number;
         };
+        PlatformAreaHealth: {
+            area: string;
+            /** Format: int32 */
+            requests: number;
+            /** Format: int32 */
+            errors: number;
+            /** Format: double */
+            errorRate: number;
+            /** Format: int32 */
+            throttled: number;
+            /** Format: int32 */
+            circuitOpen: number;
+            /** Format: int32 */
+            p50Ms: null | number;
+            /** Format: int32 */
+            p95Ms: null | number;
+            /** Format: int64 */
+            maxMs: null | number;
+        };
+        PlatformHealthResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            window: string;
+            status: string;
+            reasons: string[];
+            /** Format: double */
+            availability: null | number;
+            /** Format: int32 */
+            checks: number;
+            /** Format: int32 */
+            failedChecks: number;
+            /** Format: date-time */
+            lastContact: null | string;
+            breaker: string;
+            overall: components["schemas"]["PlatformTotals"];
+            areas: components["schemas"]["PlatformAreaHealth"][];
+            timeline: components["schemas"]["PlatformPoint"][];
+            stuckProjects: components["schemas"]["StuckProject"][];
+            /** Format: date-time */
+            probedAt: null | string;
+            probeAreas: components["schemas"]["PlatformProbeArea"][];
+        };
+        PlatformPoint: {
+            /** Format: date-time */
+            start: string;
+            /** Format: int32 */
+            requests: number;
+            /** Format: int32 */
+            errors: number;
+            /** Format: int32 */
+            p50Ms: null | number;
+            /** Format: int32 */
+            p95Ms: null | number;
+            /** Format: double */
+            availability: null | number;
+        };
+        PlatformProbeArea: {
+            area: string;
+            status: string;
+        };
+        PlatformTotals: {
+            /** Format: int32 */
+            requests: number;
+            /** Format: int32 */
+            errors: number;
+            /** Format: double */
+            errorRate: number;
+            /** Format: int32 */
+            throttled: number;
+            /** Format: int32 */
+            circuitOpen: number;
+            /** Format: int32 */
+            p50Ms: null | number;
+            /** Format: int32 */
+            p95Ms: null | number;
+            /** Format: int64 */
+            maxMs: null | number;
+        };
         PooledAgentSummary: {
             collection: string;
             /** Format: int32 */
@@ -1639,6 +1738,13 @@ export interface components {
             category: string;
             /** Format: int32 */
             count: number;
+        };
+        StuckProject: {
+            collection: string;
+            name: string;
+            state: string;
+            /** Format: date-time */
+            lastUpdateTime: string;
         };
         TestPipelineChoice: {
             project: string;
@@ -2584,6 +2690,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPlatformHealth: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformHealthResponse"];
                 };
             };
             /** @description Bad Request */

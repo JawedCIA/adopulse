@@ -8,7 +8,8 @@ namespace AdoPulse.MockAdo.Routes;
 /// <summary>Projects (core area, api-version 7.0).</summary>
 public static class ProjectRoutes
 {
-    // ProjectState values from the Learn definition. Every simulated project is wellFormed.
+    // ProjectState values from the Learn definition. Simulated projects are wellFormed; a scenario's pending
+    // projects (F-051) are listed only through stateFilter, by their own state or all.
     private static readonly string[] _projectStates =
         ["deleting", "new", "wellFormed", "createPending", "all", "unchanged", "deleted"];
 
@@ -34,13 +35,14 @@ public static class ProjectRoutes
             }
 
             var baseUrl = $"{request.Scheme}://{request.Host}{request.PathBase}";
-            var projects = state is "wellFormed" or "all"
-                ? DistributedTaskRoutes.Collection(engine, collection).Projects
-                    .Skip(skip)
-                    .Select(project => AdoMapper.Project(project, baseUrl, collection))
-                    .ToList()
+            var current = DistributedTaskRoutes.Collection(engine, collection);
+            var wellFormed = state is "wellFormed" or "all"
+                ? current.Projects.Select(project => AdoMapper.Project(project, baseUrl, collection))
                 : [];
-            return ListResult.Page(context, projects);
+            var pending = current.Settings.PendingProjects
+                .Where(project => state == "all" || project.State == state)
+                .Select(project => AdoMapper.PendingProject(project, baseUrl, collection, engine.Current.Now));
+            return ListResult.Page(context, [.. wellFormed.Concat(pending).Skip(skip)]);
         });
 
         return collectionApis;

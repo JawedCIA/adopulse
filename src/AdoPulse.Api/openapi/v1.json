@@ -1383,6 +1383,77 @@
         }
       }
     },
+    "/api/platform/health": {
+      "get": {
+        "tags": [
+          "Platform"
+        ],
+        "summary": "How the Azure DevOps server answers AdoPulse: an up, degraded, or down status with reasons, availability, response times and errors per API area, a timeline, and projects stuck being created or deleted.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetPlatformHealth",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformHealthResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -3070,6 +3141,287 @@
           }
         }
       },
+      "PlatformAreaHealth": {
+        "required": [
+          "area",
+          "requests",
+          "errors",
+          "errorRate",
+          "throttled",
+          "circuitOpen",
+          "p50Ms",
+          "p95Ms",
+          "maxMs"
+        ],
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errors": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errorRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "throttled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "circuitOpen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "p50Ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "p95Ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "PlatformHealthResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "window",
+          "status",
+          "reasons",
+          "availability",
+          "checks",
+          "failedChecks",
+          "lastContact",
+          "breaker",
+          "overall",
+          "areas",
+          "timeline",
+          "stuckProjects",
+          "probedAt",
+          "probeAreas"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "window": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "availability": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "checks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failedChecks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastContact": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "breaker": {
+            "type": "string"
+          },
+          "overall": {
+            "$ref": "#/components/schemas/PlatformTotals"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformAreaHealth"
+            }
+          },
+          "timeline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformPoint"
+            }
+          },
+          "stuckProjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StuckProject"
+            }
+          },
+          "probedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "probeAreas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformProbeArea"
+            }
+          }
+        }
+      },
+      "PlatformPoint": {
+        "required": [
+          "start",
+          "requests",
+          "errors",
+          "p50Ms",
+          "p95Ms",
+          "availability"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errors": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "p50Ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "p95Ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "availability": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "PlatformProbeArea": {
+        "required": [
+          "area",
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformTotals": {
+        "required": [
+          "requests",
+          "errors",
+          "errorRate",
+          "throttled",
+          "circuitOpen",
+          "p50Ms",
+          "p95Ms",
+          "maxMs"
+        ],
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errors": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "errorRate": {
+            "type": "number",
+            "format": "double"
+          },
+          "throttled": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "circuitOpen": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "p50Ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "p95Ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "maxMs": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "PooledAgentSummary": {
         "required": [
           "collection",
@@ -3753,6 +4105,30 @@
           }
         }
       },
+      "StuckProject": {
+        "required": [
+          "collection",
+          "name",
+          "state",
+          "lastUpdateTime"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "lastUpdateTime": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "TestPipelineChoice": {
         "required": [
           "project",
@@ -4212,6 +4588,9 @@
     },
     {
       "name": "Insights"
+    },
+    {
+      "name": "Platform"
     }
   ]
 }

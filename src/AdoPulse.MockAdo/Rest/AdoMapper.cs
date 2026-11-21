@@ -20,6 +20,16 @@ public static class AdoMapper
             project.Revision, "private", project.CreatedOn);
     }
 
+    /// <summary>A scenario's pending project (F-051): an id stable for its collection and name, last updated hoursAgo before now.</summary>
+    public static TeamProjectReference PendingProject(PendingProjectScenario project, string baseUrl, string collection, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes($"{collection}/{project.Name}"));
+        var id = new Guid(hash.AsSpan(0, 16));
+        return new(id, project.Name, Description: null, $"{baseUrl}/{Uri.EscapeDataString(collection)}/_apis/projects/{id}", project.State,
+            Revision: 1, "private", now.AddHours(-project.HoursAgo));
+    }
+
     public static TaskAgentPool Pool(PoolState pool)
     {
         ArgumentNullException.ThrowIfNull(pool);

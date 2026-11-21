@@ -36,15 +36,37 @@ public sealed class ProjectsTests : AdoApiTestBase
 
     [Theory]
     [InlineData("wellFormed", 3)]
-    [InlineData("all", 3)]
+    [InlineData("all", 4)]
+    [InlineData("createPending", 1)]
     [InlineData("WELLFORMED", 3)]
     [InlineData("deleted", 0)]
     [InlineData("new", 0)]
+    // The default scenario has three wellFormed projects and one stuck in createPending (F-051).
     public async Task State_filter_selects_projects_by_state(string state, int expected)
     {
         var projects = Values(await GetJsonAsync($"{Collection}/projects?stateFilter={state}"));
 
         Assert.Equal(expected, projects.Length);
+    }
+
+    [Fact]
+    public async Task Pending_projects_appear_only_through_their_state_filter_or_all()
+    {
+        LoadScenario(json => json["collections"]![0]!["pendingProjects"] = System.Text.Json.Nodes.JsonNode.Parse(
+            "[{\"name\":\"Migration Sandbox\",\"state\":\"createPending\",\"hoursAgo\":3},{\"name\":\"Old Tools\",\"state\":\"deleting\",\"hoursAgo\":0.25}]"));
+
+        var pending = Values(await GetJsonAsync($"{Collection}/projects?stateFilter=createPending"));
+        var deleting = Values(await GetJsonAsync($"{Collection}/projects?stateFilter=deleting"));
+        var all = Values(await GetJsonAsync($"{Collection}/projects?stateFilter=all"));
+        var normal = Values(await GetJsonAsync($"{Collection}/projects"));
+
+        var sandbox = Assert.Single(pending);
+        Assert.Equal(("Migration Sandbox", "createPending"), (sandbox.GetProperty("name").GetString(), sandbox.GetProperty("state").GetString()));
+        Assert.Equal(Engine.Current.Now.AddHours(-3), sandbox.GetProperty("lastUpdateTime").GetDateTimeOffset());
+        Assert.Equal(["Old Tools"], deleting.Select(p => p.GetProperty("name").GetString()));
+        Assert.Equal(4, all.Length);
+        Assert.Equal(["Platform", "Payments"], normal.Select(p => p.GetProperty("name").GetString()));
+        Assert.Equal(sandbox.GetProperty("id").GetString(), Values(await GetJsonAsync($"{Collection}/projects?stateFilter=createPending"))[0].GetProperty("id").GetString());
     }
 
     [Theory]
