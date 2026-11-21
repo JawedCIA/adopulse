@@ -1454,6 +1454,162 @@
         }
       }
     },
+    "/api/usage": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "How many people were active (changed work items, requested builds, opened pull requests, pushed code): in the last 24 hours, 7 days, and 30 days, per day, per kind, and the busiest hour. Counts only.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetUsage",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/admin/usage/people": {
+      "get": {
+        "tags": [
+          "Usage"
+        ],
+        "summary": "Admin only: each person active in the window, busiest first, with actions per kind and when last active, and the link to the server's own activity log.",
+        "description": "Requires the Admin role.",
+        "operationId": "GetUsagePeople",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsagePeopleResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -4302,6 +4458,222 @@
           }
         }
       },
+      "UsageActions": {
+        "required": [
+          "workItem",
+          "build",
+          "pullRequest",
+          "push"
+        ],
+        "type": "object",
+        "properties": {
+          "workItem": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "build": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pullRequest": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "push": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UsageDay": {
+        "required": [
+          "date",
+          "people"
+        ],
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UsageHour": {
+        "required": [
+          "start",
+          "people",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "actions": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UsageKind": {
+        "required": [
+          "kind",
+          "people",
+          "actions"
+        ],
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "actions": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UsagePeopleResponse": {
+        "required": [
+          "connectionId",
+          "window",
+          "people",
+          "truncated",
+          "activityLogUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "window": {
+            "type": "string"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsagePerson"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          },
+          "activityLogUrl": {
+            "type": "string"
+          }
+        }
+      },
+      "UsagePerson": {
+        "required": [
+          "displayName",
+          "account",
+          "actions",
+          "byKind",
+          "lastActive"
+        ],
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "byKind": {
+            "$ref": "#/components/schemas/UsageActions"
+          },
+          "lastActive": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "UsageResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "window",
+          "activeLast24Hours",
+          "activeLast7Days",
+          "activeLast30Days",
+          "days",
+          "kinds",
+          "busiestHour",
+          "projects"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "window": {
+            "type": "string"
+          },
+          "activeLast24Hours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeLast7Days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeLast30Days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            }
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UsageKind"
+            }
+          },
+          "busiestHour": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UsageHour"
+              }
+            ]
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "UserCreateRequest": {
         "required": [
           "username",
@@ -4591,6 +4963,9 @@
     },
     {
       "name": "Platform"
+    },
+    {
+      "name": "Usage"
     }
   ]
 }

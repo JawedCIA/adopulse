@@ -14,6 +14,7 @@ public static class WorkItemFields
     public const string CreatedDate = "System.CreatedDate";
     public const string ChangedDate = "System.ChangedDate";
     public const string AttachedFileCount = "System.AttachedFileCount";
+    public const string ChangedBy = "System.ChangedBy";
 
     public static IReadOnlyList<WorkItemField> All { get; } =
     [
@@ -28,6 +29,8 @@ public static class WorkItemFields
         new(Rev, "Rev", WiqlFieldKind.WholeNumber, InWiql: false),
         new(AreaPath, "Area Path", WiqlFieldKind.Text, InWiql: false),
         new(IterationPath, "Iteration Path", WiqlFieldKind.Text, InWiql: false),
+        // F-050: sent only when asked for by fields; an identity, so not selectable or filterable in WIQL here.
+        new(ChangedBy, "Changed By", WiqlFieldKind.Text, InWiql: false),
     ];
 
     /// <summary>Fields a WHERE clause may filter on: the documented subset in docs/MOCK-ADO.md.</summary>

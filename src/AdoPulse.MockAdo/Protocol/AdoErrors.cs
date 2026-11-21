@@ -37,6 +37,11 @@ public static class AdoErrors
         $"The attachment '{id}' was not found.",
         "PlaceholderAttachmentNotFound");
 
+    public static IResult RepositoryNotFound(string repository) => Result(
+        StatusCodes.Status404NotFound,
+        $"The repository '{repository}' was not found.",
+        "PlaceholderRepositoryNotFound");
+
     public static IResult PullRequestNotFound(string pullRequestId) => Result(
         StatusCodes.Status404NotFound,
         $"The pull request '{pullRequestId}' was not found.",

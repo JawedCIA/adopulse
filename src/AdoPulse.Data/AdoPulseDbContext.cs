@@ -56,6 +56,10 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<PendingProject> PendingProjects => Set<PendingProject>();
 
+    public DbSet<UserActivity> UserActivities => Set<UserActivity>();
+
+    public DbSet<UsageScan> UsageScans => Set<UsageScan>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -319,6 +323,27 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             project.Property(p => p.Name).HasMaxLength(256);
             project.Property(p => p.State).HasMaxLength(32);
             project.HasIndex(p => new { p.ProfileId, p.Collection, p.ProjectId }).IsUnique();
+        });
+
+        modelBuilder.Entity<UserActivity>(activity =>
+        {
+            activity.Property(a => a.Collection).HasMaxLength(256);
+            activity.Property(a => a.Project).HasMaxLength(256);
+            activity.Property(a => a.Kind).HasMaxLength(32);
+            activity.Property(a => a.PersonId).HasMaxLength(64);
+            activity.Property(a => a.DisplayName).HasMaxLength(256);
+            activity.Property(a => a.Account).HasMaxLength(256);
+            activity.HasIndex(a => new { a.ProfileId, a.Collection, a.Project, a.Hour, a.Kind, a.PersonId }).IsUnique();
+            activity.HasIndex(a => new { a.ProfileId, a.Hour });
+            activity.HasIndex(a => a.Hour);
+        });
+
+        modelBuilder.Entity<UsageScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.Project).HasMaxLength(256);
+            scan.Property(s => s.Kind).HasMaxLength(32);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Project, s.Kind }).IsUnique();
         });
 
         modelBuilder.Entity<AttachmentScan>(scan =>

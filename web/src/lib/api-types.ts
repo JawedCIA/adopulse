@@ -740,6 +740,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many people were active (changed work items, requested builds, opened pull requests, pushed code): in the last 24 hours, 7 days, and 30 days, per day, per kind, and the busiest hour. Counts only.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/usage/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin only: each person active in the window, busiest first, with actions per kind and when last active, and the link to the server's own activity log.
+         * @description Requires the Admin role.
+         */
+        get: operations["GetUsagePeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1792,6 +1832,69 @@ export interface components {
             categories: components["schemas"]["CategoryCount"][];
             states: components["schemas"]["StateCount"][];
         };
+        UsageActions: {
+            /** Format: int32 */
+            workItem: number;
+            /** Format: int32 */
+            build: number;
+            /** Format: int32 */
+            pullRequest: number;
+            /** Format: int32 */
+            push: number;
+        };
+        UsageDay: {
+            date: string;
+            /** Format: int32 */
+            people: number;
+        };
+        UsageHour: {
+            /** Format: date-time */
+            start: string;
+            /** Format: int32 */
+            people: number;
+            /** Format: int32 */
+            actions: number;
+        };
+        UsageKind: {
+            kind: string;
+            /** Format: int32 */
+            people: number;
+            /** Format: int32 */
+            actions: number;
+        };
+        UsagePeopleResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            window: string;
+            people: components["schemas"]["UsagePerson"][];
+            truncated: boolean;
+            activityLogUrl: string;
+        };
+        UsagePerson: {
+            displayName: string;
+            account: string;
+            /** Format: int32 */
+            actions: number;
+            byKind: components["schemas"]["UsageActions"];
+            /** Format: date-time */
+            lastActive: string;
+        };
+        UsageResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            window: string;
+            /** Format: int32 */
+            activeLast24Hours: number;
+            /** Format: int32 */
+            activeLast7Days: number;
+            /** Format: int32 */
+            activeLast30Days: number;
+            days: components["schemas"]["UsageDay"][];
+            kinds: components["schemas"]["UsageKind"][];
+            busiestHour: null | components["schemas"]["UsageHour"];
+            projects: string[];
+        };
         UserCreateRequest: {
             username: null | string;
             role: null | string;
@@ -2746,6 +2849,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlatformHealthResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetUsage: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetUsagePeople: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsagePeopleResponse"];
                 };
             };
             /** @description Bad Request */

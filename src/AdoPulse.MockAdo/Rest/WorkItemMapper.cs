@@ -41,12 +41,18 @@ public static class WorkItemMapper
     }
 
     /// <param name="apis">The collection's API root, <c>{base}/{collection}/_apis</c>.</param>
-    public static WorkItem WorkItem(string apis, WorkItemState item, IReadOnlyList<WorkItemField> fields, bool relations, bool links)
+    /// <param name="users">The collection's users, for <c>System.ChangedBy</c> (F-050): the last revision's author.</param>
+    public static WorkItem WorkItem(
+        string apis, WorkItemState item, IReadOnlyList<WorkItemField> fields, bool relations, bool links, IReadOnlyList<WorkItemUser> users)
     {
         ArgumentNullException.ThrowIfNull(item);
         ArgumentNullException.ThrowIfNull(fields);
+        ArgumentNullException.ThrowIfNull(users);
 
-        var values = fields.ToDictionary(field => field.ReferenceName, field => WorkItemValues.Get(item, field), StringComparer.Ordinal);
+        var values = fields.ToDictionary(
+            field => field.ReferenceName,
+            field => field.ReferenceName == WorkItemFields.ChangedBy ? Identity(apis, users[item.Revisions[^1].UserIndex]) : WorkItemValues.Get(item, field),
+            StringComparer.Ordinal);
         var url = WorkItemUrl(apis, item.Id);
         var attachedFiles = relations
             ? item.Revisions.Where(revision => revision.Attachment is not null).Select(revision => Attachment(apis, revision)).ToList()
@@ -60,6 +66,13 @@ public static class WorkItemMapper
             : null;
         // The mock leaves relations out when there are none (open question), like other empty optional properties.
         return new WorkItem(item.Id, item.Rev, values, attachedFiles is { Count: > 0 } ? attachedFiles : null, referenceLinks, url);
+    }
+
+    /// <summary>A user as an identity, as revisedBy and System.ChangedBy carry it.</summary>
+    public static IdentityReference Identity(string apis, WorkItemUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return new IdentityReference(user.DisplayName, $"{apis}/Identities/{user.Id}", user.Id, user.UniqueName);
     }
 
     /// <summary>One update per revision: what changed, who changed it, and until when the revision stood.</summary>
@@ -80,7 +93,7 @@ public static class WorkItemMapper
             var user = users[revision.UserIndex];
             updates.Add(new WorkItemUpdate(
                 index + 1, item.Id, revision.Rev,
-                new IdentityReference(user.DisplayName, $"{apis}/Identities/{user.Id}", user.Id, user.UniqueName),
+                Identity(apis, user),
                 revisedDate, fields, relations,
                 string.Create(CultureInfo.InvariantCulture, $"{ProjectApis(apis, item)}/wit/workItems/{item.Id}/updates/{index + 1}")));
         }

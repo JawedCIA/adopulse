@@ -14,6 +14,9 @@ public static class GitRoutes
 {
     public const int DefaultTop = 101;
 
+    /// <summary>Pushes per page when $top is not given: Learn states no default (open question).</summary>
+    public const int DefaultPushTop = 100;
+
     private static readonly string[] _statuses = ["notSet", "active", "abandoned", "completed", "all"];
 
     public static RouteGroupBuilder MapGitRoutes(this RouteGroupBuilder projectApis)
@@ -26,6 +29,9 @@ public static class GitRoutes
             return Results.Json(new ListEnvelope<GitRepository>(repositories.Count, repositories));
         });
         projectApis.MapGet("/git/pullrequests", (string collection, HttpContext context, SimulationEngine engine) => PullRequests(context, collection, engine));
+        // Pushes - List (F-050; Learn: GET {collection}/{project}/_apis/git/repositories/{repositoryId}/pushes), newest first.
+        projectApis.MapGet("/git/repositories/{repositoryId}/pushes", (string collection, string repositoryId, HttpContext context, SimulationEngine engine) =>
+            Pushes(context, collection, repositoryId, engine));
         // Get Pull Request By Id (Learn: GET {collection}/{project}/_apis/git/pullrequests/{pullRequestId}).
         projectApis.MapGet("/git/pullrequests/{pullRequestId}", (string collection, string pullRequestId, HttpContext context, SimulationEngine engine) =>
         {
@@ -36,6 +42,49 @@ public static class GitRoutes
             return view is null ? AdoErrors.PullRequestNotFound(pullRequestId) : Results.Json(Map(view, baseUrl, collection));
         });
         return projectApis;
+    }
+
+    private static IResult Pushes(HttpContext context, string collection, string repositoryId, SimulationEngine engine)
+    {
+        var query = context.Request.Query;
+        if (!TryCount(query["$top"].ToString(), DefaultPushTop, out var top) || !TryCount(query["$skip"].ToString(), 0, out var skip))
+        {
+            return AdoErrors.InvalidParameter("$top and $skip must be whole numbers of at least 0.");
+        }
+        if (!TryDate(query["searchCriteria.fromDate"].ToString(), out var from) || !TryDate(query["searchCriteria.toDate"].ToString(), out var to))
+        {
+            return AdoErrors.InvalidParameter("searchCriteria.fromDate and searchCriteria.toDate must be dates.");
+        }
+        var (state, target, project, baseUrl) = Scope(context, collection, engine);
+        var repository = PullRequestCatalog.Repositories(project).FirstOrDefault(candidate =>
+            candidate.Id.ToString().Equals(repositoryId, StringComparison.OrdinalIgnoreCase) || candidate.Name.Equals(repositoryId, StringComparison.OrdinalIgnoreCase));
+        if (repository is null)
+        {
+            return AdoErrors.RepositoryNotFound(repositoryId);
+        }
+        var mapped = Repository(repository, baseUrl, collection);
+        var pushes = PushCatalog.AsOf(state, target)
+            .Where(push => push.Repository.Id == repository.Id && (from is null || push.Date >= from) && (to is null || push.Date <= to))
+            .Skip(skip).Take(top)
+            .Select(push => new GitPush(push.Id, push.Date, Identity(push.User, baseUrl, collection), mapped,
+                string.Create(CultureInfo.InvariantCulture, $"{mapped.Url}/pushes/{push.Id}")))
+            .ToList();
+        return Results.Json(new ListEnvelope<GitPush>(pushes.Count, pushes));
+    }
+
+    private static bool TryDate(string text, out DateTimeOffset? value)
+    {
+        value = null;
+        if (text.Length == 0)
+        {
+            return true;
+        }
+        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+        {
+            value = parsed;
+            return true;
+        }
+        return false;
     }
 
     private static IResult PullRequests(HttpContext context, string collection, SimulationEngine engine)
@@ -89,11 +138,10 @@ public static class GitRoutes
             "refs/heads/main", 1_048_576L * (1 + (repository.Name.Length % 7)), web, web, IsDisabled: false, IsFork: false);
     }
 
-    private static IdentityRef Identity(int user, string baseUrl, string collection)
+    public static IdentityRef Identity(int user, string baseUrl, string collection)
     {
-        var id = new Guid(user, 0, 0, [0x70, 0x72, 0, 0, 0, 0, 0, 0]).ToString();
-        return new IdentityRef(id, string.Create(CultureInfo.InvariantCulture, $"Mock User {user:00}"),
-            string.Create(CultureInfo.InvariantCulture, $"MOCK\\user{user:00}"), $"{baseUrl}/{Uri.EscapeDataString(collection)}/_apis/Identities/{id}");
+        var id = MockIdentity.Id(user);
+        return new IdentityRef(id.ToString(), MockIdentity.DisplayName(user), MockIdentity.UniqueName(user), MockIdentity.Url(baseUrl, collection, id));
     }
 
     private static bool TryCount(string text, int fallback, out int value)

@@ -67,13 +67,13 @@ public sealed class CollectorApiTests : IDisposable
         var status = await StatusAsync(viewer);
 
         var jobs = status.EnumerateArray().ToList();
-        Assert.Equal(["agents", "attachments", "builds", "platform", "pullRequests", "queue", "tests", "workItems"], jobs.Select(job => job.GetProperty("job").GetString()).Order());
+        Assert.Equal(["agents", "attachments", "builds", "platform", "pullRequests", "queue", "tests", "usage", "workItems"], jobs.Select(job => job.GetProperty("job").GetString()).Order());
         Assert.All(jobs, job =>
         {
             Assert.Equal("Mock ADO", job.GetProperty("profileName").GetString());
             Assert.Equal("DefaultCollection", job.GetProperty("collection").GetString());
             Assert.Equal("never", job.GetProperty("state").GetString());
-            Assert.Equal(job.GetProperty("job").GetString() switch { "builds" => 60, "workItems" => 900, "tests" => 300, "pullRequests" => 300, "attachments" => 900, "platform" => 60, _ => 30 }, job.GetProperty("intervalSeconds").GetInt32());
+            Assert.Equal(job.GetProperty("job").GetString() switch { "builds" => 60, "workItems" => 900, "tests" => 300, "pullRequests" => 300, "attachments" => 900, "platform" => 60, "usage" => 900, _ => 30 }, job.GetProperty("intervalSeconds").GetInt32());
         });
     }
 

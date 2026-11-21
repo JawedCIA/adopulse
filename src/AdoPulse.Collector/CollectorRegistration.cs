@@ -31,6 +31,7 @@ public static class CollectorRegistration
         services.AddSingleton<ICollectorJob, AttachmentsJob>();
         services.AddSingleton<Platform.PlatformMetrics>();
         services.AddSingleton<ICollectorJob, PlatformJob>();
+        services.AddSingleton<ICollectorJob, UsageJob>();
         services.AddSingleton<CollectorScheduler>();
         services.AddScoped<CollectorStatusQuery>();
         if (runInBackground)

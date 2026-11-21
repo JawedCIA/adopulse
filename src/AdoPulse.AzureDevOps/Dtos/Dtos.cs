@@ -182,6 +182,48 @@ public sealed class Build
     public DefinitionReference? Definition { get; init; }
 
     public TeamProjectReference? Project { get; init; }
+
+    /// <summary>Who the build was requested for (F-050).</summary>
+    public IdentityRef? RequestedFor { get; init; }
+}
+
+/// <summary>
+/// IdentityRef (api-version 7.0): who did something, as builds, pull requests, pushes, and work item identity fields
+/// carry it (F-050). Only the id, display name, and account name are read.
+/// </summary>
+public sealed class IdentityRef
+{
+    public string? Id { get; init; }
+
+    public string? DisplayName { get; init; }
+
+    /// <summary>The account, for example DOMAIN\user (Learn marks it deprecated in favour of domain and principal name, but sends it).</summary>
+    public string? UniqueName { get; init; }
+
+    /// <summary>
+    /// An identity from a work item field such as System.ChangedBy: an identity object in the Learn 7.0 samples. Any
+    /// other value (a "Name &lt;email&gt;" string, as System.AssignedTo sometimes is, or null) is not read as one.
+    /// </summary>
+    public static IdentityRef? From(System.Text.Json.JsonElement value)
+    {
+        if (value.ValueKind != System.Text.Json.JsonValueKind.Object)
+        {
+            return null;
+        }
+        static string? Text(System.Text.Json.JsonElement element, string name) =>
+            element.TryGetProperty(name, out var property) && property.ValueKind == System.Text.Json.JsonValueKind.String ? property.GetString() : null;
+        return new IdentityRef { Id = Text(value, "id"), DisplayName = Text(value, "displayName"), UniqueName = Text(value, "uniqueName") };
+    }
+}
+
+/// <summary>GitPush (git/pushes/list, api-version 7.0): who pushed, and when (F-050).</summary>
+public sealed class GitPush
+{
+    public int PushId { get; init; }
+
+    public DateTimeOffset Date { get; init; }
+
+    public IdentityRef? PushedBy { get; init; }
 }
 
 /// <summary>DefinitionReference (inside Build): the pipeline a build ran.</summary>
@@ -462,6 +504,9 @@ public sealed class GitPullRequest
     public GitRepositoryReference? Repository { get; init; }
 
     public IReadOnlyList<ReviewerVote>? Reviewers { get; init; }
+
+    /// <summary>Who opened the pull request (F-050).</summary>
+    public IdentityRef? CreatedBy { get; init; }
 }
 
 /// <summary>GitRepository (git/repositories/list, api-version 7.0): only what AdoPulse reads.</summary>

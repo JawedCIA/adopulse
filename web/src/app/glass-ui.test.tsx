@@ -35,8 +35,8 @@ describe('glass cards', () => {
   });
 
   it('show the area icon in a glowing ring', () => {
-    // A page that is still a placeholder (Usage, F-050).
-    renderApp('/usage');
+    // A page that is still a placeholder (Overview, F-037).
+    renderApp('/');
 
     const ring = within(screen.getByRole('status')).getByTestId('icon-ring');
     expect(ring.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');

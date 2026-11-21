@@ -1,0 +1,14 @@
+{
+  "definition": "GitPush",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pushes/list?view=azure-devops-server-rest-7.0#gitpush",
+  "properties": {
+    "_links": "object",
+    "commits": "object[]",
+    "date": "date-time",
+    "pushId": "integer",
+    "pushedBy": "IdentityRef",
+    "refUpdates": "object[]",
+    "repository": "GitRepository",
+    "url": "string"
+  }
+}

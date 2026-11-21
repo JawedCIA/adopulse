@@ -63,7 +63,9 @@ public sealed class RunRecordTests
         await harness.AddProfileAsync("Fast");
 
         await harness.Scheduler.RunDueAsync(TestContext.Current.CancellationToken);
-        await WaitUntilAsync(async () => (await harness.RunsAsync()).Any(run => run.Outcome == CollectorRun.Succeeded));
+        // The slow run is held open, so it cannot finish; its record is written on its own schedule, so wait for both.
+        await WaitUntilAsync(async () => await harness.RunsAsync() is var seen
+            && seen.Any(run => run.Outcome == CollectorRun.Succeeded) && seen.Any(run => run.Outcome is null));
 
         var runs = await harness.RunsAsync();
         Assert.Contains(runs, run => run.Outcome == CollectorRun.Succeeded);

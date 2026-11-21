@@ -1711,11 +1711,69 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Proposed 2026-11-20 by the user at the F-041 review: a renamed file (an executable saved as `.txt`) could be used to move files in and out through work item attachments, so the name alone cannot be trusted. Signatures are the files' well-known leading bytes; this is an integrity check, not a virus scanner. Criteria approved 2026-11-20. Built 2026-11-20. The client's response cap read every body whole, which would download a large attachment in full and refuse one over 16 MB; a request can now ask it for only its first bytes (ResponseLimitHandler.ReadAtMost), and the rest of the download is abandoned. Hardening beyond the criteria: a file name cut to 200 characters keeps its extension; trailing spaces and dots are ignored when reading an extension; after three failed reads in a row the rest wait for the next run, so an outage does not mark every file unknown. Mutation check: 29 of 29 caught after three tests were strengthened. Security review: no findings (reads only from the profile's host through the allowlist, at most 512 bytes, nothing of the content stored or logged, nothing executed or unpacked; file names and reasons rendered as text; Viewer endpoint; LINQ only; no new dependencies). On the large scenario: 1,524 files in 30 days, all checked, 35 flagged.
 
 ## F-050: Usage and active users (on-prem activity log)
-- Status: planned
+- Status: done
 - Phase: 5
 - Acceptance:
-  - [ ] Refine at start: aggregated by default, named detail for Admin only, configurable retention
+  - [x] A usage job (`Collector:Jobs:Usage`, every 15 minutes, per collection) records who was active since its last run (the first run looks back 30 days; a per-run cap and the time budget), from documented 7.0 reads: work items changed (WIQL on `System.ChangedDate`, then each item's `System.ChangedBy`), builds queued (Builds - List, `requestedFor`), pull requests created (`createdBy`), and pushes (Pushes - List per repository with `searchCriteria.fromDate`, `pushedBy`); stored per person, hour, and kind of activity as a count, the person as id, display name, and account name only (no titles, branches, or commit text); kept `Database:Retention:ActivityDays` days (default 30); a failed read skips that kind for that run
+  - [x] `GET /api/usage?connectionId=&window=7d|30d&project=` (Viewer, ETag) returns counts only, never names: unique active people today, in the last 7 days, and in the last 30, people per day, the busiest hour, and per kind of activity the number of people and actions
+  - [x] `GET /api/admin/usage/people?connectionId=&window=&project=` (Admin only) returns each person's display name, account, actions per kind, and last active time, busiest first, at most 500, and the link to the server's own activity log, `{base URL}/_oi/`, built from the profile's base URL
+  - [x] The Usage page shows everyone tiles (active today, 7 days, 30 days, busiest hour), people per day as a chart with a table view, and the by-activity table; Admins also see the People table and an "Open the server's activity log" button; a note says it counts people who changed something, not people who only browsed; each state with a test (no connection, loading, error, not collected yet, empty, data, stale, Viewer and Admin); axe-clean
+  - [x] The mock sends `System.ChangedBy` on work items and serves Pushes - List; docs/SECURITY.md (what is stored, who sees names, retention), docs/ARCHITECTURE.md, and docs/MOCK-ADO.md are updated; with the dev stack and the mock connection the usage endpoint through the dev proxy reports active people, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/UsageTests.cs::A_work_item_asked_for_ChangedBy_carries_its_last_changer_as_an_identity
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/UsageTests.cs::A_person_has_one_identity_in_work_items_builds_pull_requests_and_pushes
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/UsageTests.cs::Pushes_come_newest_first_with_who_pushed_when_into_which_repository
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/UsageTests.cs::Pushes_filter_on_from_and_to_dates_page_and_find_a_repository_by_name
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/UsageTests.cs::A_bad_repository_or_parameter_is_an_ado_error
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/UsageTests.cs::No_pushes_when_the_scenario_turns_them_off_and_a_negative_rate_is_refused
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/UsageTests.cs::Responses_match_the_learn_definitions_and_fields_left_out_are_open_questions
+  - test: tests/AdoPulse.AzureDevOps.Tests/UsageClientTests.cs::Pushes_are_read_per_repository_from_a_time_a_page_at_a_time
+  - test: tests/AdoPulse.AzureDevOps.Tests/UsageClientTests.cs::An_identity_field_is_read_only_when_it_is_an_identity_object
+  - test: tests/AdoPulse.AzureDevOps.Tests/UsageClientTests.cs::The_mock_names_who_changed_a_work_item_requested_a_build_opened_a_pull_request_and_pushed
+  - test: tests/AdoPulse.Data.Tests/UsageStorageTests.cs::Activity_and_scans_round_trip
+  - test: tests/AdoPulse.Data.Tests/UsageStorageTests.cs::A_person_has_one_row_per_hour_kind_and_project
+  - test: tests/AdoPulse.Data.Tests/UsageStorageTests.cs::Retention_removes_activity_older_than_its_window_which_defaults_to_30_days
+  - test: tests/AdoPulse.Collector.Tests/UsageJobTests.cs::The_first_run_looks_back_30_days_and_counts_each_kind_per_person_project_and_hour
+  - test: tests/AdoPulse.Collector.Tests/UsageJobTests.cs::Later_runs_count_only_what_is_new_and_add_to_the_hour_it_happened_in
+  - test: tests/AdoPulse.Collector.Tests/UsageJobTests.cs::A_failed_read_skips_that_kind_keeps_its_position_and_the_run_succeeds
+  - test: tests/AdoPulse.Collector.Tests/UsageJobTests.cs::A_read_bigger_than_the_cap_continues_from_where_it_stopped
+  - test: tests/AdoPulse.Collector.Tests/UsageJobTests.cs::A_run_stops_reading_in_time_and_succeeds
+  - test: tests/AdoPulse.Collector.Tests/UsageJobTests.cs::Someone_without_an_id_is_not_counted
+  - test: tests/AdoPulse.Collector.Tests/UsageJobTests.cs::Is_registered_every_15_minutes_by_default_with_its_own_settings
+  - test: tests/AdoPulse.Collector.Tests/UsageJobTests.cs::Reads_who_was_active_on_the_mock
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::Viewers_get_people_counts_per_day_and_kind_and_the_busiest_hour
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::With_as_many_people_in_two_hours_the_busier_one_wins_even_if_it_is_older
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::The_counts_never_carry_a_name_an_account_or_an_id
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::The_30_day_window_and_the_project_filter_narrow_the_counts
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::Admins_get_each_person_busiest_first_with_actions_per_kind_and_the_servers_activity_log
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::The_people_list_stops_at_500
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::Names_are_for_admins_only
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::Bad_input_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Usage/UsageEndpointTests.cs::An_unknown_connection_is_404_anonymous_is_refused_and_viewers_get_an_etag
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/WorkItemsTests.cs::Expand_all_adds_every_field_relations_and_links
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::Viewers_see_each_job_for_each_profile_and_collection
+  - test: web/src/features/usage/usage-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/usage/usage-page.test.tsx::tells other users to ask an administrator for a connection
+  - test: web/src/features/usage/usage-page.test.tsx::shows a loading state while usage loads
+  - test: web/src/features/usage/usage-page.test.tsx::offers a retry when usage fails to load
+  - test: web/src/features/usage/usage-page.test.tsx::says when usage has not been collected yet
+  - test: web/src/features/usage/usage-page.test.tsx::says when nobody was active
+  - test: web/src/features/usage/usage-page.test.tsx::summarizes active people and the busiest hour, and says what is counted
+  - test: web/src/features/usage/usage-page.test.tsx::draws people per day with a label, and as a table on request
+  - test: web/src/features/usage/usage-page.test.tsx::lists each kind of activity with its people and actions
+  - test: web/src/features/usage/usage-page.test.tsx::shows Admins the people, names as text, and the server activity log as a safe link
+  - test: web/src/features/usage/usage-page.test.tsx::says when the people list was cut
+  - test: web/src/features/usage/usage-page.test.tsx::never asks for names for other users, and says names are for administrators
+  - test: web/src/features/usage/usage-page.test.tsx::keeps the window and project in the address and ignores a window the endpoint would refuse
+  - test: web/src/features/usage/usage-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/usage/usage-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/features/usage/day-chart-options.test.ts::draws one bar per day with the number of active people
+  - test: web/src/features/usage/day-chart-options.test.ts::names each kind of activity for people
+  - test: web/src/app/a11y.test.tsx::%s has no serious or critical axe violations
+  - test: tests/devenv/dev-stack-check.sh::test_usage_counts_active_people
+  - manual: the user reviewed /usage on the large scenario (32 people in the last 24 hours, 40 in 30 days, the busiest hour, people per day, by kind of activity, the Admin People table and the server activity log link) and approved closing it
+- Notes: Refined and approved 2026-11-21 (option C). Learn: auditing is not available for Azure DevOps Server; the server's own activity log is a web page (`_oi`, Server administration FAQ) with no documented API, and its database is undocumented, with Microsoft warning against changing it, so AdoPulse counts active contributors from documented reads and links Admins to the server's page for sessions and load. Choices: pull request reviewers are not counted (no review date); each changed work item counts its last changer per run (Updates - List would give every changer at one call per item); build service accounts count as people, since Learn documents no way to tell them apart (an open question). Access per project and per person is F-052. Built 2026-11-21. The mock now gives each person one identity everywhere (work item changes, builds, pull requests, pushes), as a real server does; it gained System.ChangedBy (asked for by fields or $expand=all), build requestedFor, and Pushes - List. "Active today" is the last 24 hours, so it does not depend on time zones. Mutation check: 21 of 21 caught after two tests were strengthened and two dead pieces removed (an unreachable date check in the pushes catalog, and an unused Admin flag on the people request). Security review: no findings (Viewer responses carry counts only, checked by a test; the people endpoint is Admin-only and a non-Admin browser never asks for it; only id, display name, and account stored; names rendered as text; the activity log link built from the profile base URL and opened with noopener noreferrer; LINQ only, WIQL built from a self-formatted date; 30-day retention; no new dependencies). Outside this feature: RunRecordTests.A_slow_profile_does_not_delay_the_others raced (the slow run could be recorded after the fast one finished); the test now waits for both. On the large scenario: 40 people in 30 days, 32 in the last 24 hours, busiest hour 16 people.
 
 ## F-051: Server platform health
 - Status: done
@@ -1786,6 +1844,15 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/devenv/dev-stack-check.sh::test_platform_health_is_up_with_response_times
   - manual: the user reviewed /platform on the large scenario (Up, availability 100%, p50 69 ms and p95 233 ms, seven API areas, Migration Sandbox stuck in createPending, the last connection test) and approved closing it
 - Notes: Refined and approved 2026-11-21. Learn documents no health endpoint for Azure DevOps Server 7.0: Status - Health covers the cloud service only (status.dev.azure.com, an outside host AdoPulse never calls), and Project Collections has no 7.0 page. Server internals (CPU, database, job queues) have no documented REST API, so health is measured from how the server answers AdoPulse's own requests. Resource Usage - Get (7.0-preview.2) is left out: four counts that mostly repeat the Agents page. Errors are rare against the mock until F-015 (mock failure injection); tests cover them with fake servers. Built 2026-11-21. Measuring is an outermost client handler reporting to an IRequestObserver (no URL leaves it but the area name); a refusal by the open circuit is flagged on AdoException (CircuitOpen) rather than a new error kind, so existing behaviour is unchanged. The breaker state on the page comes from the latest stored check, so it is right when the collector runs in its own process. Mutation check: 34 of 34 caught after six tests were strengthened and one unneeded guard (saving minutes from the first collection only) was removed. Security review: no findings (one extra read per collection per minute, to the profile's own host only; no URL, query, body, header, or name stored or logged; LINQ only; Viewer endpoint; names rendered as text; no new dependencies). Seen in the preview: with the large scenario the scheduler's four run slots are often busy, so a due platform check can wait its turn and the next one is skipped (overlapSkips); checks then come less often than the interval. On the large scenario: 622 requests in the first minutes, p50 69 ms, p95 233 ms, 7 of 7 areas, Up, Migration Sandbox listed as stuck.
+
+## F-052: Project access, members and AD groups per project, and projects per person
+- Status: planned
+- Phase: 5
+- Depends on: F-021
+- Acceptance:
+  - [ ] Refine at start, from this outline. By project (collection, then project): the project's security groups (Readers, Contributors, Project Administrators, Build Administrators, custom ones) and their members, users and AD groups shown apart, direct members or everyone through nested and AD groups, with team members and team admins (Teams - Get Team Members); by person or AD group (search by account, display name, or email): each project they can reach, the group that gives the access, and its kind (Reader, Contributor, Project Administrator, custom), including access through an AD group. Admin-only, as it maps who can reach what. Sources, all documented for Server 7.0: Identities - Read Identities (searchFilter, queryMembership direct or expanded), Teams - Get Team Members; Access Control Lists - Query for exact effective permissions is a possible follow-up. Not available on Server 2022 (cloud only): Graph users, groups, and memberships, and User Entitlements (access level such as Basic or Stakeholder, last accessed date). A PAT or account without permission to read identities gets a plain explanation. The mock needs simulated users, AD groups, and project groups.
+- Evidence:
+- Notes: Proposed 2026-11-21 by the user while refining F-050. To confirm at start: how a project's groups are listed through the documented Identities search (their names have the form [Project]\Group), and how complete the expanded membership of an AD group is, since the server keeps its own synced copy.
 
 ## F-060: Trends and DORA metrics
 - Status: planned

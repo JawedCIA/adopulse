@@ -35,7 +35,10 @@ public static class BuildMapper
             new DefinitionReference(build.DefinitionId, build.DefinitionName, DefinitionUrl(scope, build.DefinitionId),
                 DefinitionUri(build.DefinitionId), DefinitionPath, DefinitionType, QueueStatus, DefinitionRevision, Project(scope)),
             Project(scope), Queue(scope, build.PoolId), Priority, reason, SourceBranch, sourceVersion, plan, [plan],
-            build.FinishTime ?? build.StartTime ?? build.QueueTime, RetainedByRelease: false, Tags: []);
+            build.FinishTime ?? build.StartTime ?? build.QueueTime,
+            // F-050: one of the mock's users, the same identity they have in work items, pull requests, and pushes.
+            Routes.GitRoutes.Identity(1 + (build.Id % Simulation.WorkItemFactory.UserCount), scope.BaseUrl, scope.CollectionName),
+            RetainedByRelease: false, Tags: []);
     }
 
     public static BuildDefinitionReference Definition(DefinitionState definition, BuildScope scope)

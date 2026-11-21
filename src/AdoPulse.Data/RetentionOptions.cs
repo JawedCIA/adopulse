@@ -28,6 +28,9 @@ public sealed class RetentionOptions
     /// <summary>Recently attached files (F-041).</summary>
     public int AttachmentDays { get; set; } = 90;
 
+    /// <summary>Who was active (F-050): personal data, so kept a short while by default.</summary>
+    public int ActivityDays { get; set; } = 30;
+
     /// <summary>Per-minute request totals and platform checks (F-051).</summary>
     public int PlatformDays { get; set; } = 14;
 

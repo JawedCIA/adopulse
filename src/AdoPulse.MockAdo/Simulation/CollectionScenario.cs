@@ -33,6 +33,9 @@ public sealed record CollectionScenario
     /// <summary>Pull requests opened per hour across the collection (F-043). Default 3; 0 opens none.</summary>
     public double PullRequestsPerHour { get; init; } = 3;
 
+    /// <summary>Pushes per hour across the collection's repositories (F-050). Default 6; 0 makes none.</summary>
+    public double PushesPerHour { get; init; } = 6;
+
     /// <summary>Projects stuck being created or deleted (F-051). Default none.</summary>
     public IReadOnlyList<PendingProjectScenario> PendingProjects { get; init; } = [];
 

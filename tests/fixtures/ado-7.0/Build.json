@@ -32,7 +32,7 @@
     "reason": "BuildReason",
     "repository": "object",
     "requestedBy": "object",
-    "requestedFor": "object",
+    "requestedFor": "IdentityRef",
     "result": "BuildResult",
     "retainedByRelease": "boolean",
     "sourceBranch": "string",

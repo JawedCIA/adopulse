@@ -25,5 +25,6 @@ public sealed record Build(
     TaskOrchestrationPlanReference OrchestrationPlan,
     IReadOnlyList<TaskOrchestrationPlanReference> Plans,
     DateTimeOffset LastChangedDate,
+    IdentityRef RequestedFor,
     bool RetainedByRelease,
     IReadOnlyList<string> Tags);

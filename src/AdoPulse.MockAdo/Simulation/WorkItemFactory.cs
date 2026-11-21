@@ -35,7 +35,9 @@ internal static class WorkItemFactory
         for (var number = 1; number <= UserCount; number++)
         {
             var suffix = number.ToString("00", CultureInfo.InvariantCulture);
-            users.Add(new WorkItemUser(random.NextGuid(), $"Mock User {suffix}", $"MOCK\\user{suffix}"));
+            // The draw keeps every later random value where it was; the id is the mock's shared identity (F-050).
+            _ = random.NextGuid();
+            users.Add(new WorkItemUser(MockIdentity.Id(number), MockIdentity.DisplayName(number), MockIdentity.UniqueName(number)));
         }
         return users.MoveToImmutable();
     }

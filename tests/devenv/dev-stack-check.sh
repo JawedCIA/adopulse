@@ -28,6 +28,7 @@ export Collector__Jobs__Tests__IntervalSeconds=20
 # F-041: the attachments job runs often here too, so attachments the mock adds are read in time.
 export Collector__Jobs__Attachments__IntervalSeconds=20
 export Collector__Jobs__Platform__IntervalSeconds=10
+export Collector__Jobs__Usage__IntervalSeconds=20
 # A known mock admin key lets checks move the simulated time on (F-032).
 export MOCK_ADMIN_KEY="local-admin-check-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' 
 ')"
@@ -277,6 +278,25 @@ test_platform_health_is_up_with_response_times() {
   return 1
 }
 
+# F-050: the usage job counts who was active on the mock; counts for everyone, names for the (Admin) dev user.
+test_usage_counts_active_people() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body="" people=""
+  for _ in $(seq 1 120); do
+    body="$(api -fsS "$WEB/api/usage?connectionId=$CONNECTION_ID&window=30d")" || return 1
+    if echo "$body" | grep -q '"activeLast30Days":[1-9]' && echo "$body" | grep -q '"kind":"push","people":[1-9]'; then
+      echo "$body" | grep -q 'Mock User' && { echo "     counts carry a name: ${body:0:300}"; return 1; }
+      people="$(api -fsS "$WEB/api/admin/usage/people?connectionId=$CONNECTION_ID&window=30d")" || return 1
+      echo "$people" | grep -q '"displayName":"Mock User' || { echo "     people: ${people:0:300}"; return 1; }
+      echo "$people" | grep -q '"activityLogUrl":"http://127.0.0.1:5080/_oi/"' || { echo "     activity log link: ${people:0:300}"; return 1; }
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     usage: ${body:0:400}"
+  return 1
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -338,6 +358,7 @@ check test_pull_requests_open_and_completed
 check test_recent_attachments_include_a_test_case
 check test_attachments_with_a_name_that_hides_their_content_are_flagged
 check test_platform_health_is_up_with_response_times
+check test_usage_counts_active_people
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

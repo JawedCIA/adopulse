@@ -231,6 +231,19 @@ public sealed class AdoClient : IDisposable
             $"&{Uri.EscapeDataString("$skip")}={skip.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
             cancellationToken)).Value ?? [];
 
+    /// <summary>
+    /// One page of a repository's pushes from a time on (Pushes - List, F-050), with who pushed and when. Learn states no
+    /// order or default page size, so callers page with <c>$top</c> and <c>$skip</c> until a short page.
+    /// </summary>
+    public async Task<IReadOnlyList<GitPush>> GetPushesAsync(
+        string collection, string project, Guid repositoryId, DateTimeOffset from, int top, int skip, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<GitPush>>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/git/repositories/{repositoryId:D}/pushes" +
+            $"?searchCriteria.fromDate={Uri.EscapeDataString(from.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture))}" +
+            $"&{Uri.EscapeDataString("$top")}={top.ToString(System.Globalization.CultureInfo.InvariantCulture)}" +
+            $"&{Uri.EscapeDataString("$skip")}={skip.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+            cancellationToken)).Value ?? [];
+
     /// <summary>One pull request by id (Get Pull Request By Id, F-043): how a pull request that left the open set ended.</summary>
     public Task<GitPullRequest> GetPullRequestAsync(string collection, string project, int pullRequestId, CancellationToken cancellationToken) =>
         GetAsync<GitPullRequest>(

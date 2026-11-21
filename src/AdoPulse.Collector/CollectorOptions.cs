@@ -56,6 +56,9 @@ public sealed class CollectorJobsOptions
     /// <summary>Work item counts (F-040); every 15 minutes by default.</summary>
     public WorkItemsJobSettings WorkItems { get; set; } = new() { IntervalSeconds = 900 };
 
+    /// <summary>Collector:Jobs:Usage: who was active (F-050).</summary>
+    public UsageJobSettings Usage { get; set; } = new() { IntervalSeconds = 900 };
+
     /// <summary>Collector:Jobs:Platform: availability checks, request totals, and pending projects (F-051).</summary>
     public JobSettings Platform { get; set; } = new() { IntervalSeconds = 60 };
 }
@@ -100,6 +103,15 @@ public sealed class AttachmentsJobSettings : JobSettings
 
     /// <summary>Attachments inspected per collection in one run (default 500); the rest wait for the next run.</summary>
     public int MaxInspectionsPerRun { get; set; } = 500;
+}
+
+/// <summary>Collector:Jobs:Usage: the usage job (F-050), with how many items of each kind one run may read per project.</summary>
+public sealed class UsageJobSettings : JobSettings
+{
+    public const int MinimumItemsPerRun = 200;
+
+    /// <summary>Items of each kind read per project in one run (default 5,000); work items and builds continue next run.</summary>
+    public int MaxItemsPerRun { get; set; } = 5000;
 }
 
 /// <summary>Collector:Jobs:PullRequests: the pull requests job, with how many closed ones one run may read per project.</summary>
@@ -151,7 +163,7 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments), ("Platform", options.Jobs.Platform) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments), ("Platform", options.Jobs.Platform), ("Usage", (JobSettings)options.Jobs.Usage) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {
@@ -161,6 +173,10 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         if (options.Jobs.Attachments.MaxWorkItemsPerRun < AttachmentsJobSettings.MinimumWorkItemsPerRun)
         {
             errors.Add($"Collector:Jobs:Attachments:MaxWorkItemsPerRun must be at least {AttachmentsJobSettings.MinimumWorkItemsPerRun}.");
+        }
+        if (options.Jobs.Usage.MaxItemsPerRun < UsageJobSettings.MinimumItemsPerRun)
+        {
+            errors.Add($"Collector:Jobs:Usage:MaxItemsPerRun must be at least {UsageJobSettings.MinimumItemsPerRun}.");
         }
         if (options.Jobs.Attachments.MaxInspectionsPerRun < AttachmentsJobSettings.MinimumInspectionsPerRun)
         {

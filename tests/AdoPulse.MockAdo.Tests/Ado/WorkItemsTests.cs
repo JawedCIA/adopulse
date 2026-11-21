@@ -124,7 +124,9 @@ public sealed class WorkItemsTests : WorkItemApiTestBase
         var url = $"http://localhost/DefaultCollection/_apis/wit/workItems/{item.Id}";
         Assert.Equal(url, value.GetProperty("_links").GetProperty("self").GetProperty("href").GetString());
         Assert.Equal($"{url}/updates", value.GetProperty("_links").GetProperty("workItemUpdates").GetProperty("href").GetString());
-        Assert.Equal(11, fieldsOnly.GetProperty("fields").EnumerateObject().Count());
+        // Every field the mock serves, System.ChangedBy (F-050) among them, as in Learn's expanded sample.
+        Assert.Equal(12, fieldsOnly.GetProperty("fields").EnumerateObject().Count());
+        Assert.True(fieldsOnly.GetProperty("fields").TryGetProperty("System.ChangedBy", out _));
         Assert.False(fieldsOnly.TryGetProperty("relations", out _));
         Assert.True(linksOnly.TryGetProperty("_links", out _));
         Assert.False(linksOnly.TryGetProperty("relations", out _));

@@ -125,6 +125,10 @@ public static class ScenarioLoader
         {
             errors.Add($"{path}.pullRequestsPerHour: must be between 0 and {MaxPullRequestsPerHour.ToString(CultureInfo.InvariantCulture)}");
         }
+        if (collection.PushesPerHour is < 0 or > MaxPullRequestsPerHour || double.IsNaN(collection.PushesPerHour))
+        {
+            errors.Add($"{path}.pushesPerHour: must be between 0 and {MaxPullRequestsPerHour.ToString(CultureInfo.InvariantCulture)}");
+        }
         if (collection.JobMinutes is not { Count: 2 })
         {
             errors.Add($"{path}.jobMinutes: must be [minimum, maximum]");

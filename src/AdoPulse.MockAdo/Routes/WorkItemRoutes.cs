@@ -213,7 +213,7 @@ public static class WorkItemRoutes
                 }
                 return AdoErrors.WorkItemNotFound(id.ToString(CultureInfo.InvariantCulture));
             }
-            items.Add(WorkItemMapper.WorkItem(apis, item, fields, relations, links));
+            items.Add(WorkItemMapper.WorkItem(apis, item, fields, relations, links, store.Users));
         }
         return Results.Json(new ListEnvelope<WorkItem>(items.Count, items));
     }

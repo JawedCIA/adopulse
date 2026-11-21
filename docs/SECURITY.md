@@ -157,6 +157,16 @@ For the Platform page, AdoPulse measures its own requests to Azure DevOps. What 
 - Kept `Database:Retention:PlatformDays` days (default 14).
 - The availability check is one extra read per collection per minute (Projects - List with `$top=1`), to the connection's own server only. Turn it off with `Collector:Jobs:Platform:Enabled` set to `false`; the page then shows what other jobs' requests measured, without availability.
 
+### User activity (F-050)
+
+The Usage page counts who was active, from fields Azure DevOps documents: who last changed a work item (`System.ChangedBy`), who a build was requested for (`requestedFor`), who opened a pull request (`createdBy`), and who pushed code (`pushedBy`).
+
+- What is stored: per person, project, hour, and kind of activity, a count; the person as their Azure DevOps identity id, display name, and account name. Never a work item title, branch, commit message, file, or anything else from the item.
+- Who sees what: `GET /api/usage` (Viewers) returns counts only, never a name, account, or id; a test checks the response for them. `GET /api/admin/usage/people` (Admins only) returns names, and the browser of a user who is not an Admin never asks for it.
+- Kept `Database:Retention:ActivityDays` days (default 30); turn collecting off with `Collector:Jobs:Usage:Enabled` set to `false`.
+- Not counted: people who only read (open a board, browse code, view a build). For sessions and load, Admins follow a link to the server's own activity log page (`{base URL}/_oi/`), which opens in their own browser; AdoPulse never reads that page or the server's databases (auditing is not available for Azure DevOps Server, and Microsoft warns against using its databases directly).
+- Build service accounts appear as people when builds run for them; Learn documents no way to tell them apart.
+
 ### Privacy
 
 - User activity is aggregated by default. Named detail is Admin-only.
