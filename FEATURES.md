@@ -401,7 +401,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Historical_results_follow_the_outcome_rates
   - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::History_does_not_change_the_live_simulation
   - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Same_seed_gives_the_same_builds_and_timelines
-  - test: tests/AdoPulse.MockAdo.Tests/Simulation/BuildStepTests.cs::Large_scenario_with_builds_loads_and_advances_a_full_week_within_60_seconds
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/TimingTests.cs::Large_scenario_with_builds_loads_and_advances_a_full_week_within_60_seconds
   - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Builds_match_the_simulated_builds_and_their_job_requests
   - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildsTests.cs::Nullable_fields_are_omitted_until_the_build_reaches_them
   - test: tests/AdoPulse.MockAdo.Tests/Ado/BuildContractTests.cs::Build_responses_match_the_learn_definitions
@@ -1912,11 +1912,57 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Proposed 2026-11-21 by the user while refining F-050; refined and approved 2026-11-21. Learn (Identities group, Server 7.0) documents one operation, Read Identities; its samples show a cloud user (descriptor `Microsoft.IdentityModel.Claims.ClaimsIdentity;...`) and an Azure DevOps group (`Microsoft.TeamFoundation.Identity;...`, providerDisplayName `[scope]\Group`, isContainer, properties Account, SchemaClassName, ScopeName), but no AD user or group. Not available on Server 2022 (cloud only): Graph users, groups, and memberships, and User Entitlements (access level such as Basic or Stakeholder, last accessed date). Exact effective permissions (Access Control Lists - Query) are a possible follow-up. Built 2026-11-21. Read live by the API host through the profile's own client (IAdoClientFactory) with an in-memory cache (IMemoryCache, part of ASP.NET Core, so no new package); an AD group in a project group opens one level, its own direct members, in the same answer. Searches and the walk up the memberships run only when the Admin presses a button, not while typing. The API tests run against an in-process mock (the test project references the mock under an alias, as both have a Program). Mutation check: 18 of 18 caught after two tests were strengthened, and 7 of 7 on the parts added at review (projects list order, wildcard, refused credentials, partial account match, too many lookups, choosing and closing a result, switching collection). Security review: no findings (Admin only, with a rate limit per user; nothing stored or logged; the server's own error text never passed on; names rendered as text; reads go only to the profile's host; no new dependencies). At the review the user asked for a project list instead of typing, and a collection picker: both added (`GET /api/admin/access/projects`, Admin only, read live and cached like the rest), and nothing is asked until the collection is known. The user then asked for wildcard search: `*` is removed and the rest sent (Learn documents no wildcard, so how a real server matches part of a name is an open question; the mock matches any part of a name or account), and refused credentials (an expired token) now get their own message, apart from a missing permission, too many lookups, and Azure DevOps not answering. At the next look the search still failed in the browser: identity ids are GUIDs that are not always standard UUIDs (the mock's are not), and the page checked them as strict UUIDs, so it refused a good answer and blamed the API; ids from Azure DevOps are now checked as any GUID, the tests use a non-standard id (they fail with the strict check), and an answer the page cannot read is now said in those words. The user then asked that choosing a search result keep the others listed: the chosen one now opens in place under its result (and closes on a second click), with the search and the choice kept in the address. In the preview, another program on this machine also listened on localhost:5173 over IPv6, so the preview was reached at 127.0.0.1:5173.
 
 ## F-060: Trends and DORA metrics
-- Status: planned
+- Status: done
 - Phase: 6
 - Acceptance:
-  - [ ] Refine at start
+  - [x] Admins mark which pipelines are deployments, per connection, collection, and project, from the pipelines seen in collected builds: `GET /api/admin/trends/deployment-pipelines?connectionId=` lists each pipeline and whether it is marked, and `PUT` saves the set (Admin, antiforgery header, a version so one Admin cannot overwrite another's change unseen); each change is written to the audit log
+  - [x] `GET /api/insights/dora?connectionId=&window=30d|90d&project=` (Viewer, ETag) returns, over runs of the marked pipelines: deployment frequency (deployments per week), change failure rate (failed and partially succeeded runs over finished runs; canceled runs not counted), time to restore (median time from a failed run to the next successful run of the same pipeline; one still failing reported as not yet restored), and pull request cycle time (median creation to completion, labeled as such, not as lead time: commit-to-production data is not collected); each with the previous window's value; no performance bands; a not-set-up state when no pipeline is marked
+  - [x] `GET /api/insights/trends?connectionId=&weeks=4..13&project=` (Viewer, ETag) returns weekly series (UTC weeks from Monday): pipeline runs (count, success rate, median duration), deployments (count, failure rate), test pass rate, and pull requests (opened, completed, median cycle time)
+  - [x] A Trends page (Insights) shows four DORA tiles with their change in words, weekly charts each with a table view, and, for Admins, a Deployment pipelines picker (checkboxes by project); other users are told who to ask; each state with a test (no connection, loading, error, not collected yet, not set up, data, stale); axe-clean
+  - [x] No mock changes (everything comes from collected data); docs/ARCHITECTURE.md lists the endpoints and the metric definitions; with the dev stack and the mock connection, marking a pipeline gives deployments and a failure rate through the dev proxy, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
+  - test: tests/AdoPulse.Data.Tests/DeploymentStorageTests.cs::Marked_pipelines_and_the_set_version_round_trip
+  - test: tests/AdoPulse.Data.Tests/DeploymentStorageTests.cs::A_pipeline_is_marked_once_per_collection
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::Admins_list_every_pipeline_seen_in_builds_and_mark_deployments_with_an_audit_entry
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::A_save_from_an_old_list_is_refused_and_an_unknown_pipeline_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::Only_admins_mark_pipelines
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::Dora_counts_deployments_failures_restores_and_pull_request_cycle_time_against_the_previous_window
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::A_streak_of_failures_is_restored_from_its_first_failure
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::Without_a_marked_pipeline_dora_is_not_set_up_and_the_project_filter_keeps_to_its_project
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::Weekly_trends_run_monday_to_monday_with_runs_deployments_tests_and_pull_requests
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::Bad_input_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Trends/TrendsEndpointTests.cs::An_unknown_connection_is_404_anonymous_is_refused_and_viewers_get_an_etag
+  - test: web/src/features/trends/trends-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/trends/trends-page.test.tsx::shows a loading state while the metrics load
+  - test: web/src/features/trends/trends-page.test.tsx::offers a retry when the metrics fail to load
+  - test: web/src/features/trends/trends-page.test.tsx::says when builds have not been collected yet
+  - test: web/src/features/trends/trends-page.test.tsx::shows the four DORA figures with their change in words
+  - test: web/src/features/trends/trends-page.test.tsx::asks Admins to choose deployment pipelines when none is marked, and others to ask an administrator
+  - test: web/src/features/trends/trends-page.test.tsx::draws each weekly measure with a label, and as a table on request
+  - test: web/src/features/trends/trends-page.test.tsx::lets Admins mark deployment pipelines and saves the set with its version
+  - test: web/src/features/trends/trends-page.test.tsx::shows projects closed with how many of their pipelines are marked, and opens them on request
+  - test: web/src/features/trends/trends-page.test.tsx::marks or clears a whole project at once
+  - test: web/src/features/trends/trends-page.test.tsx::finds projects and pipelines by name and opens the ones that match
+  - test: web/src/features/trends/trends-page.test.tsx::says when another Admin changed the pipelines first
+  - test: web/src/features/trends/trends-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/trends/trends-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/features/trends/weekly-chart-options.test.ts::draws bars for counts and a gapped line for rates, with the tooltip inside the chart
+  - test: web/src/features/trends/weekly-chart-options.test.ts::writes hours and rates for people
+  - test: web/src/app/a11y.test.tsx::%s has no serious or critical axe violations
+  - test: web/src/app/app-shell.test.tsx::has a sidebar link for every planned area, in order
+  - test: tests/devenv/dev-stack-check.sh::test_dora_counts_runs_of_a_marked_pipeline
+  - manual: the user reviewed /trends on the large scenario (the four DORA tiles with their changes, the weekly charts, the 30 and 90 day windows, and the deployment pipelines picker, then the picker reworked for hundreds of projects) and approved closing it
+- Notes: Refined and approved 2026-11-22. Deployments are runs of pipelines an Admin marks (user choice, over a name pattern or main-branch runs). Lead time for changes needs commit-to-production data AdoPulse does not collect, so pull request cycle time is shown under its own name. DORA performance bands are left out: their thresholds change between reports and are not quoted from memory. Trends cover what retention keeps (90 days, about 13 weeks). Built 2026-11-22. A failure streak is restored once, from its first failure; a marked pipeline whose runs have aged out stays listed so it can be unmarked. Mutation check: 14 of 14 caught after one test was added (a streak of failures). Security review: no findings (the save is Admin only with the antiforgery header, version-checked, and audited; only pipelines from the list can be marked; reads are Viewer endpoints over collected data, LINQ only; names rendered as text; no new dependencies). At the review the user asked for a picker that scales to hundreds of projects: projects are now closed by default with how many of their pipelines are marked, laid out in columns, with Expand all and Collapse all, Mark all and Clear per project, and a filter that opens the projects it matches. Outside this feature: the mock timing test (Large_scenario_with_builds_loads_and_advances_a_full_week_within_60_seconds) failed in two of three full gate runs while passing in 3 s alone; it now runs alone, after the other tests (an xUnit collection with parallel runs turned off), keeping its 60-second limit.
+
+## F-067: Deployments per environment
+- Status: planned
+- Phase: 6
+- Depends on: F-060
+- Acceptance:
+  - [ ] Refine at start, from this outline. A collector job reads each project's environments (Environments - List, api-version 7.0, `{collection}/{project}/_apis/distributedtask/environments`) and their deployment records (Environment Deployment Records - List, `.../environments/{environmentId}/environmentdeploymentrecords`, paged with `continuationToken` and `top`), only new records each run, kept 90 days like builds: environment, pipeline (`definition`), stage name, result (succeeded, succeededWithIssues, failed, canceled, skipped, abandoned), queue, start, and finish times. Per environment: deployments per day and week, success rate, the last deployment (when, which pipeline, result), and time between deployments; a view across environments (for example Dev 120, Test 45, Production 12 this month) with a chart over time and a table view; filters by project and by environment name, so every Production environment can be compared across projects. Shown as a KPI section on the Trends page or its own page, to decide at start. The mock serves both routes.
+- Evidence:
+- Notes: Proposed 2026-11-22 by the user at the F-060 review, to be built right after F-060 closes and before F-061. Both operations are documented for Server 7.0 (Learn, Task Agent). Covers YAML pipelines that deploy to Azure DevOps Environments; stages that target no environment, and classic Release pipelines (a separate Release API), are not included.
 
 ## F-061: Alerting
 - Status: planned

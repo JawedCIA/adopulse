@@ -13,6 +13,7 @@ import type { attachmentsResponseSchema } from '@/features/attachments/api';
 import type { platformHealthSchema } from '@/features/platform/api';
 import type { usagePeopleSchema, usageSchema } from '@/features/usage/api';
 import type { accessProjectsSchema, personAccessSchema, projectAccessSchema } from '@/features/access/api';
+import type { deploymentPipelinesSchema, doraSchema, trendsSchema } from '@/features/trends/api';
 import type { currentUserSchema } from '@/features/auth/current-user';
 import type { collectorJobStatusSchema } from '@/features/collector/api';
 import type {
@@ -80,4 +81,7 @@ export type ApiContract = [
   Assert<Fits<z.infer<typeof projectAccessSchema>, Schemas['ProjectAccessResponse']>>,
   Assert<Fits<z.infer<typeof personAccessSchema>, Schemas['PersonAccessResponse']>>,
   Assert<Fits<z.infer<typeof accessProjectsSchema>, Schemas['AccessProjectsResponse']>>,
+  Assert<Fits<z.infer<typeof doraSchema>, Schemas['DoraResponse']>>,
+  Assert<Fits<z.infer<typeof trendsSchema>, Schemas['TrendsResponse']>>,
+  Assert<Fits<z.infer<typeof deploymentPipelinesSchema>, Schemas['DeploymentPipelinesResponse']>>,
 ];

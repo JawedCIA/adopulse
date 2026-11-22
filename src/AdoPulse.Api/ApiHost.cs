@@ -53,6 +53,7 @@ public static class ApiHost
         services.AddScoped<AdoPulse.Api.Usage.UsageQueries>();
         services.AddMemoryCache();
         services.AddScoped<AdoPulse.Api.Access.AccessQueries>();
+        services.AddScoped<AdoPulse.Api.Trends.TrendsQueries>();
         services.AddOptions<ResponseCompressionSettings>()
             .Bind(configuration.GetSection(ResponseCompressionSettings.SectionName))
             .Validate(settings => settings.MinimumBytes >= 0, "ResponseCompression:MinimumBytes must be 0 or more.")
@@ -112,6 +113,7 @@ public static class ApiHost
         AdoPulse.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app);
         AdoPulse.Api.Usage.UsageEndpoints.MapUsageEndpoints(app);
         AdoPulse.Api.Access.AccessEndpoints.MapAccessEndpoints(app);
+        AdoPulse.Api.Trends.TrendsEndpoints.MapTrendsEndpoints(app);
         if (app.Environment.IsDevelopment())
         {
             // Served for reference in Development only, and only to signed-in users; never in production.

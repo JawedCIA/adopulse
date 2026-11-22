@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ListOrdered,
   type LucideIcon,
+  TrendingUp,
   OctagonAlert,
   Paperclip,
   Server,
@@ -108,6 +109,15 @@ export const areas: Area[] = [
     icon: GitPullRequest,
     summary: 'Pull request health across repositories.',
     emptyDescription: 'Open, aging, and recently completed pull requests will appear here.',
+  },
+  {
+    path: '/trends',
+    title: 'Trends',
+    group: 'Insights',
+    icon: TrendingUp,
+    summary: 'DORA metrics and weekly trends of delivery.',
+    emptyDescription:
+      'Deployment frequency, change failure rate, time to restore, and weekly trends will appear here.',
   },
   {
     path: '/usage',

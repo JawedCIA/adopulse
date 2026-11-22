@@ -14,6 +14,7 @@ import { SettingsPage } from '@/features/settings/settings-page';
 import { PlatformPage } from '@/features/platform/platform-page';
 import { UsagePage } from '@/features/usage/usage-page';
 import { AccessPage } from '@/features/access/access-page';
+import { TrendsPage } from '@/features/trends/trends-page';
 
 import { AppLayout } from './app-layout';
 import { AreaPage } from './area-page';
@@ -32,6 +33,7 @@ const builtPages: Record<string, ReactNode> = {
   '/platform': <PlatformPage />,
   '/usage': <UsagePage />,
   '/access': <AccessPage />,
+  '/trends': <TrendsPage />,
   '/tests': <TestsPage />,
   '/pull-requests': <PullRequestsPage />,
   '/settings': <SettingsPage />,

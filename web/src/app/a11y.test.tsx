@@ -18,6 +18,7 @@ const paths = [
   '/attachments',
   '/tests',
   '/pull-requests',
+  '/trends',
   '/usage',
   '/platform',
   '/access',

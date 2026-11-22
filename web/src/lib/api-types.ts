@@ -840,6 +840,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/dora": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * DORA metrics over runs of the pipelines marked as deployments: deployments per week, change failure rate, time to restore, and pull request cycle time, with the previous window.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetDora"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/insights/trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Weekly trends (UTC weeks from Monday): pipeline runs, deployments, test pass rate, and pull requests.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetTrends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/trends/deployment-pipelines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin only: every pipeline seen in collected builds, whether it is marked as a deployment, and the version to send back with a change.
+         * @description Requires the Admin role.
+         */
+        get: operations["GetDeploymentPipelines"];
+        /**
+         * Admin only: replaces the set of pipelines marked as deployments; refused with 409 when it changed since it was loaded.
+         * @description Requires the Admin role.
+         */
+        put: operations["PutDeploymentPipelines"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1457,6 +1521,59 @@ export interface components {
             mustChangePassword: boolean;
             canSignOut: boolean;
         };
+        DeploymentPipelineItem: {
+            collection: string;
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            name: string;
+            marked: boolean;
+            /** Format: date-time */
+            lastRun: null | string;
+        };
+        DeploymentPipelineRef: {
+            collection: null | string;
+            project: null | string;
+            /** Format: int32 */
+            definitionId: number;
+        };
+        DeploymentPipelinesRequest: {
+            version: null | string;
+            pipelines: null | components["schemas"]["DeploymentPipelineRef"][];
+        };
+        DeploymentPipelinesResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            version: string;
+            pipelines: components["schemas"]["DeploymentPipelineItem"][];
+        };
+        DoraFigures: {
+            /** Format: int32 */
+            deployments: number;
+            /** Format: int32 */
+            finishedRuns: number;
+            /** Format: double */
+            deploymentsPerWeek: null | number;
+            /** Format: double */
+            changeFailureRate: null | number;
+            /** Format: double */
+            timeToRestoreHours: null | number;
+            /** Format: int32 */
+            notRestored: number;
+            /** Format: double */
+            pullRequestCycleTimeHours: null | number;
+        };
+        DoraResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            window: string;
+            status: string;
+            current: components["schemas"]["DoraFigures"];
+            previous: components["schemas"]["DoraFigures"];
+            pipelines: string[];
+            projects: string[];
+        };
         FailedRun: {
             collection: string;
             project: string;
@@ -1957,6 +2074,35 @@ export interface components {
             runs: number;
             /** Format: double */
             passRate: null | number;
+        };
+        TrendsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            weeks: components["schemas"]["TrendWeek"][];
+            deploymentsSetUp: boolean;
+            projects: string[];
+        };
+        TrendWeek: {
+            start: string;
+            /** Format: int32 */
+            runs: number;
+            /** Format: double */
+            runSuccessRate: null | number;
+            /** Format: double */
+            medianRunMinutes: null | number;
+            /** Format: int32 */
+            deployments: number;
+            /** Format: double */
+            deploymentFailureRate: null | number;
+            /** Format: double */
+            testPassRate: null | number;
+            /** Format: int32 */
+            pullRequestsOpened: number;
+            /** Format: int32 */
+            pullRequestsCompleted: number;
+            /** Format: double */
+            pullRequestCycleTimeHours: null | number;
         };
         TypeCounts: {
             type: string;
@@ -3291,6 +3437,223 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetDora: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                window?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoraResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTrends: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                weeks?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrendsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetDeploymentPipelines: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentPipelinesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PutDeploymentPipelines: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeploymentPipelinesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeploymentPipelinesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

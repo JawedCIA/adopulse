@@ -312,6 +312,27 @@ test_access_shows_a_projects_groups_and_a_persons_reach() {
     || { echo "     person access: ${person:0:300}"; return 1; }
 }
 
+# F-060: mark the first pipeline seen as a deployment, then read its DORA figures and the weekly trends.
+test_dora_counts_runs_of_a_marked_pipeline() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local list="" version="" pick="" dora="" trends=""
+  for _ in $(seq 1 120); do
+    list="$(api -fsS "$WEB/api/admin/trends/deployment-pipelines?connectionId=$CONNECTION_ID")" || return 1
+    echo "$list" | grep -q '"definitionId":' && break
+    sleep 1
+  done
+  version="$(echo "$list" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
+  pick="$(echo "$list" | sed -n 's/.*"pipelines":\[{"collection":"\([^"]*\)","project":"\([^"]*\)","definitionId":\([0-9]*\).*/{"collection":"\1","project":"\2","definitionId":\3}/p')"
+  [[ -n "$version" && -n "$pick" ]] || { echo "     pipelines: ${list:0:300}"; return 1; }
+  api -fsS -X PUT -H 'Content-Type: application/json' -H 'X-AdoPulse-Request: 1' \
+    -d "{\"version\":\"$version\",\"pipelines\":[$pick]}" "$WEB/api/admin/trends/deployment-pipelines?connectionId=$CONNECTION_ID" > /dev/null || return 1
+  dora="$(api -fsS "$WEB/api/insights/dora?connectionId=$CONNECTION_ID&window=90d")" || return 1
+  echo "$dora" | grep -q '"status":"ready"' && echo "$dora" | grep -q '"current":{"deployments":[0-9]*,"finishedRuns":[1-9]' \
+    && echo "$dora" | grep -q '"changeFailureRate":[0-9]' || { echo "     dora: ${dora:0:300}"; return 1; }
+  trends="$(api -fsS "$WEB/api/insights/trends?connectionId=$CONNECTION_ID")" || return 1
+  echo "$trends" | grep -q '"deploymentsSetUp":true' || { echo "     trends: ${trends:0:300}"; return 1; }
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -375,6 +396,7 @@ check test_attachments_with_a_name_that_hides_their_content_are_flagged
 check test_platform_health_is_up_with_response_times
 check test_usage_counts_active_people
 check test_access_shows_a_projects_groups_and_a_persons_reach
+check test_dora_counts_runs_of_a_marked_pipeline
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

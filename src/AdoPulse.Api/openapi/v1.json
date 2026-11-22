@@ -1823,6 +1823,274 @@
         }
       }
     },
+    "/api/insights/dora": {
+      "get": {
+        "tags": [
+          "Trends"
+        ],
+        "summary": "DORA metrics over runs of the pipelines marked as deployments: deployments per week, change failure rate, time to restore, and pull request cycle time, with the previous window.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetDora",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoraResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/insights/trends": {
+      "get": {
+        "tags": [
+          "Trends"
+        ],
+        "summary": "Weekly trends (UTC weeks from Monday): pipeline runs, deployments, test pass rate, and pull requests.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetTrends",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "weeks",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrendsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/admin/trends/deployment-pipelines": {
+      "get": {
+        "tags": [
+          "Trends"
+        ],
+        "summary": "Admin only: every pipeline seen in collected builds, whether it is marked as a deployment, and the version to send back with a change.",
+        "description": "Requires the Admin role.",
+        "operationId": "GetDeploymentPipelines",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentPipelinesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Trends"
+        ],
+        "summary": "Admin only: replaces the set of pipelines marked as deployments; refused with 409 when it changed since it was loaded.",
+        "description": "Requires the Admin role.",
+        "operationId": "PutDeploymentPipelines",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeploymentPipelinesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeploymentPipelinesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -3074,6 +3342,218 @@
           },
           "canSignOut": {
             "type": "boolean"
+          }
+        }
+      },
+      "DeploymentPipelineItem": {
+        "required": [
+          "collection",
+          "project",
+          "definitionId",
+          "name",
+          "marked",
+          "lastRun"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "marked": {
+            "type": "boolean"
+          },
+          "lastRun": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DeploymentPipelineRef": {
+        "required": [
+          "collection",
+          "project",
+          "definitionId"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "project": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DeploymentPipelinesRequest": {
+        "required": [
+          "version",
+          "pipelines"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "pipelines": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/DeploymentPipelineRef"
+            }
+          }
+        }
+      },
+      "DeploymentPipelinesResponse": {
+        "required": [
+          "connectionId",
+          "version",
+          "pipelines"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeploymentPipelineItem"
+            }
+          }
+        }
+      },
+      "DoraFigures": {
+        "required": [
+          "deployments",
+          "finishedRuns",
+          "deploymentsPerWeek",
+          "changeFailureRate",
+          "timeToRestoreHours",
+          "notRestored",
+          "pullRequestCycleTimeHours"
+        ],
+        "type": "object",
+        "properties": {
+          "deployments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "finishedRuns": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deploymentsPerWeek": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "changeFailureRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "timeToRestoreHours": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "notRestored": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pullRequestCycleTimeHours": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "DoraResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "window",
+          "status",
+          "current",
+          "previous",
+          "pipelines",
+          "projects"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "window": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/DoraFigures"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/DoraFigures"
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4939,6 +5419,114 @@
           }
         }
       },
+      "TrendsResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "weeks",
+          "deploymentsSetUp",
+          "projects"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrendWeek"
+            }
+          },
+          "deploymentsSetUp": {
+            "type": "boolean"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "TrendWeek": {
+        "required": [
+          "start",
+          "runs",
+          "runSuccessRate",
+          "medianRunMinutes",
+          "deployments",
+          "deploymentFailureRate",
+          "testPassRate",
+          "pullRequestsOpened",
+          "pullRequestsCompleted",
+          "pullRequestCycleTimeHours"
+        ],
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string"
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "runSuccessRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "medianRunMinutes": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "deployments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deploymentFailureRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "testPassRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "pullRequestsOpened": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pullRequestsCompleted": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pullRequestCycleTimeHours": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
       "TypeCounts": {
         "required": [
           "type",
@@ -5480,6 +6068,9 @@
     },
     {
       "name": "Access"
+    },
+    {
+      "name": "Trends"
     }
   ]
 }

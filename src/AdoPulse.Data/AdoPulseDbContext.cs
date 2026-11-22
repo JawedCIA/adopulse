@@ -60,6 +60,10 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<UsageScan> UsageScans => Set<UsageScan>();
 
+    public DbSet<DeploymentPipeline> DeploymentPipelines => Set<DeploymentPipeline>();
+
+    public DbSet<DeploymentPipelineSet> DeploymentPipelineSets => Set<DeploymentPipelineSet>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -336,6 +340,20 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             activity.HasIndex(a => new { a.ProfileId, a.Collection, a.Project, a.Hour, a.Kind, a.PersonId }).IsUnique();
             activity.HasIndex(a => new { a.ProfileId, a.Hour });
             activity.HasIndex(a => a.Hour);
+        });
+
+        modelBuilder.Entity<DeploymentPipeline>(pipeline =>
+        {
+            pipeline.Property(p => p.Collection).HasMaxLength(256);
+            pipeline.Property(p => p.Project).HasMaxLength(256);
+            pipeline.Property(p => p.DefinitionName).HasMaxLength(256);
+            pipeline.HasIndex(p => new { p.ProfileId, p.Collection, p.Project, p.DefinitionId }).IsUnique();
+        });
+
+        modelBuilder.Entity<DeploymentPipelineSet>(set =>
+        {
+            set.HasKey(s => s.ProfileId);
+            set.Property(s => s.UpdatedBy).HasMaxLength(256);
         });
 
         modelBuilder.Entity<UsageScan>(scan =>

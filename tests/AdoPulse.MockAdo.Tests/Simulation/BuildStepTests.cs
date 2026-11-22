@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json.Nodes;
 using AdoPulse.MockAdo.Rest;
 using AdoPulse.MockAdo.Simulation;
@@ -190,23 +189,6 @@ public sealed class BuildStepTests
         second.Advance(TimeSpan.FromHours(4));
 
         Assert.Equal(Snapshot(first), Snapshot(second));
-    }
-
-    [Fact]
-    public void Large_scenario_with_builds_loads_and_advances_a_full_week_within_60_seconds()
-    {
-        var engine = new SimulationEngine(new ManualTimeProvider(), [new AgentJobStep(), new BuildStep()]);
-        var timer = Stopwatch.StartNew();
-
-        engine.Load(ScenarioCatalog.Load("large"));
-        var loaded = timer.Elapsed;
-        engine.Advance(TimeSpan.FromDays(7));
-
-        timer.Stop();
-        Assert.Equal(50_000, engine.Current.Collections[0].CompletedBuilds.Count(build => build.Key <= 50_000));
-        Assert.True(engine.Current.Collections[0].CompletedBuilds.Count > 100_000);
-        Assert.True(loaded < TimeSpan.FromSeconds(5), $"Loading took {loaded.TotalSeconds:F1} s.");
-        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(60), $"Loading and a one-week advance took {timer.Elapsed.TotalSeconds:F1} s.");
     }
 
     private static void AssertShare(List<string?> results, string result, double expected)
