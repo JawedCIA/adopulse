@@ -904,6 +904,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/insights/environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deployments per environment (YAML pipelines deploying to Azure DevOps environments, and classic release pipeline stages): counts, success rate, last deployment, time between, per environment name across projects by week, and each project's stages in order.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetEnvironments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1574,6 +1594,55 @@ export interface components {
             pipelines: string[];
             projects: string[];
         };
+        EnvironmentFlow: {
+            collection: string;
+            project: string;
+            kind: string;
+            pipeline: null | string;
+            orderFromNames: boolean;
+            stages: components["schemas"]["EnvironmentSummary"][];
+        };
+        EnvironmentNameSummary: {
+            name: string;
+            /** Format: int32 */
+            environments: number;
+            /** Format: int32 */
+            deployments: number;
+            /** Format: double */
+            successRate: null | number;
+            weekly: number[];
+        };
+        EnvironmentsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            window: string;
+            environments: components["schemas"]["EnvironmentSummary"][];
+            names: components["schemas"]["EnvironmentNameSummary"][];
+            weeks: string[];
+            environmentNames: string[];
+            projects: string[];
+            flows: components["schemas"]["EnvironmentFlow"][];
+            collections: string[];
+        };
+        EnvironmentSummary: {
+            collection: string;
+            project: string;
+            kind: string;
+            /** Format: int32 */
+            environmentId: number;
+            name: string;
+            /** Format: int32 */
+            deployments: number;
+            /** Format: double */
+            successRate: null | number;
+            lastDeployment: null | components["schemas"]["LastDeployment"];
+            /** Format: double */
+            medianHoursBetween: null | number;
+            /** Format: int32 */
+            rank: null | number;
+            releasePipeline: null | string;
+        };
         FailedRun: {
             collection: string;
             project: string;
@@ -1662,6 +1731,12 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        LastDeployment: {
+            /** Format: date-time */
+            finishTime: string;
+            pipeline: string;
+            result: string;
         };
         OpenPullRequest: {
             collection: string;
@@ -3654,6 +3729,65 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetEnvironments: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+                environment?: string;
+                window?: string;
+                kind?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

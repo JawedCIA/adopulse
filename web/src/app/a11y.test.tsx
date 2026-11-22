@@ -19,6 +19,7 @@ const paths = [
   '/tests',
   '/pull-requests',
   '/trends',
+  '/environments',
   '/usage',
   '/platform',
   '/access',

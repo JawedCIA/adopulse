@@ -349,7 +349,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::An_agent_going_offline_mid_job_abandons_it
   - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Finished_jobs_are_trimmed_to_the_most_recent_per_pool
   - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Same_seed_gives_the_same_jobs_and_agent_states
-  - test: tests/AdoPulse.MockAdo.Tests/Simulation/AgentJobStepTests.cs::Large_scenario_advances_a_full_week_within_60_seconds
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/TimingTests.cs::Large_scenario_advances_a_full_week_within_60_seconds
   - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Unknown_project_in_a_project_route_returns_ado_404
   - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Projects_resolve_by_name_or_id_in_project_routes
   - test: tests/AdoPulse.MockAdo.Tests/Ado/ProjectsTests.cs::Collections_come_from_the_loaded_scenario
@@ -1956,13 +1956,97 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Refined and approved 2026-11-22. Deployments are runs of pipelines an Admin marks (user choice, over a name pattern or main-branch runs). Lead time for changes needs commit-to-production data AdoPulse does not collect, so pull request cycle time is shown under its own name. DORA performance bands are left out: their thresholds change between reports and are not quoted from memory. Trends cover what retention keeps (90 days, about 13 weeks). Built 2026-11-22. A failure streak is restored once, from its first failure; a marked pipeline whose runs have aged out stays listed so it can be unmarked. Mutation check: 14 of 14 caught after one test was added (a streak of failures). Security review: no findings (the save is Admin only with the antiforgery header, version-checked, and audited; only pipelines from the list can be marked; reads are Viewer endpoints over collected data, LINQ only; names rendered as text; no new dependencies). At the review the user asked for a picker that scales to hundreds of projects: projects are now closed by default with how many of their pipelines are marked, laid out in columns, with Expand all and Collapse all, Mark all and Clear per project, and a filter that opens the projects it matches. Outside this feature: the mock timing test (Large_scenario_with_builds_loads_and_advances_a_full_week_within_60_seconds) failed in two of three full gate runs while passing in 3 s alone; it now runs alone, after the other tests (an xUnit collection with parallel runs turned off), keeping its 60-second limit.
 
 ## F-067: Deployments per environment
-- Status: planned
+- Status: done
 - Phase: 6
 - Depends on: F-060
 - Acceptance:
-  - [ ] Refine at start, from this outline. A collector job reads each project's environments (Environments - List, api-version 7.0, `{collection}/{project}/_apis/distributedtask/environments`) and their deployment records (Environment Deployment Records - List, `.../environments/{environmentId}/environmentdeploymentrecords`, paged with `continuationToken` and `top`), only new records each run, kept 90 days like builds: environment, pipeline (`definition`), stage name, result (succeeded, succeededWithIssues, failed, canceled, skipped, abandoned), queue, start, and finish times. Per environment: deployments per day and week, success rate, the last deployment (when, which pipeline, result), and time between deployments; a view across environments (for example Dev 120, Test 45, Production 12 this month) with a chart over time and a table view; filters by project and by environment name, so every Production environment can be compared across projects. Shown as a KPI section on the Trends page or its own page, to decide at start. The mock serves both routes.
+  - [x] The mock serves Environments - List and Environment Deployment Records - List (api-version 7.0) with `continuationToken` and `top` paging as Learn documents; each project gets Dev, Test, and Production environments (a scenario setting) and deployment records made from the seed, Dev often, Test less, Production least, with a mix of results, by the project's pipelines; shapes checked against new Learn fixtures
+  - [x] A collector job (`Collector:Jobs:Environments`, every 15 minutes, per project) reads each environment and its deployment records: the first run keeps 90 days, later runs read only new records by record id; stores environment, pipeline, stage, result, and queue, start, and finish times; a per-run cap and the time budget; a failed read of one environment skips only it; kept `Database:Retention:DeploymentDays` (default 90). The order of the records is not documented: reading only new ones relies on ids rising, and AdoPulse reads up to the cap otherwise (an open question)
+  - [x] `GET /api/insights/environments?connectionId=&window=30d|90d&project=&environment=` (Viewer, ETag) returns per environment its deployments (finished records, canceled and skipped left out), success rate (succeeded and succeededWithIssues over those), last deployment (when, pipeline, result), and median time between successful deployments; totals per environment name across projects with a weekly series per name; and the environment names for the filter
+  - [x] An Environments page (Insights) shows a tile per environment name, weekly deployments per environment name as a chart (the six busiest names, the rest as Other) with a table view, and a table of every environment (project, environment, deployments, success rate, last deployment, time between); filters for window, collection (shown when the connection has more than one; it narrows the projects), project, and environment name kept in the address; a pipeline flow per project (approved 2026-11-22): the stages in order, Dev → Test → Production, each box with its deployments, success rate, and last deployment, one row per project for YAML environments and one per classic release pipeline; classic stages follow the pipeline's documented rank, YAML environments (which have no order in Azure DevOps) are ordered by their names (dev, then test or qa, then staging, uat, or preprod, then prod or live, then the rest), and the page says so; each state with a test, including no environments; axe-clean
+  - [x] Classic Release pipelines too (approved 2026-11-22): the mock serves Definitions - List (with `$expand=Environments`, the stages) and Deployments - List (`{project}/_apis/release/deployments`, api-version 7.0, with `minStartedTime`, `queryOrder`, `$top`, and `continuationToken` as Learn documents), each project getting release pipelines whose stages are the scenario's environments; shapes checked against Learn fixtures confirmed word for word. A releases job part (or job) reads each project's deployments by start time, newest first, keeping 90 days and only new ones on later runs, and stores them with the release pipeline, stage (release environment id and name), status, attempt, and queued, started, and completed times; finished ones count (succeeded, partiallySucceeded, failed), notDeployed and inProgress do not, and partiallySucceeded counts as a success with issues. The endpoint and page show both kinds together, per environment and per name, with a Kind filter (all, YAML, classic release) kept in the address; a project's YAML environment and release stage of the same name add up under that name. Tests for each step, and docs updated
+  - [x] docs/ARCHITECTURE.md and docs/MOCK-ADO.md are updated (both YAML environments and classic Release stages); with the dev stack and the mock connection, per-environment counts come back through the dev proxy, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
-- Notes: Proposed 2026-11-22 by the user at the F-060 review, to be built right after F-060 closes and before F-061. Both operations are documented for Server 7.0 (Learn, Task Agent). Covers YAML pipelines that deploy to Azure DevOps Environments; stages that target no environment, and classic Release pipelines (a separate Release API), are not included.
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/EnvironmentsTests.cs::Each_project_has_dev_test_and_production_environments_with_ids_of_their_own
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/EnvironmentsTests.cs::Records_come_newest_first_with_a_pipeline_stage_result_and_times_in_order
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/EnvironmentsTests.cs::Dev_deploys_most_often_then_test_then_production
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/EnvironmentsTests.cs::Records_page_with_top_and_a_continuation_token
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/EnvironmentsTests.cs::An_unknown_environment_is_ado_404
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/EnvironmentsTests.cs::The_scenario_names_the_environments_and_an_empty_list_has_none
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/EnvironmentsTests.cs::Responses_match_the_learn_definitions_and_fields_left_out_are_open_questions
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ReleasesTests.cs::Every_second_project_has_a_release_pipeline_whose_stages_are_the_scenarios_environments
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ReleasesTests.cs::Deployments_name_their_pipeline_stage_and_status_with_times_in_order
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ReleasesTests.cs::Deployments_filter_by_start_time_and_come_in_the_asked_order_up_to_top
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ReleasesTests.cs::Bad_parameters_are_a_placeholder_400
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ReleasesTests.cs::No_continuation_token_is_sent_as_learn_does_not_document_one
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ReleasesTests.cs::Responses_match_the_learn_definitions_and_fields_left_out_are_open_questions
+  - test: tests/AdoPulse.AzureDevOps.Tests/EnvironmentsClientTests.cs::Environments_are_read_a_page_at_a_time_with_dollar_top
+  - test: tests/AdoPulse.AzureDevOps.Tests/EnvironmentsClientTests.cs::Deployment_records_are_read_with_top_without_the_dollar_and_every_field_adopulse_keeps
+  - test: tests/AdoPulse.AzureDevOps.Tests/EnvironmentsClientTests.cs::The_mock_serves_environments_and_their_deployments_newest_first
+  - test: tests/AdoPulse.AzureDevOps.Tests/ReleasesClientTests.cs::Release_pipelines_are_read_with_their_stages
+  - test: tests/AdoPulse.AzureDevOps.Tests/ReleasesClientTests.cs::Deployments_are_read_oldest_first_from_a_start_time_with_every_field_adopulse_keeps
+  - test: tests/AdoPulse.AzureDevOps.Tests/ReleasesClientTests.cs::The_mock_serves_a_release_pipeline_and_its_deployments_oldest_first
+  - test: tests/AdoPulse.Data.Tests/EnvironmentStorageTests.cs::Deployments_and_scans_round_trip
+  - test: tests/AdoPulse.Data.Tests/EnvironmentStorageTests.cs::A_record_is_stored_once_per_environment_and_a_scan_once_per_environment
+  - test: tests/AdoPulse.Data.Tests/EnvironmentStorageTests.cs::A_yaml_environment_and_a_release_stage_with_the_same_id_are_kept_apart_and_a_project_has_one_release_position
+  - test: tests/AdoPulse.Data.Tests/EnvironmentStorageTests.cs::Retention_removes_deployments_finished_before_their_window_which_defaults_to_90_days
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::The_first_run_keeps_finished_deployments_of_the_last_90_days_with_their_pipeline_stage_result_and_times
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Later_runs_read_only_new_records_stopping_at_a_page_that_holds_none
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Records_stored_in_one_run_are_capped_and_the_rest_come_next_time
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::A_caught_up_environment_cut_short_by_the_cap_reopens_its_backlog_and_finishes_it_next_time
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Records_that_do_not_come_newest_first_are_read_to_the_end_not_stopped_at_a_known_page
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::An_environment_that_cannot_be_read_is_skipped_and_the_others_are_stored
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::A_renamed_environment_keeps_its_records_under_its_new_name
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Classic_release_deployments_of_the_last_90_days_are_stored_by_stage_with_its_order_and_pipeline
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Later_runs_read_on_from_the_position_and_store_a_deployment_once_it_finishes
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::A_deployment_marked_finished_without_a_completion_time_is_not_stored_yet
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::A_yaml_environment_and_a_classic_stage_with_the_same_id_stay_apart_run_after_run
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Release_deployments_are_read_a_page_at_a_time_moving_the_start_time_on
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Yaml_and_classic_deployments_each_have_their_own_cap_per_run
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::A_project_without_a_release_pipeline_is_not_asked_for_deployments_and_a_refused_release_read_skips_only_releases
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::A_run_stops_reading_in_time_and_succeeds
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::A_profile_without_pipelines_is_skipped
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Is_registered_every_15_minutes_by_default_with_its_own_settings
+  - test: tests/AdoPulse.Collector.Tests/EnvironmentsJobTests.cs::Reads_the_mocks_environments_and_deployments
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::Each_environment_counts_finished_deployments_its_success_rate_last_deployment_and_time_between
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::Environments_with_the_same_name_add_up_across_projects_with_a_weekly_series_and_empty_ones_still_show
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::The_project_and_environment_filters_and_the_90_day_window_narrow_what_is_counted
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::Classic_release_stages_count_beside_yaml_environments_and_add_up_under_the_same_name
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::Flows_put_classic_stages_in_their_pipelines_order_and_yaml_environments_in_order_of_their_names
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::The_collection_filter_narrows_environments_and_projects_to_that_collection
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::Bad_input_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Environments/EnvironmentsEndpointTests.cs::An_unknown_connection_is_404_anonymous_is_refused_and_viewers_get_an_etag
+  - test: web/src/features/environments/environment-chart-options.test.ts::keeps up to six names and adds the rest up as Other, week by week
+  - test: web/src/features/environments/environment-chart-options.test.ts::has no Other line when six names or fewer
+  - test: web/src/features/environments/environment-chart-options.test.ts::draws one line per name with its own color and marker, Other in the neutral color
+  - test: web/src/features/environments/environment-chart-options.test.ts::lists every line for the week in the tooltip
+  - test: web/src/features/environments/environments-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/environments/environments-page.test.tsx::shows a loading state while the deployments load
+  - test: web/src/features/environments/environments-page.test.tsx::offers a retry when the deployments fail to load
+  - test: web/src/features/environments/environments-page.test.tsx::says when deployments have not been collected yet
+  - test: web/src/features/environments/environments-page.test.tsx::explains that there are no environments when the collector found none
+  - test: web/src/features/environments/environments-page.test.tsx::shows a tile per environment name with its deployments and success rate
+  - test: web/src/features/environments/environments-page.test.tsx::draws weekly deployments per environment name, and as a table on request
+  - test: web/src/features/environments/environments-page.test.tsx::lists every environment with its project, deployments, success rate, last deployment, and time between
+  - test: web/src/features/environments/environments-page.test.tsx::keeps the window, kind, collection, project, and environment filters in the address and asks for them
+  - test: web/src/features/environments/environments-page.test.tsx::offers no collection choice when the connection has one collection
+  - test: web/src/features/environments/environments-page.test.tsx::shows each project flow, stage by stage in order, and says when the order comes from names
+  - test: web/src/features/environments/environments-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/environments/environments-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/app/a11y.test.tsx::has no serious or critical axe violations
+  - test: tests/devenv/dev-stack-check.sh::test_environments_count_deployments_per_environment
+  - manual: the user reviewed /environments on the large scenario (tiles by name, the pipeline flow per project for YAML environments and classic release pipelines, the kind filter, the weekly chart and table, every environment in a table) and approved closing it on 2026-11-22
+- Notes: Built: the mock (EnvironmentCatalog, computed from the seed, and EnvironmentRoutes, with records paged by `top` as Learn shows); the client (GetEnvironmentsAsync, GetDeploymentRecordsAsync); EnvironmentDeployments and EnvironmentScans with `Database:Retention:DeploymentDays`; the environments job (`Collector:Jobs:Environments`, every 900 seconds, `MaxRecordsPerRun` 5,000) with an open backlog per environment, so a read cut short by the cap or the time limit is finished in later runs; GET /api/insights/environments; and the Environments page (Insights). Mutation check: 19 of 19 caught, after four survivors led to stronger tests (a caught-up environment reopening its backlog, a record without a result, a canceled deployment in the weekly counts, the environment names following the project). Classic Release (added at the review): the mock (ReleaseCatalog, ReleaseRoutes: every second project has `{project} Release` with the scenario's environments as stages; no continuation token, as Learn documents none), the client (GetReleaseDefinitionsAsync, GetReleaseDeploymentsAsync), `Kind` and stage rank on the stored rows and a per-project `ReleaseScans` position, the job reading deployments oldest first by start time with a running deployment holding the position, a cap per kind so neither history holds the other back, and the API's `kind` filter, `flows`, and `collections`; the page gained a Kind filter, a Collection filter (more than one collection), and a pipeline flow per project. Mutation check of that part: 20 of 20 caught, after six survivors led to stronger tests. No new dependencies. Outside this feature: the mock's agent timing test (Large_scenario_advances_a_full_week_within_60_seconds, 9 s alone) failed once under full-suite load, so it joined the build timing test in TimingTests, which run alone, keeping its 60-second limit. Proposed 2026-11-22 by the user at the F-060 review, to be built right after F-060 closes and before F-061; refined and approved 2026-11-22 (its own Environments page). Both operations are documented for Server 7.0 (Learn, Task Agent). Covers YAML pipelines that deploy to Azure DevOps Environments and, since the review on 2026-11-22, classic Release pipelines (Release API, Deployments - List); YAML stages that target no environment are not included.
+
+## F-068: Environment tiers
+- Status: planned
+- Phase: 6
+- Depends on: F-067
+- Acceptance:
+  - [ ] Refine at start, from this outline. Admins map environment names (YAML environments and classic release stages) to tiers, for example Dev, Test, Staging, and Production, with defaults by name (such as names containing prod or live as Production) that an Admin can change; the mapping is stored per connection with a version and audited, like the deployment pipelines. The Environments page and its endpoint can show tiles and the weekly chart by tier as well as by name, so Prod, Production, PRD, and Live add up as Production.
+- Evidence:
+- Notes: Proposed 2026-11-22 by the user at the F-067 review, after the question of how AdoPulse tells Dev, Test, and Production apart: names come from the teams, so the same tier is named differently across projects. To be built right after F-067.
 
 ## F-061: Alerting
 - Status: planned

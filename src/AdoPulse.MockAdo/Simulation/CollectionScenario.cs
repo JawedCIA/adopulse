@@ -33,6 +33,9 @@ public sealed record CollectionScenario
     /// <summary>Pull requests opened per hour across the collection (F-043). Default 3; 0 opens none.</summary>
     public double PullRequestsPerHour { get; init; } = 3;
 
+    /// <summary>The environments every project deploys to (F-067), busiest first. Default Dev, Test, Production; empty for none.</summary>
+    public IReadOnlyList<string> Environments { get; init; } = ["Dev", "Test", "Production"];
+
     /// <summary>Pushes per hour across the collection's repositories (F-050). Default 6; 0 makes none.</summary>
     public double PushesPerHour { get; init; } = 6;
 

@@ -1,0 +1,15 @@
+{
+  "definition": "EnvironmentInstance",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/environments/list?view=azure-devops-server-rest-7.0#environmentinstance",
+  "properties": {
+    "createdBy": "IdentityRef",
+    "createdOn": "date-time",
+    "description": "string",
+    "id": "integer",
+    "lastModifiedBy": "IdentityRef",
+    "lastModifiedOn": "date-time",
+    "name": "string",
+    "project": "object",
+    "resources": "array"
+  }
+}

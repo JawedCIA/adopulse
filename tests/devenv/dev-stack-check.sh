@@ -333,6 +333,25 @@ test_dora_counts_runs_of_a_marked_pipeline() {
   echo "$trends" | grep -q '"deploymentsSetUp":true' || { echo "     trends: ${trends:0:300}"; return 1; }
 }
 
+# F-067: deployments per environment, from the mock's Dev, Test, and Production YAML environments and the
+# classic release pipeline of its second project (Payments), whose stages come in their order.
+test_environments_count_deployments_per_environment() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body="" release=""
+  for _ in $(seq 1 180); do
+    body="$(api -fsS "$WEB/api/insights/environments?connectionId=$CONNECTION_ID")" || return 1
+    release="$(api -fsS "$WEB/api/insights/environments?connectionId=$CONNECTION_ID&kind=release")" || return 1
+    if echo "$body" | grep -q '"name":"Dev","environments":[1-9][0-9]*,"deployments":[1-9]'       && echo "$release" | grep -q '"kind":"release","pipeline":"Payments Release","orderFromNames":false,"stages":\[{[^]]*"name":"Dev"'       && echo "$release" | grep -q '"kind":"release","environmentId":[0-9]*,"name":"Production","deployments":[1-9]'; then
+      echo "$body" | grep -q '"lastDeployment":{"finishTime":"' || { echo "     no last deployment: ${body:0:300}"; return 1; }
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     environments: ${body:0:300}"
+  echo "     classic release: ${release:0:300}"
+  return 1
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -397,6 +416,7 @@ check test_platform_health_is_up_with_response_times
 check test_usage_counts_active_people
 check test_access_shows_a_projects_groups_and_a_persons_reach
 check test_dora_counts_runs_of_a_marked_pipeline
+check test_environments_count_deployments_per_environment
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

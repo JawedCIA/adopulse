@@ -72,8 +72,13 @@ public sealed class RetentionService(AdoPulseDbContext db, TimeProvider time, IO
             db.UserActivities.Where(activity => activity.Hour < activityCutoff).OrderBy(activity => activity.Id),
             retention.BatchSize, cancellationToken);
 
+        var deploymentCutoff = now.AddDays(-retention.DeploymentDays);
+        var deployments = await DeleteInBatchesAsync(
+            db.EnvironmentDeployments.Where(deployment => deployment.FinishTime < deploymentCutoff).OrderBy(deployment => deployment.Id),
+            retention.BatchSize, cancellationToken);
+
         return new RetentionResult(snapshots, runs, queues, waits, completed, running, captures, testRuns, pullRequests, attachments,
-            platformMinutes, platformChecks, activities);
+            platformMinutes, platformChecks, activities, deployments);
     }
 
     private static async Task<int> DeleteInBatchesAsync<T>(IQueryable<T> expired, int batchSize, CancellationToken cancellationToken)

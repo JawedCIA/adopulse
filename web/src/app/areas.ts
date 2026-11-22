@@ -4,6 +4,7 @@ import {
   FlaskConical,
   GitPullRequest,
   KeyRound,
+  Layers,
   LayoutDashboard,
   ListOrdered,
   type LucideIcon,
@@ -118,6 +119,14 @@ export const areas: Area[] = [
     summary: 'DORA metrics and weekly trends of delivery.',
     emptyDescription:
       'Deployment frequency, change failure rate, time to restore, and weekly trends will appear here.',
+  },
+  {
+    path: '/environments',
+    title: 'Environments',
+    group: 'Insights',
+    icon: Layers,
+    summary: 'Deployments to each environment, from Dev to Production.',
+    emptyDescription: 'Deployments per environment, success rates, and the last deployment will appear here.',
   },
   {
     path: '/usage',

@@ -1,0 +1,8 @@
+{
+  "definition": "ProjectReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/release/deployments/list?view=azure-devops-server-rest-7.0#projectreference",
+  "properties": {
+    "id": "uuid",
+    "name": "string"
+  }
+}

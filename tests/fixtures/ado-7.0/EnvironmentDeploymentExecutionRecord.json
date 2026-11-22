@@ -1,0 +1,24 @@
+{
+  "definition": "EnvironmentDeploymentExecutionRecord",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/distributedtask/environmentdeployment-records/list?view=azure-devops-server-rest-7.0#environmentdeploymentexecutionrecord",
+  "properties": {
+    "definition": "TaskOrchestrationOwner",
+    "environmentId": "integer",
+    "finishTime": "date-time",
+    "id": "integer",
+    "jobAttempt": "integer",
+    "jobName": "string",
+    "owner": "TaskOrchestrationOwner",
+    "planId": "uuid",
+    "planType": "string",
+    "queueTime": "date-time",
+    "requestIdentifier": "string",
+    "resourceId": "integer",
+    "result": "TaskResult",
+    "scopeId": "uuid",
+    "serviceOwner": "uuid",
+    "stageAttempt": "integer",
+    "stageName": "string",
+    "startTime": "date-time"
+  }
+}

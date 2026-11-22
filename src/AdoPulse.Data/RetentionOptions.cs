@@ -25,6 +25,9 @@ public sealed class RetentionOptions
     /// <summary>Closed pull requests (F-043); open ones are kept while they stay open.</summary>
     public int PullRequestDays { get; set; } = 90;
 
+    /// <summary>Deployments to environments (F-067).</summary>
+    public int DeploymentDays { get; set; } = 90;
+
     /// <summary>Recently attached files (F-041).</summary>
     public int AttachmentDays { get; set; } = 90;
 

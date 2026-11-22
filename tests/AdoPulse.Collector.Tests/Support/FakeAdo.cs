@@ -34,6 +34,13 @@ public sealed class FakeAdo(Func<HttpRequestMessage, CancellationToken, Task<Htt
         return Task.FromResult(Json($"{{\"count\":{agents},\"value\":[{string.Join(',', items)}]}}"));
     });
 
-    public static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK) =>
-        new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+    public static HttpResponseMessage Json(string body, HttpStatusCode status = HttpStatusCode.OK, string? continuationToken = null)
+    {
+        var response = new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        if (continuationToken is not null)
+        {
+            response.Headers.Add("x-ms-continuationtoken", continuationToken);
+        }
+        return response;
+    }
 }

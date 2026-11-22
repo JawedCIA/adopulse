@@ -1,0 +1,12 @@
+{
+  "definition": "ReleaseDefinitionShallowReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/release/deployments/list?view=azure-devops-server-rest-7.0#releasedefinitionshallowreference",
+  "properties": {
+    "_links": "object",
+    "id": "integer",
+    "name": "string",
+    "path": "string",
+    "projectReference": "ProjectReference",
+    "url": "string"
+  }
+}

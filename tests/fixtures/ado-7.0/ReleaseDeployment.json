@@ -1,0 +1,28 @@
+{
+  "definition": "Deployment",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/release/deployments/list?view=azure-devops-server-rest-7.0#deployment",
+  "note": "Named ReleaseDeployment here: Learn's definition name Deployment is generic.",
+  "properties": {
+    "attempt": "integer",
+    "completedOn": "date-time",
+    "conditions": "array",
+    "definitionEnvironmentId": "integer",
+    "deploymentStatus": "DeploymentStatus",
+    "id": "integer",
+    "lastModifiedBy": "IdentityRef",
+    "lastModifiedOn": "date-time",
+    "operationStatus": "DeploymentOperationStatus",
+    "postDeployApprovals": "array",
+    "preDeployApprovals": "array",
+    "projectReference": "ProjectReference",
+    "queuedOn": "date-time",
+    "reason": "DeploymentReason",
+    "release": "ReleaseReference",
+    "releaseDefinition": "ReleaseDefinitionShallowReference",
+    "releaseEnvironment": "ReleaseEnvironmentShallowReference",
+    "requestedBy": "IdentityRef",
+    "requestedFor": "IdentityRef",
+    "scheduledDeploymentTime": "date-time",
+    "startedOn": "date-time"
+  }
+}

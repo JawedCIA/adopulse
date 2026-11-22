@@ -1,0 +1,30 @@
+{
+  "definition": "ReleaseDefinition",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/release/definitions/list?view=azure-devops-server-rest-7.0#releasedefinition",
+  "properties": {
+    "_links": "object",
+    "artifacts": "array",
+    "comment": "string",
+    "createdBy": "IdentityRef",
+    "createdOn": "date-time",
+    "description": "string",
+    "environments": "ReleaseDefinitionEnvironment[]",
+    "id": "integer",
+    "isDeleted": "boolean",
+    "lastRelease": "ReleaseReference",
+    "modifiedBy": "IdentityRef",
+    "modifiedOn": "date-time",
+    "name": "string",
+    "path": "string",
+    "projectReference": "ProjectReference",
+    "properties": "object",
+    "releaseNameFormat": "string",
+    "revision": "integer",
+    "source": "string",
+    "tags": "array",
+    "triggers": "array",
+    "url": "string",
+    "variableGroups": "array",
+    "variables": "object"
+  }
+}

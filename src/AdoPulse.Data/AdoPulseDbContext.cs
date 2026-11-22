@@ -46,6 +46,12 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<PullRequestScan> PullRequestScans => Set<PullRequestScan>();
 
+    public DbSet<EnvironmentDeployment> EnvironmentDeployments => Set<EnvironmentDeployment>();
+
+    public DbSet<EnvironmentScan> EnvironmentScans => Set<EnvironmentScan>();
+
+    public DbSet<ReleaseScan> ReleaseScans => Set<ReleaseScan>();
+
     public DbSet<AttachmentRecord> AttachmentRecords => Set<AttachmentRecord>();
 
     public DbSet<AttachmentScan> AttachmentScans => Set<AttachmentScan>();
@@ -275,6 +281,37 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
         });
 
         modelBuilder.Entity<PullRequestScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.Project).HasMaxLength(256);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Project }).IsUnique();
+        });
+
+        modelBuilder.Entity<EnvironmentDeployment>(deployment =>
+        {
+            deployment.Property(d => d.Collection).HasMaxLength(256);
+            deployment.Property(d => d.Project).HasMaxLength(256);
+            deployment.Property(d => d.Environment).HasMaxLength(256);
+            deployment.Property(d => d.Pipeline).HasMaxLength(256);
+            deployment.Property(d => d.StageName).HasMaxLength(256);
+            deployment.Property(d => d.Result).HasMaxLength(32);
+            deployment.Property(d => d.Kind).HasMaxLength(16);
+            deployment.HasIndex(d => new { d.ProfileId, d.Collection, d.Kind, d.EnvironmentId, d.RecordId }).IsUnique();
+            deployment.HasIndex(d => new { d.ProfileId, d.FinishTime });
+            deployment.HasIndex(d => d.FinishTime);
+        });
+
+        modelBuilder.Entity<EnvironmentScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.Project).HasMaxLength(256);
+            scan.Property(s => s.Environment).HasMaxLength(256);
+            scan.Property(s => s.Kind).HasMaxLength(16);
+            scan.Property(s => s.ReleasePipeline).HasMaxLength(256);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Kind, s.EnvironmentId }).IsUnique();
+        });
+
+        modelBuilder.Entity<ReleaseScan>(scan =>
         {
             scan.Property(s => s.Collection).HasMaxLength(256);
             scan.Property(s => s.Project).HasMaxLength(256);

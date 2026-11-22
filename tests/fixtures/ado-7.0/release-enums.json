@@ -1,0 +1,54 @@
+{
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/release/deployments/list?view=azure-devops-server-rest-7.0 (DeploymentStatus, DeploymentOperationStatus, DeploymentReason, ReleaseQueryOrder, ReleaseReason)",
+  "enums": {
+    "DeploymentStatus": [
+      "undefined",
+      "notDeployed",
+      "inProgress",
+      "succeeded",
+      "partiallySucceeded",
+      "failed",
+      "all"
+    ],
+    "DeploymentOperationStatus": [
+      "undefined",
+      "queued",
+      "scheduled",
+      "pending",
+      "approved",
+      "rejected",
+      "deferred",
+      "queuedForAgent",
+      "phaseInProgress",
+      "phaseSucceeded",
+      "phasePartiallySucceeded",
+      "phaseFailed",
+      "canceled",
+      "phaseCanceled",
+      "manualInterventionPending",
+      "queuedForPipeline",
+      "cancelling",
+      "evaluatingGates",
+      "gateFailed",
+      "all"
+    ],
+    "DeploymentReason": [
+      "none",
+      "manual",
+      "automated",
+      "scheduled",
+      "redeployTrigger"
+    ],
+    "ReleaseQueryOrder": [
+      "descending",
+      "ascending"
+    ],
+    "ReleaseReason": [
+      "none",
+      "manual",
+      "continuousIntegration",
+      "schedule",
+      "pullRequest"
+    ]
+  }
+}

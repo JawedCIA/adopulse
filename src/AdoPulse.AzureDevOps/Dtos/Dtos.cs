@@ -226,6 +226,96 @@ public sealed class GitPush
     public IdentityRef? PushedBy { get; init; }
 }
 
+/// <summary>EnvironmentInstance (Environments - List, api-version 7.0, F-067), the fields AdoPulse reads.</summary>
+public sealed class EnvironmentInstance
+{
+    public int Id { get; init; }
+
+    public string? Name { get; init; }
+}
+
+/// <summary>
+/// EnvironmentDeploymentExecutionRecord (Environment Deployment Records - List, api-version 7.0, F-067), the fields
+/// AdoPulse reads. Result and the times may be missing on a deployment that has not finished.
+/// </summary>
+public sealed class EnvironmentDeploymentRecord
+{
+    public long Id { get; init; }
+
+    public int EnvironmentId { get; init; }
+
+    public OrchestrationOwner? Definition { get; init; }
+
+    public OrchestrationOwner? Owner { get; init; }
+
+    public string? StageName { get; init; }
+
+    public string? Result { get; init; }
+
+    public DateTimeOffset? QueueTime { get; init; }
+
+    public DateTimeOffset? StartTime { get; init; }
+
+    public DateTimeOffset? FinishTime { get; init; }
+}
+
+/// <summary>ReleaseDefinition (Release Definitions - List, api-version 7.0, F-067), the fields AdoPulse reads.</summary>
+public sealed class ReleaseDefinition
+{
+    public int Id { get; init; }
+
+    public string? Name { get; init; }
+
+    /// <summary>The stages, sent with $expand=Environments.</summary>
+    public IReadOnlyList<ReleaseDefinitionEnvironment>? Environments { get; init; }
+}
+
+/// <summary>ReleaseDefinitionEnvironment: a stage of a release pipeline.</summary>
+public sealed class ReleaseDefinitionEnvironment
+{
+    public int Id { get; init; }
+
+    public string? Name { get; init; }
+
+    public int Rank { get; init; }
+}
+
+/// <summary>A reference with an id and a name (ReleaseDefinitionShallowReference, ReleaseEnvironmentShallowReference, ReleaseReference).</summary>
+public sealed class ReleaseNamedReference
+{
+    public int Id { get; init; }
+
+    public string? Name { get; init; }
+}
+
+/// <summary>
+/// Deployment (Release Deployments - List, api-version 7.0, F-067), the fields AdoPulse reads. The stage is
+/// <see cref="DefinitionEnvironmentId"/> (the release definition environment) named by <see cref="ReleaseEnvironment"/>.
+/// </summary>
+public sealed class ReleaseDeploymentRecord
+{
+    public int Id { get; init; }
+
+    public int DefinitionEnvironmentId { get; init; }
+
+    public int Attempt { get; init; }
+
+    /// <summary>DeploymentStatus: succeeded, partiallySucceeded, failed, inProgress, notDeployed, and so on.</summary>
+    public string? DeploymentStatus { get; init; }
+
+    public ReleaseNamedReference? ReleaseDefinition { get; init; }
+
+    public ReleaseNamedReference? ReleaseEnvironment { get; init; }
+
+    public ReleaseNamedReference? Release { get; init; }
+
+    public DateTimeOffset? QueuedOn { get; init; }
+
+    public DateTimeOffset? StartedOn { get; init; }
+
+    public DateTimeOffset? CompletedOn { get; init; }
+}
+
 /// <summary>DefinitionReference (inside Build): the pipeline a build ran.</summary>
 public sealed class DefinitionReference
 {

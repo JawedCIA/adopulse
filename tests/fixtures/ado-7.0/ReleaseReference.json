@@ -1,0 +1,16 @@
+{
+  "definition": "ReleaseReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/release/deployments/list?view=azure-devops-server-rest-7.0#releasereference",
+  "properties": {
+    "_links": "object",
+    "artifacts": "array",
+    "createdBy": "IdentityRef",
+    "createdOn": "date-time",
+    "description": "string",
+    "id": "integer",
+    "modifiedBy": "IdentityRef",
+    "name": "string",
+    "reason": "ReleaseReason",
+    "releaseDefinition": "ReleaseDefinitionShallowReference"
+  }
+}

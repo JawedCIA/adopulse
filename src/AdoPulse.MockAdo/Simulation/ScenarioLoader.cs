@@ -125,6 +125,18 @@ public static class ScenarioLoader
         {
             errors.Add($"{path}.pullRequestsPerHour: must be between 0 and {MaxPullRequestsPerHour.ToString(CultureInfo.InvariantCulture)}");
         }
+        if (collection.Environments is null)
+        {
+            errors.Add($"{path}.environments: must not be null");
+        }
+        else
+        {
+            Unique(errors, $"{path}.environments", collection.Environments);
+            for (var i = 0; i < collection.Environments.Count; i++)
+            {
+                NotBlank(errors, $"{path}.environments[{i}]", collection.Environments[i]);
+            }
+        }
         if (collection.PushesPerHour is < 0 or > MaxPullRequestsPerHour || double.IsNaN(collection.PushesPerHour))
         {
             errors.Add($"{path}.pushesPerHour: must be between 0 and {MaxPullRequestsPerHour.ToString(CultureInfo.InvariantCulture)}");

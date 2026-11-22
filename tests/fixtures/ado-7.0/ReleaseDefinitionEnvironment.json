@@ -1,0 +1,30 @@
+{
+  "definition": "ReleaseDefinitionEnvironment",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/release/definitions/list?view=azure-devops-server-rest-7.0#releasedefinitionenvironment",
+  "properties": {
+    "badgeUrl": "string",
+    "conditions": "array",
+    "currentRelease": "object",
+    "demands": "array",
+    "deployPhases": "array",
+    "deployStep": "object",
+    "environmentOptions": "object",
+    "environmentTriggers": "array",
+    "executionPolicy": "object",
+    "id": "integer",
+    "name": "string",
+    "owner": "IdentityRef",
+    "postDeployApprovals": "object",
+    "postDeploymentGates": "object",
+    "preDeployApprovals": "object",
+    "preDeploymentGates": "object",
+    "processParameters": "object",
+    "properties": "object",
+    "queueId": "integer",
+    "rank": "integer",
+    "retentionPolicy": "object",
+    "schedules": "array",
+    "variableGroups": "array",
+    "variables": "object"
+  }
+}

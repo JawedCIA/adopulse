@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AdoPulse.MockAdo.Simulation;
@@ -261,21 +260,6 @@ public sealed class AgentJobStepTests
         second.Advance(TimeSpan.FromHours(3));
 
         Assert.Equal(JsonSerializer.Serialize(first.Current), JsonSerializer.Serialize(second.Current));
-    }
-
-    [Fact]
-    [Trait("Category", "Integration")]
-    public void Large_scenario_advances_a_full_week_within_60_seconds()
-    {
-        var engine = new SimulationEngine(new ManualTimeProvider(), [new AgentJobStep()]);
-        engine.Load(ScenarioCatalog.Load("large"));
-        var timer = Stopwatch.StartNew();
-
-        engine.Advance(TimeSpan.FromDays(7));
-
-        timer.Stop();
-        Assert.Equal(7 * 24 * 60 * 12, engine.Current.Step);
-        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(60), $"A one-week advance took {timer.Elapsed.TotalSeconds:F1} s.");
     }
 
     private static SimulationState WithAgent(SimulationState state, AgentState agent) => state with

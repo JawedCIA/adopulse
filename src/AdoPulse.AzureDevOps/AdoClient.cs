@@ -158,6 +158,54 @@ public sealed class AdoClient : IDisposable
     public async Task<IReadOnlyList<JobRequest>> GetJobRequestsAsync(string collection, int poolId, CancellationToken cancellationToken) =>
         (await GetAsync<ListEnvelope<JobRequest>>($"{Escape(collection)}/_apis/distributedtask/pools/{poolId}/jobrequests", cancellationToken)).Value ?? [];
 
+    /// <summary>A project's environments (Environments - List, F-067), every page.</summary>
+    public async Task<IReadOnlyList<EnvironmentInstance>> GetEnvironmentsAsync(string collection, string project, int pageSize, CancellationToken cancellationToken)
+    {
+        var environments = new List<EnvironmentInstance>();
+        await foreach (var environment in GetPagedAsync<EnvironmentInstance>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/distributedtask/environments", pageSize, cancellationToken))
+        {
+            environments.Add(environment);
+        }
+        return environments;
+    }
+
+    /// <summary>
+    /// An environment's deployment records (Environment Deployment Records - List, F-067), page by page in the
+    /// server's order. This operation pages with <c>top</c>, not <c>$top</c> (Learn).
+    /// </summary>
+    public IAsyncEnumerable<EnvironmentDeploymentRecord> GetDeploymentRecordsAsync(
+        string collection, string project, int environmentId, int pageSize, CancellationToken cancellationToken) =>
+        GetPagedAsync<EnvironmentDeploymentRecord>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/distributedtask/environments/{environmentId}/environmentdeploymentrecords",
+            pageSize, cancellationToken, topName: "top");
+
+    /// <summary>A project's classic release pipelines with their stages (Release Definitions - List, $expand=Environments; F-067).</summary>
+    public async Task<IReadOnlyList<ReleaseDefinition>> GetReleaseDefinitionsAsync(string collection, string project, CancellationToken cancellationToken)
+    {
+        var definitions = new List<ReleaseDefinition>();
+        await foreach (var definition in GetPagedAsync<ReleaseDefinition>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/release/definitions?{Uri.EscapeDataString("$expand")}=Environments", 100, cancellationToken))
+        {
+            definitions.Add(definition);
+        }
+        return definitions;
+    }
+
+    /// <summary>
+    /// One page of a project's classic release deployments (Deployments - List, F-067), oldest first by start time from
+    /// <paramref name="minStartedTime"/>. Learn does not say how a next continuation token is returned, so callers page
+    /// by moving the start time on.
+    /// </summary>
+    public async Task<IReadOnlyList<ReleaseDeploymentRecord>> GetReleaseDeploymentsAsync(
+        string collection, string project, DateTimeOffset minStartedTime, int top, CancellationToken cancellationToken)
+    {
+        var since = Uri.EscapeDataString(minStartedTime.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        return (await GetAsync<ListEnvelope<ReleaseDeploymentRecord>>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/release/deployments?queryOrder=ascending&minStartedTime={since}&{Uri.EscapeDataString("$top")}={top}",
+            cancellationToken)).Value ?? [];
+    }
+
     /// <summary>
     /// A project's builds with the given status, page by page. Completed builds come in finish order
     /// from <paramref name="minTime"/> (which then filters on the finish time); in-progress builds in
@@ -451,14 +499,14 @@ public sealed class AdoClient : IDisposable
 
     /// <summary>Follows x-ms-continuationtoken until the server stops sending one.</summary>
     public async IAsyncEnumerable<T> GetPagedAsync<T>(
-        string path, int pageSize, [EnumeratorCancellation] CancellationToken cancellationToken)
+        string path, int pageSize, [EnumeratorCancellation] CancellationToken cancellationToken, string topName = "$top")
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         string? token = null;
         for (var page = 1; ; page++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var query = $"{Uri.EscapeDataString("$top")}={pageSize}" + (token is null ? "" : $"&continuationToken={Uri.EscapeDataString(token)}");
+            var query = $"{Uri.EscapeDataString(topName)}={pageSize}" + (token is null ? "" : $"&continuationToken={Uri.EscapeDataString(token)}");
             var (body, next) = await SendAsync(path + (path.Contains('?', StringComparison.Ordinal) ? "&" : "?") + query, cancellationToken);
             foreach (var item in Read<ListEnvelope<T>>(body).Value ?? [])
             {
