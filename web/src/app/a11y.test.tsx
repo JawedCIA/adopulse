@@ -20,6 +20,7 @@ const paths = [
   '/pull-requests',
   '/usage',
   '/platform',
+  '/access',
   '/settings',
   '/no-such-page',
 ];

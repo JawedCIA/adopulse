@@ -570,6 +570,9 @@
           "Microsoft.EntityFrameworkCore.Sqlite": "[10.0.15, )"
         }
       },
+      "adopulse.mockado": {
+        "type": "Project"
+      },
       "Microsoft.AspNetCore.Authentication.Negotiate": {
         "type": "CentralTransitive",
         "requested": "[10.0.15, )",

@@ -13,6 +13,7 @@ import { WorkItemsPage } from '@/features/work-items/work-items-page';
 import { SettingsPage } from '@/features/settings/settings-page';
 import { PlatformPage } from '@/features/platform/platform-page';
 import { UsagePage } from '@/features/usage/usage-page';
+import { AccessPage } from '@/features/access/access-page';
 
 import { AppLayout } from './app-layout';
 import { AreaPage } from './area-page';
@@ -30,6 +31,7 @@ const builtPages: Record<string, ReactNode> = {
   '/attachments': <AttachmentsPage />,
   '/platform': <PlatformPage />,
   '/usage': <UsagePage />,
+  '/access': <AccessPage />,
   '/tests': <TestsPage />,
   '/pull-requests': <PullRequestsPage />,
   '/settings': <SettingsPage />,

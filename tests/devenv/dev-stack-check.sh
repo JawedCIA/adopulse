@@ -297,6 +297,21 @@ test_usage_counts_active_people() {
   return 1
 }
 
+# F-052: read live from the mock: a project's groups with an AD group, and one person's access with its path.
+test_access_shows_a_projects_groups_and_a_persons_reach() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local project="" search="" id="" person=""
+  project="$(api -fsS "$WEB/api/admin/access/project?connectionId=$CONNECTION_ID&project=Platform")" || return 1
+  echo "$project" | grep -q '"name":"Contributors"' && echo "$project" | grep -q '"kind":"adGroup"' \
+    || { echo "     project access: ${project:0:300}"; return 1; }
+  search="$(api -fsS "$WEB/api/admin/access/person?connectionId=$CONNECTION_ID&search=MOCK%5Cuser10")" || return 1
+  id="$(echo "$search" | sed -n 's/.*"matches":\[{"id":"\([^"]*\)".*/\1/p')"
+  [[ -n "$id" ]] || { echo "     search: ${search:0:300}"; return 1; }
+  person="$(api -fsS "$WEB/api/admin/access/person?connectionId=$CONNECTION_ID&id=$id")" || return 1
+  echo "$person" | grep -q '"access":"Contributor"' && echo "$person" | grep -q 'App-Devs' \
+    || { echo "     person access: ${person:0:300}"; return 1; }
+}
+
 # F-033: failed runs with the task they failed at, from the mock's failed builds.
 test_failed_runs_come_with_their_failing_task() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -359,6 +374,7 @@ check test_recent_attachments_include_a_test_case
 check test_attachments_with_a_name_that_hides_their_content_are_flagged
 check test_platform_health_is_up_with_response_times
 check test_usage_counts_active_people
+check test_access_shows_a_projects_groups_and_a_persons_reach
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

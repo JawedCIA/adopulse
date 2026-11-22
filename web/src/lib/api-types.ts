@@ -780,6 +780,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/access/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin only, read live: the connection's collections, and the projects of the chosen one (the first when none is named), for the Access page's pickers.
+         * @description Requires the Admin role.
+         */
+        get: operations["GetAccessProjects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access/project": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin only, read live: a project's groups with their members (users, Azure DevOps groups, and AD groups) and how many people each holds, and its teams.
+         * @description Requires the Admin role.
+         */
+        get: operations["GetProjectAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/access/person": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin only, read live: people and AD groups matching a search (at most 20), or, with id, every project one of them reaches, the kind of access, and the groups in between.
+         * @description Requires the Admin role.
+         */
+        get: operations["GetPersonAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1173,6 +1233,44 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccessGroup: {
+            name: string;
+            access: string;
+            custom: boolean;
+            members: components["schemas"]["AccessMember"][];
+            /** Format: int32 */
+            people: number;
+            peopleCapped: boolean;
+        };
+        AccessMatch: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            account: string;
+            kind: string;
+        };
+        AccessMember: {
+            name: string;
+            account: string;
+            kind: string;
+            members: null | components["schemas"]["AccessMember"][];
+        };
+        AccessProjectsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            collections: string[];
+            collection: string;
+            projects: string[];
+        };
+        AccessTeam: {
+            name: string;
+            members: components["schemas"]["AccessTeamMember"][];
+        };
+        AccessTeamMember: {
+            name: string;
+            account: string;
+            isTeamAdmin: boolean;
+        };
         AgeBucket: {
             bucket: string;
             /** Format: int32 */
@@ -1492,6 +1590,24 @@ export interface components {
             /** Format: uuid */
             version: null | string;
         };
+        PersonAccess: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            account: string;
+            kind: string;
+            projects: components["schemas"]["ProjectReach"][];
+            truncated: boolean;
+        };
+        PersonAccessResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            collection: string;
+            matches: components["schemas"]["AccessMatch"][];
+            access: null | components["schemas"]["PersonAccess"];
+            /** Format: date-time */
+            readAt: string;
+        };
         PipelineChoice: {
             project: string;
             /** Format: int32 */
@@ -1678,6 +1794,23 @@ export interface components {
             status?: null | number;
             detail?: null | string;
             instance?: null | string;
+        };
+        ProjectAccessResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            collection: string;
+            project: string;
+            groups: components["schemas"]["AccessGroup"][];
+            teams: components["schemas"]["AccessTeam"][];
+            customGroupsListed: boolean;
+            /** Format: date-time */
+            readAt: string;
+        };
+        ProjectReach: {
+            project: string;
+            group: string;
+            access: string;
+            path: string[];
         };
         ProjectWorkItems: {
             collection: string;
@@ -2963,6 +3096,174 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsagePeopleResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAccessProjects: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessProjectsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProjectAccess: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                project?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAccessResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPersonAccess: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                search?: string;
+                id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonAccessResponse"];
                 };
             };
             /** @description Bad Request */

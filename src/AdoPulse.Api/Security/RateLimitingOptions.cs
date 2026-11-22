@@ -13,4 +13,9 @@ public sealed class RateLimitingOptions
     public int ConnectionTestPermitLimit { get; set; } = 10;
 
     public const string ConnectionTestPolicy = "connection-test";
+
+    /// <summary>Access page reads per user per window (F-052): each one may reach out to Azure DevOps.</summary>
+    public int AccessPermitLimit { get; set; } = 30;
+
+    public const string AccessPolicy = "access";
 }

@@ -1610,6 +1610,219 @@
         }
       }
     },
+    "/api/admin/access/projects": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Admin only, read live: the connection's collections, and the projects of the chosen one (the first when none is named), for the Access page's pickers.",
+        "description": "Requires the Admin role.",
+        "operationId": "GetAccessProjects",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessProjectsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/admin/access/project": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Admin only, read live: a project's groups with their members (users, Azure DevOps groups, and AD groups) and how many people each holds, and its teams.",
+        "description": "Requires the Admin role.",
+        "operationId": "GetProjectAccess",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/admin/access/person": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "summary": "Admin only, read live: people and AD groups matching a search (at most 20), or, with id, every project one of them reaches, the kind of access, and the groups in between.",
+        "description": "Requires the Admin role.",
+        "operationId": "GetPersonAccess",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAccessResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/admin/users": {
       "get": {
         "tags": [
@@ -1957,6 +2170,161 @@
   },
   "components": {
     "schemas": {
+      "AccessGroup": {
+        "required": [
+          "name",
+          "access",
+          "custom",
+          "members",
+          "people",
+          "peopleCapped"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string"
+          },
+          "custom": {
+            "type": "boolean"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessMember"
+            }
+          },
+          "people": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "peopleCapped": {
+            "type": "boolean"
+          }
+        }
+      },
+      "AccessMatch": {
+        "required": [
+          "id",
+          "name",
+          "account",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        }
+      },
+      "AccessMember": {
+        "required": [
+          "name",
+          "account",
+          "kind",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "members": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AccessMember"
+            }
+          }
+        }
+      },
+      "AccessProjectsResponse": {
+        "required": [
+          "connectionId",
+          "collections",
+          "collection",
+          "projects"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "collection": {
+            "type": "string"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AccessTeam": {
+        "required": [
+          "name",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessTeamMember"
+            }
+          }
+        }
+      },
+      "AccessTeamMember": {
+        "required": [
+          "name",
+          "account",
+          "isTeamAdmin"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "isTeamAdmin": {
+            "type": "boolean"
+          }
+        }
+      },
       "AgeBucket": {
         "required": [
           "bucket",
@@ -3198,6 +3566,80 @@
           }
         }
       },
+      "PersonAccess": {
+        "required": [
+          "id",
+          "name",
+          "account",
+          "kind",
+          "projects",
+          "truncated"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectReach"
+            }
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PersonAccessResponse": {
+        "required": [
+          "connectionId",
+          "collection",
+          "matches",
+          "access",
+          "readAt"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "matches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessMatch"
+            }
+          },
+          "access": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonAccess"
+              }
+            ]
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PipelineChoice": {
         "required": [
           "project",
@@ -3862,6 +4304,75 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProjectAccessResponse": {
+        "required": [
+          "connectionId",
+          "collection",
+          "project",
+          "groups",
+          "teams",
+          "customGroupsListed",
+          "readAt"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessGroup"
+            }
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccessTeam"
+            }
+          },
+          "customGroupsListed": {
+            "type": "boolean"
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProjectReach": {
+        "required": [
+          "project",
+          "group",
+          "access",
+          "path"
+        ],
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string"
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -4966,6 +5477,9 @@
     },
     {
       "name": "Usage"
+    },
+    {
+      "name": "Access"
     }
   ]
 }

@@ -37,6 +37,11 @@ public static class AdoErrors
         $"The attachment '{id}' was not found.",
         "PlaceholderAttachmentNotFound");
 
+    public static IResult TeamNotFound(string team) => Result(
+        StatusCodes.Status404NotFound,
+        $"The team '{team}' was not found.",
+        "PlaceholderTeamNotFound");
+
     public static IResult RepositoryNotFound(string repository) => Result(
         StatusCodes.Status404NotFound,
         $"The repository '{repository}' was not found.",

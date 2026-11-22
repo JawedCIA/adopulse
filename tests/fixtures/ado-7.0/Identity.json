@@ -1,0 +1,22 @@
+{
+  "definition": "Identity",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/ims/identities/read-identities?view=azure-devops-server-rest-7.0#identity",
+  "properties": {
+    "customDisplayName": "string",
+    "descriptor": "string",
+    "id": "uuid",
+    "isActive": "boolean",
+    "isContainer": "boolean",
+    "masterId": "uuid",
+    "memberIds": "string[]",
+    "memberOf": "string[]",
+    "members": "string[]",
+    "metaTypeId": "integer",
+    "properties": "object",
+    "providerDisplayName": "string",
+    "resourceVersion": "integer",
+    "socialDescriptor": "string",
+    "subjectDescriptor": "string",
+    "uniqueUserId": "integer"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "definition": "WebApiTeam",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/core/teams/get-teams?view=azure-devops-server-rest-7.0#webapiteam",
+  "properties": {
+    "description": "string",
+    "id": "uuid",
+    "identity": "object",
+    "identityUrl": "string",
+    "name": "string",
+    "projectId": "uuid",
+    "projectName": "string",
+    "url": "string"
+  }
+}

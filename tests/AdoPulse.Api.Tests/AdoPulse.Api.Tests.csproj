@@ -5,5 +5,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/AdoPulse.Api/AdoPulse.Api.csproj" />
+    <!-- F-052: the Access tests read live from the mock, as the Collector tests do. Aliased: both projects have a Program. -->
+    <ProjectReference Include="../../src/AdoPulse.MockAdo/AdoPulse.MockAdo.csproj" Aliases="MockAdo" />
   </ItemGroup>
 </Project>

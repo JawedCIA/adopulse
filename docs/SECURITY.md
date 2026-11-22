@@ -167,6 +167,17 @@ The Usage page counts who was active, from fields Azure DevOps documents: who la
 - Not counted: people who only read (open a board, browse code, view a build). For sessions and load, Admins follow a link to the server's own activity log page (`{base URL}/_oi/`), which opens in their own browser; AdoPulse never reads that page or the server's databases (auditing is not available for Azure DevOps Server, and Microsoft warns against using its databases directly).
 - Build service accounts appear as people when builds run for them; Learn documents no way to tell them apart.
 
+### Project access (F-052)
+
+The Access page shows who can reach which project and through which group. It is read from Azure DevOps live, when an Admin asks, and never stored.
+
+- What is read: Identities - Read Identities (search by name, account, or email, and group membership) and Teams - Get Teams and Get Team Members, with the connection's own account, from the connection's own server only.
+- Nothing is stored: answers live in memory for 5 minutes per connection and question (so a second look does not ask the server again) and are then dropped; nothing is written to the database or logged.
+- Who may ask: Admins only (`/api/admin/access/*`); other users see that the page is for administrators, and their browser never asks.
+- Limits: `RateLimiting:AccessPermitLimit` requests per Admin per window (default 30), at most 20 search matches, and a walk up the memberships of at most 5 levels and 500 groups.
+- A connection whose account may not read identities gets a plain "not permitted" explanation; Azure DevOps' own message is never passed on.
+- What it cannot show: access levels (Basic, Stakeholder) and exact permissions; an AD group's members are as complete as the server's synced copy of the directory.
+
 ### Privacy
 
 - User activity is aggregated by default. Named detail is Admin-only.

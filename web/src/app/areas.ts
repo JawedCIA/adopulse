@@ -3,6 +3,7 @@ import {
   ClipboardList,
   FlaskConical,
   GitPullRequest,
+  KeyRound,
   LayoutDashboard,
   ListOrdered,
   type LucideIcon,
@@ -123,6 +124,14 @@ export const areas: Area[] = [
     icon: Activity,
     summary: 'Health of the Azure DevOps Server itself.',
     emptyDescription: 'Server health indicators will appear here.',
+  },
+  {
+    path: '/access',
+    title: 'Access',
+    group: 'Administration',
+    icon: KeyRound,
+    summary: 'Who can reach which project, and through which group.',
+    emptyDescription: "Project groups, their members, and each person's access will appear here.",
   },
   {
     path: '/settings',

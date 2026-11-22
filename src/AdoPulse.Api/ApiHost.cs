@@ -51,6 +51,8 @@ public static class ApiHost
         services.AddScoped<AdoPulse.Api.Insights.AttachmentQueries>();
         services.AddScoped<AdoPulse.Api.Platform.PlatformQueries>();
         services.AddScoped<AdoPulse.Api.Usage.UsageQueries>();
+        services.AddMemoryCache();
+        services.AddScoped<AdoPulse.Api.Access.AccessQueries>();
         services.AddOptions<ResponseCompressionSettings>()
             .Bind(configuration.GetSection(ResponseCompressionSettings.SectionName))
             .Validate(settings => settings.MinimumBytes >= 0, "ResponseCompression:MinimumBytes must be 0 or more.")
@@ -109,6 +111,7 @@ public static class ApiHost
         app.MapInsightsEndpoints();
         AdoPulse.Api.Platform.PlatformEndpoints.MapPlatformEndpoints(app);
         AdoPulse.Api.Usage.UsageEndpoints.MapUsageEndpoints(app);
+        AdoPulse.Api.Access.AccessEndpoints.MapAccessEndpoints(app);
         if (app.Environment.IsDevelopment())
         {
             // Served for reference in Development only, and only to signed-in users; never in production.

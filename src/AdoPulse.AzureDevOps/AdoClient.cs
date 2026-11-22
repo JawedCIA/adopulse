@@ -83,6 +83,67 @@ public sealed class AdoClient : IDisposable
         return projects;
     }
 
+    /// <summary>Descriptors per Read Identities request, so the address stays short.</summary>
+    public const int MaxDescriptorsPerRead = 50;
+
+    /// <summary>Identities found by a search (Identities - Read Identities, F-052).</summary>
+    public async Task<IReadOnlyList<Identity>> ReadIdentitiesAsync(
+        string collection, IdentitySearch search, string value, IdentityMembership membership, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<Identity>>(
+            $"{Escape(collection)}/_apis/identities?searchFilter={search}&filterValue={Uri.EscapeDataString(value)}&queryMembership={membership}",
+            cancellationToken)).Value ?? [];
+
+    /// <summary>Identities by descriptor (Identities - Read Identities, F-052), <see cref="MaxDescriptorsPerRead"/> at a time.</summary>
+    public async Task<IReadOnlyList<Identity>> ReadIdentitiesByDescriptorsAsync(
+        string collection, IReadOnlyList<string> descriptors, IdentityMembership membership, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(descriptors);
+        var identities = new List<Identity>();
+        foreach (var batch in descriptors.Distinct(StringComparer.OrdinalIgnoreCase).Chunk(MaxDescriptorsPerRead))
+        {
+            identities.AddRange((await GetAsync<ListEnvelope<Identity>>(
+                $"{Escape(collection)}/_apis/identities?descriptors={Uri.EscapeDataString(string.Join(',', batch))}&queryMembership={membership}",
+                cancellationToken)).Value ?? []);
+        }
+        return identities;
+    }
+
+    /// <summary>Identities by id (Identities - Read Identities, identityIds, F-052).</summary>
+    public async Task<IReadOnlyList<Identity>> ReadIdentitiesByIdsAsync(
+        string collection, IReadOnlyList<Guid> ids, IdentityMembership membership, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        var identities = new List<Identity>();
+        foreach (var batch in ids.Distinct().Chunk(MaxDescriptorsPerRead))
+        {
+            identities.AddRange((await GetAsync<ListEnvelope<Identity>>(
+                $"{Escape(collection)}/_apis/identities?identityIds={string.Join(',', batch.Select(id => id.ToString("D")))}&queryMembership={membership}",
+                cancellationToken)).Value ?? []);
+        }
+        return identities;
+    }
+
+    /// <summary>The project's teams (Teams - Get Teams, F-052), every page.</summary>
+    public async Task<IReadOnlyList<WebApiTeam>> GetTeamsAsync(string collection, string project, CancellationToken cancellationToken)
+    {
+        var teams = new List<WebApiTeam>();
+        for (var skip = 0; ; skip += 100)
+        {
+            var page = (await GetAsync<ListEnvelope<WebApiTeam>>(
+                $"{Escape(collection)}/_apis/projects/{Escape(project)}/teams?{Uri.EscapeDataString("$top")}=100&{Uri.EscapeDataString("$skip")}={skip.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+                cancellationToken)).Value ?? [];
+            teams.AddRange(page);
+            if (page.Count < 100 || skip >= 10_000)
+            {
+                return teams;
+            }
+        }
+    }
+
+    /// <summary>A team's members and whether each is a team admin (Teams - Get Team Members, F-052).</summary>
+    public async Task<IReadOnlyList<TeamMember>> GetTeamMembersAsync(string collection, string project, Guid teamId, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<TeamMember>>($"{Escape(collection)}/_apis/projects/{Escape(project)}/teams/{teamId:D}/members", cancellationToken)).Value ?? [];
+
     /// <summary>Agent pools in a collection.</summary>
     public async Task<IReadOnlyList<AgentPool>> GetPoolsAsync(string collection, CancellationToken cancellationToken) =>
         (await GetAsync<ListEnvelope<AgentPool>>($"{Escape(collection)}/_apis/distributedtask/pools", cancellationToken)).Value ?? [];

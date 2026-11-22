@@ -18,6 +18,7 @@ public static class AdoRoutes
         collectionScope.MapGroup("")
             .AddEndpointFilter<ApiVersionFilter>()
             .MapProjectRoutes()
+            .MapIdentityRoutes()
             .MapDistributedTaskRoutes();
 
         projectScope.MapGroup("")
