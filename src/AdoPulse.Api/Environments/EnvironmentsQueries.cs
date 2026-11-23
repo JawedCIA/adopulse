@@ -21,32 +21,6 @@ public sealed class EnvironmentsQueries(AdoPulseDbContext db, CollectorStatusQue
     /// <summary>The kinds the kind filter takes.</summary>
     public static readonly IReadOnlyList<string> Kinds = ["all", EnvironmentKinds.Yaml, EnvironmentKinds.Release];
 
-    // Name parts in delivery order, for YAML environments, which have no order of their own.
-    private static readonly string[][] _tiers =
-    [
-        ["dev", "development"],
-        ["test", "testing", "qa", "sit"],
-        ["uat"],
-        ["staging", "stage", "stg"],
-        ["preprod", "pre-prod", "ppe"],
-        ["prod", "production", "prd", "live"],
-    ];
-
-    /// <summary>A YAML environment's place by its name: the first tier one of whose words it contains, else after all.</summary>
-    internal static int TierOf(string name)
-    {
-        var words = name.ToLowerInvariant().Split([' ', '-', '_', '.', '/'], StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-        var whole = name.ToLowerInvariant();
-        for (var tier = 0; tier < _tiers.Length; tier++)
-        {
-            if (_tiers[tier].Any(part => words.Contains(part) || whole == part || (part.Contains('-', StringComparison.Ordinal) && whole.Contains(part, StringComparison.Ordinal))))
-            {
-                return tier;
-            }
-        }
-        return _tiers.Length;
-    }
-
     public async Task<EnvironmentsResponse> GetAsync(
         ConnectionProfile profile, IReadOnlyList<string> collections, string window, string? project, string? environment, string kind,
         CancellationToken cancellationToken)
@@ -116,7 +90,7 @@ public sealed class EnvironmentsQueries(AdoPulseDbContext db, CollectorStatusQue
                 var first = group.First();
                 var yaml = first.Kind == EnvironmentKinds.Yaml;
                 var stages = yaml
-                    ? group.OrderBy(stage => TierOf(stage.Name)).ThenBy(stage => stage.Name, _names).ToList()
+                    ? group.OrderBy(stage => EnvironmentTiers.Of(stage.Name)).ThenBy(stage => stage.Name, _names).ToList()
                     : group.OrderBy(stage => stage.Rank ?? int.MaxValue).ThenBy(stage => stage.Name, _names).ToList();
                 return new EnvironmentFlow(first.Collection, first.Project, first.Kind, first.ReleasePipeline, yaml, stages);
             })

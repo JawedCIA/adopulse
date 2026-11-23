@@ -34,11 +34,13 @@ describe('glass cards', () => {
     expect(glassCardAround(screen.getByRole('alert'))).not.toBeNull();
   });
 
-  it('show the area icon in a glowing ring', () => {
-    // A page that is still a placeholder (Overview, F-037).
+  it('show the area icon in a glowing ring', async () => {
+    // Every area has its own page now (the last, Overview, in F-037); its empty state without a connection uses the
+    // shared EmptyState.
     renderApp('/');
 
-    const ring = within(screen.getByRole('status')).getByTestId('icon-ring');
+    const empty = (await screen.findByText('No Azure DevOps connection yet')).closest('[role="status"]');
+    const ring = within(empty as HTMLElement).getByTestId('icon-ring');
     expect(ring.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 });

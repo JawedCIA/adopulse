@@ -500,6 +500,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Overview: queue, agents, running pipelines, and results with their times; health checks; and the System layer figures.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/pools": {
         parameters: {
             query?: never;
@@ -1773,6 +1793,89 @@ export interface components {
             changesRequested: number;
             ages: components["schemas"]["AgeBucket"][];
         };
+        OverviewAgents: {
+            status: string;
+            /** Format: date-time */
+            asOf: null | string;
+            /** Format: int32 */
+            online: number;
+            /** Format: int32 */
+            busy: number;
+            /** Format: int32 */
+            idle: number;
+            /** Format: int32 */
+            offline: number;
+        };
+        OverviewCheck: {
+            id: string;
+            label: string;
+            status: string;
+            value: string;
+            reason: null | string;
+        };
+        OverviewCount: {
+            /** Format: int32 */
+            value: null | number;
+            /** Format: date-time */
+            asOf: null | string;
+        };
+        OverviewPlatform: {
+            status: string;
+            /** Format: date-time */
+            asOf: null | string;
+        };
+        OverviewQueueStage: {
+            status: string;
+            /** Format: date-time */
+            asOf: null | string;
+            /** Format: int32 */
+            queued: number;
+            /** Format: double */
+            p95WaitSeconds: null | number;
+        };
+        OverviewRate: {
+            setUp: boolean;
+            /** Format: double */
+            rate: null | number;
+            /** Format: date-time */
+            asOf: null | string;
+        };
+        OverviewResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            queue: components["schemas"]["OverviewQueueStage"];
+            agents: components["schemas"]["OverviewAgents"];
+            running: components["schemas"]["OverviewRunning"];
+            results: components["schemas"]["OverviewResults"];
+            checks: components["schemas"]["OverviewCheck"][];
+            platform: components["schemas"]["OverviewPlatform"];
+            productionDeployments: components["schemas"]["OverviewCount"];
+            changeFailureRate: components["schemas"]["OverviewRate"];
+            openPullRequests: components["schemas"]["OverviewCount"];
+        };
+        OverviewResults: {
+            status: string;
+            /** Format: date-time */
+            asOf: null | string;
+            /** Format: int32 */
+            succeededLastHour: number;
+            /** Format: int32 */
+            failedLastHour: number;
+            /** Format: int32 */
+            finished24h: number;
+            /** Format: int32 */
+            failed24h: number;
+            /** Format: double */
+            successRate24h: null | number;
+        };
+        OverviewRunning: {
+            status: string;
+            /** Format: date-time */
+            asOf: null | string;
+            /** Format: int32 */
+            running: number;
+        };
         PasswordChangeRequest: {
             currentPassword: null | string;
             newPassword: null | string;
@@ -2548,6 +2651,61 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetOverview: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1316,18 +1316,48 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Approved 2026-11-17, from the Ref/UIRef screenshots ("Shift coverage" donut and filter chips with counts). Refined at start for the expected scale (about 20 pools of at least 20 agents): one all-agents endpoint instead of a request per pool, chips instead of pool cards, a paged table. Replaces the Queue page's pool dropdown from F-031. Built 2026-11-17: the donut counts each agent once (disabled, then offline, then busy, otherwise idle), because the per-pool counts overlap; offline red and busy teal are in the color-blind floor band in dark mode, so they never touch on the ring and the legend carries the numbers as text. The address is read through useLocation and useNavigate, because useSearchParams bundles an external polyfill address in an error message that the build check refuses. Mutation check: 9 of 9 caught after two tests were strengthened (paging reset with a filter that still spans pages; pool order by name, not id). Security review: no findings. Follow-up worth considering: the main bundle is over 500 kB (mostly ECharts); code-splitting the chart pages would shrink the first load.
 
 ## F-037: Overview with live platform flow and health checklist
-- Status: planned
+- Status: done
 - Phase: 3
 - Depends on: F-030, F-031, F-032, F-033, F-034
 - Acceptance:
-  - [ ] `GET /api/ops/overview?connectionId=` (Viewer; ETag and compression) returns, from data already collected: queued jobs and p95 wait (last hour), agents busy, idle, and offline, pipelines running, runs succeeded and failed in the last hour, each with its "as of" time, plus a list of health checks each with status ok, warning, or unknown and the measured value; field errors and 404 as the other Ops endpoints; tests for each value and the denied paths
-  - [ ] Health checks with documented defaults (docs/ARCHITECTURE.md): every pool has an idle online agent; p95 wait in the last hour under 5 minutes; no failed runs in the last hour; every collector job ok. A check with no data is unknown, never ok
-  - [ ] The Overview page (`/`) draws the flow Queue → Agents → Running → Results as connected stages with live counts, each stage colored and labeled by its health and linking to its page; dots move along the links at a rate that follows real activity (none when idle); plain SVG with CSS animation, no new package
-  - [ ] Motion respects prefers-reduced-motion (no moving dots, counts still shown); the flow has a text label and a "Show as list" view with every stage's numbers; the health checklist shows each check with an icon and text (✓ ok, ⚠ warning, ? unknown), never color alone
-  - [ ] KPI tiles: success rate (last 24 hours), p95 wait, agent usage (busy / online), and failed runs today, each with its "as of" time
-  - [ ] States, each with a test: no connection, not collected yet, loading, error with retry, partial data (stages whose feature has no data show "Not collected yet"), data, and stale; axe-clean in both themes; the user reviews the page as the UI checkpoint
+  - [x] `GET /api/ops/overview?connectionId=&collection=` (Viewer; ETag and compression) returns, from data already collected, across the connection's collections unless `collection` narrows it: queued jobs and p95 wait (last hour), agents busy, idle, and offline, pipelines running, runs succeeded and failed in the last hour (failed means failed or partiallySucceeded; canceled left out), each with its "as of" time and whether its job is available, plus a list of health checks each with status ok, warning, or unknown, the measured value, and, when not ok, why (such as "Linux: 0 of 6 agents idle" or "p95 wait 7.2 min"); field errors and 404 as the other Ops endpoints; tests for each value and the denied paths
+  - [x] Health checks with documented defaults (docs/ARCHITECTURE.md), not configurable in this feature: every pool has an idle online agent (a pool with no agents is a warning naming it); p95 wait in the last hour under 5 minutes; no failed runs in the last hour; every collector job ok. A check with no data is unknown, never ok
+  - [x] The Overview page (`/`) draws the flow Queue → Agents → Running → Results as connected stages with live counts, each stage colored and labeled by its health and linking to its page; dots move along the links at a rate that follows real activity (none when idle); plain SVG with CSS animation, no new package
+  - [x] Motion respects prefers-reduced-motion (no moving dots, counts still shown); the flow has a text label and a "Show as list" view with every stage's numbers; the health checklist shows each check with an icon and text (✓ ok, ⚠ warning, ? unknown), never color alone
+  - [x] KPI tiles: success rate (last 24 hours, canceled left out), p95 wait (last hour), agent usage (busy / online), and failed runs in the last 24 hours, each with its "as of" time
+  - [x] System layer chips, each one headline figure from data already collected with its "as of" time, a link to its page, and "Not collected yet" when empty: Platform (the server's status from the last platform check, F-051), deployments to production in the last 7 days (environments and classic stages whose names map to production by F-067's name rule), change failure rate over 30 days (F-060, shown only when deployment pipelines are marked), and open pull requests (F-043)
+  - [x] States, each with a test: no connection, not collected yet, loading, error with retry, partial data (a stage whose feature has no data shows "Not collected yet"; one whose job is skipped for the account shows "Not available for this account"), data, and stale; axe-clean in both themes; the user reviews the page as the UI checkpoint
 - Evidence:
-- Notes: Approved 2026-11-17, from the Ref/UIRef screenshots ("Live Flow" system map with animated connectors, outcome checklist, and KPI bars). Adapted to the AdoPulse brand and to real collected data only, not copied. "System Layer" chips (Build & Release, Code, Work & Tests, Platform) are left for when F-040 to F-051 add those areas. Suggested order: F-036, F-035, F-032, F-033, F-034, then F-037.
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::The_flow_counts_the_queue_agents_running_pipelines_and_results_with_their_times
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::Health_checks_warn_with_their_reasons
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::Every_check_is_ok_on_a_healthy_platform
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::A_failing_job_is_a_warning_and_a_skipped_one_leaves_its_stages_not_available
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::With_nothing_collected_every_stage_is_not_collected_and_every_check_unknown
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::The_chips_show_platform_status_production_deployments_change_failure_rate_and_open_pull_requests
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::The_collection_filter_keeps_to_one_collection_and_freshness_follows_each_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::An_unknown_connection_is_404_an_unknown_collection_a_field_error_anonymous_is_refused_and_viewers_get_an_etag
+  - test: web/src/features/overview/flow-dots.test.ts::shows %d activity as %d dots
+  - test: web/src/features/overview/flow-dots.test.ts::moves no dots when the viewer asks for reduced motion
+  - test: web/src/features/overview/flow-dots.test.ts::never shows more than the most dots
+  - test: web/src/features/overview/overview-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/overview/overview-page.test.tsx::shows a loading state while the overview loads
+  - test: web/src/features/overview/overview-page.test.tsx::offers a retry when the overview fails to load
+  - test: web/src/features/overview/overview-page.test.tsx::says when nothing has been collected yet
+  - test: web/src/features/overview/overview-page.test.tsx::shows the four key figures with their times
+  - test: web/src/features/overview/overview-page.test.tsx::draws the flow as linked stages with their health, in words
+  - test: web/src/features/overview/overview-page.test.tsx::moves more dots along a link the busier it is, and none when idle
+  - test: web/src/features/overview/overview-page.test.tsx::shows every stage as a list on request
+  - test: web/src/features/overview/overview-page.test.tsx::lists the health checks with an icon and words, and why when one is not ok
+  - test: web/src/features/overview/overview-page.test.tsx::shows the System layer chips, leaving out the change failure rate until deployments are set up
+  - test: web/src/features/overview/overview-page.test.tsx::says which stages are not collected yet or not available for the account
+  - test: web/src/features/overview/overview-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/overview/overview-page.test.tsx::has no serious accessibility violations with data in the %s theme
+  - test: web/src/app/a11y.test.tsx::has no serious or critical axe violations
+  - test: web/src/app/glass-ui.test.tsx::show the area icon in a glowing ring
+  - test: tests/devenv/dev-stack-check.sh::test_the_overview_shows_the_flow_and_health_checks
+  - manual: the user reviewed / on the large scenario (the key figures, the platform flow with moving dots and its list view, the health checks, and the System layer chips) and approved closing it on 2026-11-22
+- Notes: Built: OverviewQueries composes the queries of the pages it links to (OpsQueries pools, queue, and waits; the builds capture; PlatformQueries; TrendsQueries DORA), so the figures agree; the production name rule moved to EnvironmentTiers, shared with F-067. The flow is HTML stage cards (real links) with small SVG connectors; the dots use CSS classes in theme.css (the content security policy allows no inline styles), 0 to 4 per link by activity, hidden under reduced motion. Every area now has its own page, so the glass UI test checks the icon ring on the Overview's no-connection state. Mutation check: 16 of 16 caught, after three survivors led to stronger tests (a run 90 minutes ago, the jobs-ok count with a skipped job, one collection's failing job not marking another). No new dependencies. Approved 2026-11-17, from the Ref/UIRef screenshots ("Live Flow" system map with animated connectors, outcome checklist, and KPI bars). Adapted to the AdoPulse brand and to real collected data only, not copied. "System Layer" chips (Build & Release, Code, Work & Tests, Platform) are left for when F-040 to F-051 add those areas. Suggested order: F-036, F-035, F-032, F-033, F-034, then F-037. Refined and approved 2026-11-22: exact windows (24 hours, not "today"), health check edge cases with reasons, the collection filter, skipped versus not collected, and System layer chips for F-043, F-051, F-060, and F-067.
 
 ## F-038: Filter agents by capacity state
 - Status: planned

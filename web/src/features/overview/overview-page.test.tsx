@@ -1,0 +1,286 @@
+import { screen, within } from '@testing-library/react';
+import axe from 'axe-core';
+import { delay, http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+
+import type { CollectionFreshness } from '@/features/ops/api';
+import { writeThemePreference, type ThemePreference } from '@/lib/preferences';
+import { minutesAgo, problem, server } from '@/test/msw';
+import { renderApp } from '@/test/render-app';
+
+import type { OverviewResponse } from './api';
+
+const connectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+function fresh(
+  collectorState: CollectionFreshness['collectorState'] = 'ok',
+  asOf: string | null = minutesAgo(1),
+): CollectionFreshness {
+  return { collection: 'DefaultCollection', asOf, collectorState };
+}
+
+function overview(overrides: Partial<OverviewResponse> = {}): OverviewResponse {
+  return {
+    connectionId,
+    freshness: [fresh()],
+    queue: { status: 'ready', asOf: minutesAgo(2), queued: 12, p95WaitSeconds: 420 },
+    agents: { status: 'ready', asOf: minutesAgo(1), online: 10, busy: 8, idle: 2, offline: 1 },
+    running: { status: 'ready', asOf: minutesAgo(3), running: 5 },
+    results: {
+      status: 'ready',
+      asOf: minutesAgo(3),
+      succeededLastHour: 40,
+      failedLastHour: 2,
+      finished24h: 200,
+      failed24h: 10,
+      successRate24h: 0.95,
+    },
+    checks: [
+      {
+        id: 'idleAgents',
+        label: 'Every pool has an idle online agent',
+        status: 'warning',
+        value: '1 of 2 pools has an idle agent',
+        reason: 'Windows: 0 of 4 agents idle',
+      },
+      {
+        id: 'waitP95',
+        label: 'p95 wait in the last hour under 5 minutes',
+        status: 'warning',
+        value: 'p95 wait 7.0 min',
+        reason: 'p95 wait 7.0 min, over 5 min',
+      },
+      {
+        id: 'failedRuns',
+        label: 'No failed runs in the last hour',
+        status: 'warning',
+        value: '2 failed runs in the last hour',
+        reason: '2 failed runs in the last hour',
+      },
+      {
+        id: 'collector',
+        label: 'Every collector job ok',
+        status: 'ok',
+        value: '10 of 10 collector jobs ok',
+        reason: null,
+      },
+    ],
+    platform: { status: 'up', asOf: minutesAgo(1) },
+    productionDeployments: { value: 14, asOf: minutesAgo(5) },
+    changeFailureRate: { setUp: true, rate: 0.125, asOf: minutesAgo(3) },
+    openPullRequests: { value: 23, asOf: minutesAgo(4) },
+    ...overrides,
+  };
+}
+
+function serve(body: OverviewResponse = overview()) {
+  server.use(
+    http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
+    http.get('*/api/ops/overview', () => HttpResponse.json(body)),
+  );
+}
+
+function tile(label: string) {
+  return within(screen.getByRole('region', { name: 'Key figures' })).getByRole('group', { name: label });
+}
+
+describe('overview page', () => {
+  it('asks Admins to add a connection when there is none', async () => {
+    renderApp('/');
+
+    expect(await screen.findByText('No Azure DevOps connection yet')).toBeInTheDocument();
+  });
+
+  it('shows a loading state while the overview loads', async () => {
+    serve();
+    server.use(
+      http.get('*/api/ops/overview', async () => {
+        await delay('infinite');
+        return HttpResponse.json({});
+      }),
+    );
+    renderApp('/');
+
+    expect(await screen.findByRole('status', { name: 'Loading the overview' })).toBeInTheDocument();
+  });
+
+  it('offers a retry when the overview fails to load', async () => {
+    let calls = 0;
+    serve();
+    server.use(
+      http.get('*/api/ops/overview', () => {
+        calls += 1;
+        return calls === 1 ? problem(500, 'Server error') : HttpResponse.json(overview());
+      }),
+    );
+    const { user } = renderApp('/');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('The overview could not be loaded.');
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('region', { name: 'Platform flow' })).toBeInTheDocument();
+  });
+
+  it('says when nothing has been collected yet', async () => {
+    const empty = { status: 'notCollected' as const, asOf: null };
+    serve(
+      overview({
+        queue: { ...empty, queued: 0, p95WaitSeconds: null },
+        agents: { ...empty, online: 0, busy: 0, idle: 0, offline: 0 },
+        running: { ...empty, running: 0 },
+        results: {
+          ...empty,
+          succeededLastHour: 0,
+          failedLastHour: 0,
+          finished24h: 0,
+          failed24h: 0,
+          successRate24h: null,
+        },
+      }),
+    );
+    renderApp('/');
+
+    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+  });
+
+  it('shows the four key figures with their times', async () => {
+    serve();
+    renderApp('/');
+
+    await screen.findByRole('region', { name: 'Key figures' });
+    expect(tile('Success rate (24 h)')).toHaveTextContent('95%200 finished runs · as of 3 min ago');
+    expect(tile('p95 wait (1 h)')).toHaveTextContent('7 minas of 2 min ago');
+    expect(tile('Agent usage')).toHaveTextContent('80%8 busy of 10 online · as of 1 min ago');
+    expect(tile('Failed runs (24 h)')).toHaveTextContent('10as of 3 min ago');
+  });
+
+  it('draws the flow as linked stages with their health, in words', async () => {
+    serve();
+    renderApp('/');
+
+    const flow = await screen.findByRole('group', { name: /^Platform flow\./ });
+    expect(flow).toHaveAccessibleName(
+      'Platform flow. Queue: 12 queued, Agents: 8 busy, Running: 5 running, Results: 40 succeeded.',
+    );
+    expect(within(flow).getByRole('link', { name: /^Queue/ })).toHaveAttribute('href', '/queue');
+    expect(within(flow).getByRole('link', { name: /^Agents/ })).toHaveTextContent('Needs attention');
+    expect(within(flow).getByRole('link', { name: /^Running/ })).toHaveAttribute('href', '/pipelines');
+    expect(within(flow).getByRole('link', { name: /^Results/ })).toHaveAttribute('href', '/failures');
+  });
+
+  it('moves more dots along a link the busier it is, and none when idle', async () => {
+    serve(overview({ queue: { status: 'ready', asOf: minutesAgo(2), queued: 0, p95WaitSeconds: 30 } }));
+    const { container } = renderApp('/');
+
+    await screen.findByRole('group', { name: /^Platform flow\./ });
+    // Queue → Agents idle; Agents → Running 8 busy; Running → Results 42 finished.
+    expect(
+      [...container.querySelectorAll('svg[data-dots]')].map((svg) => svg.getAttribute('data-dots')),
+    ).toEqual(['0', '2', '4']);
+    expect(container.querySelectorAll('circle.app-flow-dot')).toHaveLength(6);
+  });
+
+  it('shows every stage as a list on request', async () => {
+    serve();
+    const { user } = renderApp('/');
+
+    await user.click(await screen.findByRole('button', { name: 'Show as list' }));
+
+    expect(
+      within(screen.getByRole('list', { name: 'Platform flow stages' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Queue12 queued · p95 wait 7 minas of 2 min ago',
+      'Agents8 busy · 2 idle · 1 offlineas of 1 min ago',
+      'Running5 running · pipeline runs in progressas of 3 min ago',
+      'Results40 succeeded · 2 failed in the last houras of 3 min ago',
+    ]);
+  });
+
+  it('lists the health checks with an icon and words, and why when one is not ok', async () => {
+    serve();
+    renderApp('/');
+
+    const checks = await screen.findByRole('region', { name: 'Health checks' });
+    const items = within(checks).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent(
+      'Every pool has an idle online agent⚠ warning · 1 of 2 pools has an idle agentWindows: 0 of 4 agents idle',
+    );
+    expect(items[3]).toHaveTextContent('Every collector job ok✓ ok · 10 of 10 collector jobs ok');
+  });
+
+  it('shows the System layer chips, leaving out the change failure rate until deployments are set up', async () => {
+    serve();
+    const { unmount } = renderApp('/');
+
+    const layer = await screen.findByRole('region', { name: 'System layer' });
+    expect(within(layer).getByRole('link', { name: /Platform/ })).toHaveAttribute('href', '/platform');
+    expect(within(layer).getByRole('link', { name: /Production deployments/ })).toHaveTextContent('14');
+    expect(within(layer).getByRole('link', { name: /Change failure rate/ })).toHaveTextContent('12.5%');
+    expect(within(layer).getByRole('link', { name: /Open pull requests/ })).toHaveTextContent('23');
+    unmount();
+
+    serve(
+      overview({
+        changeFailureRate: { setUp: false, rate: null, asOf: null },
+        openPullRequests: { value: null, asOf: null },
+        platform: { status: 'unknown', asOf: null },
+      }),
+    );
+    renderApp('/');
+    const later = await screen.findByRole('region', { name: 'System layer' });
+    expect(within(later).queryByRole('link', { name: /Change failure rate/ })).toBeNull();
+    expect(within(later).getByRole('link', { name: /Open pull requests/ })).toHaveTextContent(
+      'Not collected yet',
+    );
+    expect(within(later).getByRole('link', { name: /Platform/ })).toHaveTextContent('Not collected yet');
+  });
+
+  it('says which stages are not collected yet or not available for the account', async () => {
+    serve(
+      overview({
+        running: { status: 'notAvailable', asOf: null, running: 0 },
+        results: {
+          status: 'notCollected',
+          asOf: null,
+          succeededLastHour: 0,
+          failedLastHour: 0,
+          finished24h: 0,
+          failed24h: 0,
+          successRate24h: null,
+        },
+      }),
+    );
+    renderApp('/');
+
+    const flow = await screen.findByRole('group', { name: /^Platform flow\./ });
+    expect(within(flow).getByRole('link', { name: /^Running/ })).toHaveTextContent(
+      'Not available for this account',
+    );
+    expect(within(flow).getByRole('link', { name: /^Results/ })).toHaveTextContent('Not collected yet');
+  });
+
+  it('warns when the data is stale and still shows it', async () => {
+    serve(overview({ freshness: [fresh('late', minutesAgo(40))] }));
+    renderApp('/');
+
+    expect(await screen.findByText('Data as of 40 min ago. Collection is late.')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Platform flow' })).toBeInTheDocument();
+  });
+
+  it.each<ThemePreference>(['light', 'dark'])(
+    'has no serious accessibility violations with data in the %s theme',
+    async (theme) => {
+      writeThemePreference(theme);
+      serve();
+      renderApp('/');
+      expect(document.documentElement).toHaveAttribute('data-theme', theme);
+      await screen.findByRole('region', { name: 'System layer' });
+
+      const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
+      expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    },
+  );
+});

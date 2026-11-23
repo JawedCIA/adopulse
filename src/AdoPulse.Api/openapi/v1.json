@@ -536,6 +536,70 @@
         }
       }
     },
+    "/api/ops/overview": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "The Overview: queue, agents, running pipelines, and results with their times; health checks; and the System layer figures.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetOverview",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/ops/pools": {
       "get": {
         "tags": [
@@ -4333,6 +4397,305 @@
             "items": {
               "$ref": "#/components/schemas/AgeBucket"
             }
+          }
+        }
+      },
+      "OverviewAgents": {
+        "required": [
+          "status",
+          "asOf",
+          "online",
+          "busy",
+          "idle",
+          "offline"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "online": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "busy": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "idle": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "offline": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "OverviewCheck": {
+        "required": [
+          "id",
+          "label",
+          "status",
+          "value",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "OverviewCount": {
+        "required": [
+          "value",
+          "asOf"
+        ],
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "OverviewPlatform": {
+        "required": [
+          "status",
+          "asOf"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "OverviewQueueStage": {
+        "required": [
+          "status",
+          "asOf",
+          "queued",
+          "p95WaitSeconds"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "queued": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "p95WaitSeconds": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "OverviewRate": {
+        "required": [
+          "setUp",
+          "rate",
+          "asOf"
+        ],
+        "type": "object",
+        "properties": {
+          "setUp": {
+            "type": "boolean"
+          },
+          "rate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "OverviewResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "queue",
+          "agents",
+          "running",
+          "results",
+          "checks",
+          "platform",
+          "productionDeployments",
+          "changeFailureRate",
+          "openPullRequests"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "queue": {
+            "$ref": "#/components/schemas/OverviewQueueStage"
+          },
+          "agents": {
+            "$ref": "#/components/schemas/OverviewAgents"
+          },
+          "running": {
+            "$ref": "#/components/schemas/OverviewRunning"
+          },
+          "results": {
+            "$ref": "#/components/schemas/OverviewResults"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverviewCheck"
+            }
+          },
+          "platform": {
+            "$ref": "#/components/schemas/OverviewPlatform"
+          },
+          "productionDeployments": {
+            "$ref": "#/components/schemas/OverviewCount"
+          },
+          "changeFailureRate": {
+            "$ref": "#/components/schemas/OverviewRate"
+          },
+          "openPullRequests": {
+            "$ref": "#/components/schemas/OverviewCount"
+          }
+        }
+      },
+      "OverviewResults": {
+        "required": [
+          "status",
+          "asOf",
+          "succeededLastHour",
+          "failedLastHour",
+          "finished24h",
+          "failed24h",
+          "successRate24h"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "succeededLastHour": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failedLastHour": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "finished24h": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failed24h": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "successRate24h": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "OverviewRunning": {
+        "required": [
+          "status",
+          "asOf",
+          "running"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "running": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

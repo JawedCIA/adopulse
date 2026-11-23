@@ -333,6 +333,24 @@ test_dora_counts_runs_of_a_marked_pipeline() {
   echo "$trends" | grep -q '"deploymentsSetUp":true' || { echo "     trends: ${trends:0:300}"; return 1; }
 }
 
+# F-037: the Overview counts the mock's queue, agents, running pipelines, and results, with its four health checks.
+test_the_overview_shows_the_flow_and_health_checks() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 180); do
+    body="$(api -fsS "$WEB/api/ops/overview?connectionId=$CONNECTION_ID")" || return 1
+    if echo "$body" | grep -q '"agents":{"status":"ready","asOf":"[^"]*","online":[1-9]'       && echo "$body" | grep -q '"running":{"status":"ready"'       && echo "$body" | grep -q '"results":{"status":"ready"'; then
+      for check in idleAgents waitP95 failedRuns collector; do
+        echo "$body" | grep -q "\"id\":\"$check\"" || { echo "     no $check check: ${body:0:300}"; return 1; }
+      done
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     overview: ${body:0:300}"
+  return 1
+}
+
 # F-067: deployments per environment, from the mock's Dev, Test, and Production YAML environments and the
 # classic release pipeline of its second project (Payments), whose stages come in their order.
 test_environments_count_deployments_per_environment() {
@@ -417,6 +435,7 @@ check test_usage_counts_active_people
 check test_access_shows_a_projects_groups_and_a_persons_reach
 check test_dora_counts_runs_of_a_marked_pipeline
 check test_environments_count_deployments_per_environment
+check test_the_overview_shows_the_flow_and_health_checks
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

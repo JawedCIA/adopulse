@@ -16,6 +16,24 @@ public static class OpsEndpoints
     {
         var ops = app.MapGroup("/api/ops").RequireAuthorization(AppPolicies.Viewer).WithTags("Ops");
 
+        ops.MapGet("/overview", async Task<Results<Ok<OverviewResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, AdoPulseDbContext db, OverviewQueries queries, CancellationToken cancellationToken) =>
+            {
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.GetAsync(target.Profile!, target.Collections, cancellationToken));
+            })
+            .WithName("GetOverview")
+            .WithSummary("The Overview: queue, agents, running pipelines, and results with their times; health checks; and the System layer figures.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         ops.MapGet("/pools", async Task<Results<Ok<PoolsResponse>, ValidationProblem, ProblemHttpResult>> (
                 string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {

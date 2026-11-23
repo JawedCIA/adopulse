@@ -15,6 +15,7 @@ import { PlatformPage } from '@/features/platform/platform-page';
 import { UsagePage } from '@/features/usage/usage-page';
 import { AccessPage } from '@/features/access/access-page';
 import { EnvironmentsPage } from '@/features/environments/environments-page';
+import { OverviewPage } from '@/features/overview/overview-page';
 import { TrendsPage } from '@/features/trends/trends-page';
 
 import { AppLayout } from './app-layout';
@@ -25,6 +26,7 @@ import { RootError } from './root-error';
 
 // Areas whose feature has been built get their real page; the rest show the empty area page.
 const builtPages: Record<string, ReactNode> = {
+  '/': <OverviewPage />,
   '/agents': <AgentsPage />,
   '/queue': <QueuePage />,
   '/pipelines': <PipelinesPage />,

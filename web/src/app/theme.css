@@ -161,6 +161,49 @@
   }
 }
 
+/*
+ * The Overview's flow (F-037): dots travel along a link from one stage to the next, more of them when there is
+ * more activity (each extra dot starts a quarter of the way behind). None under reduced motion.
+ */
+@keyframes app-flow {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(56px);
+    opacity: 0;
+  }
+}
+
+@layer components {
+  .app-flow-dot {
+    animation: app-flow 2.4s linear infinite;
+  }
+
+  .app-flow-dot-2 {
+    animation-delay: -0.6s;
+  }
+
+  .app-flow-dot-3 {
+    animation-delay: -1.2s;
+  }
+
+  .app-flow-dot-4 {
+    animation-delay: -1.8s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-flow-dot {
+      display: none;
+    }
+  }
+}
+
 @layer components {
   .app-arrive {
     animation: app-arrive 2s ease-out 1;

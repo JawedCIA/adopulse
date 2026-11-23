@@ -43,6 +43,7 @@ public static class ApiHost
         AddAdoClients(services, configuration);
         services.AddScoped<ConnectionTester>();
         services.AddScoped<OpsQueries>();
+        services.AddScoped<OverviewQueries>();
         services.AddScoped<PipelineQueries>();
         services.AddScoped<FailureQueries>();
         services.AddScoped<AdoPulse.Api.Insights.WorkItemQueries>();

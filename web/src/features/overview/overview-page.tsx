@@ -1,0 +1,488 @@
+import {
+  Activity,
+  CircleCheck,
+  CircleHelp,
+  CircleX,
+  GitPullRequest,
+  LayoutDashboard,
+  ListOrdered,
+  Rocket,
+  Server,
+  ShieldAlert,
+  TriangleAlert,
+  Workflow,
+  type LucideIcon,
+} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
+
+import { PageHeader } from '@/app/page-header';
+import { EmptyState } from '@/components/empty-state';
+import { Button } from '@/components/ui/button';
+import { GlassCard } from '@/components/ui/glass-card';
+import { durationSince } from '@/features/agents/format';
+import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
+import { useSelectedConnection } from '@/features/connections/selected-connection';
+import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import { formatRate } from '@/features/trends/api';
+import { cn } from '@/lib/utils';
+
+import { useOverview, type OverviewCheck, type OverviewResponse, type StageStatus } from './api';
+import { dotsFor } from './flow-dots';
+
+const title = 'Overview';
+const summary = 'The state of your Azure DevOps platform at a glance.';
+
+const asOfText = (asOf: string | null) =>
+  asOf === null ? 'no data yet' : `as of ${durationSince(asOf)} ago`;
+const minutes = (seconds: number | null) =>
+  seconds === null
+    ? '–'
+    : `${new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(seconds / 60)} min`;
+
+/**
+ * The Overview (F-037) for the connection chosen in the header: the flow Queue → Agents → Running → Results with
+ * live counts and moving dots that follow the activity, KPI tiles, the health checklist, and the System layer chips.
+ */
+export function OverviewPage() {
+  const user = useCurrentUser();
+  const admin = isAdmin(user.data);
+  const { connections, current } = useSelectedConnection();
+  const overview = useOverview(current?.id);
+
+  return (
+    <div className="mx-auto min-w-0 max-w-6xl">
+      <PageHeader title={title} summary={summary} />
+      {render()}
+    </div>
+  );
+
+  function render() {
+    if (connections.isPending) {
+      return <Loading label="Loading the overview" />;
+    }
+    if (connections.isError) {
+      return (
+        <ErrorPanel message="Connections could not be loaded." onRetry={() => void connections.refetch()} />
+      );
+    }
+    if (current === undefined) {
+      return (
+        <EmptyState icon={LayoutDashboard} title="No Azure DevOps connection yet">
+          {admin ? (
+            <p>
+              The overview appears here once a connection is added.{' '}
+              <Link to="/settings" className="font-medium text-accent underline-offset-4 hover:underline">
+                Add a connection in Settings
+              </Link>
+            </p>
+          ) : (
+            <p>Ask an administrator to add a connection to Azure DevOps.</p>
+          )}
+        </EmptyState>
+      );
+    }
+    if (overview.isPending) {
+      return <Loading label="Loading the overview" />;
+    }
+    if (overview.isError) {
+      return (
+        <ErrorPanel message="The overview could not be loaded." onRetry={() => void overview.refetch()} />
+      );
+    }
+    const data = overview.data;
+    const stages = [data.queue, data.agents, data.running, data.results];
+    if (stages.every((stage) => stage.status === 'notCollected')) {
+      return (
+        <EmptyState icon={LayoutDashboard} title="Not collected yet">
+          <p>
+            The collector reads agents, the queue, and pipeline runs every few seconds. The overview appears
+            here after its first runs.
+          </p>
+        </EmptyState>
+      );
+    }
+    return (
+      <div className="flex min-w-0 flex-col gap-6">
+        <StaleBanner freshness={data.freshness} />
+        <KpiTiles data={data} />
+        <Flow data={data} />
+        <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
+          <HealthChecklist checks={data.checks} />
+          <SystemLayer data={data} />
+        </div>
+      </div>
+    );
+  }
+}
+
+function Tile({ label, value, note, icon }: { label: string; value: string; note: string; icon: ReactNode }) {
+  return (
+    <GlassCard>
+      <div role="group" aria-label={label} className="flex flex-col gap-1 p-4">
+        <p className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+          {label}
+          {icon}
+        </p>
+        <p className="text-2xl font-semibold tabular-nums">{value}</p>
+        <p className="text-xs text-muted-foreground">{note}</p>
+      </div>
+    </GlassCard>
+  );
+}
+
+function KpiTiles({ data }: { data: OverviewResponse }) {
+  const { results, queue, agents } = data;
+  const usage = agents.online === 0 ? null : agents.busy / agents.online;
+  return (
+    <section aria-label="Key figures" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <Tile
+        label="Success rate (24 h)"
+        value={formatRate(results.successRate24h)}
+        note={`${String(results.finished24h)} finished runs · ${asOfText(results.asOf)}`}
+        icon={<CircleCheck aria-hidden="true" className="size-5 text-muted-foreground" />}
+      />
+      <Tile
+        label="p95 wait (1 h)"
+        value={minutes(queue.p95WaitSeconds)}
+        note={asOfText(queue.asOf)}
+        icon={<ListOrdered aria-hidden="true" className="size-5 text-muted-foreground" />}
+      />
+      <Tile
+        label="Agent usage"
+        value={usage === null ? '–' : formatRate(usage)}
+        note={`${String(agents.busy)} busy of ${String(agents.online)} online · ${asOfText(agents.asOf)}`}
+        icon={<Server aria-hidden="true" className="size-5 text-muted-foreground" />}
+      />
+      <Tile
+        label="Failed runs (24 h)"
+        value={results.status === 'ready' ? String(results.failed24h) : '–'}
+        note={asOfText(results.asOf)}
+        icon={
+          <ShieldAlert
+            aria-hidden="true"
+            className={cn('size-5', results.failed24h > 0 ? 'text-failure' : 'text-muted-foreground')}
+          />
+        }
+      />
+    </section>
+  );
+}
+
+type Health = 'ok' | 'warning' | 'unknown';
+
+type StageView = {
+  name: string;
+  to: string;
+  icon: LucideIcon;
+  status: StageStatus;
+  health: Health;
+  count: string;
+  detail: string;
+  asOf: string | null;
+};
+
+function healthOf(checks: OverviewCheck[], id: string): Health {
+  return checks.find((check) => check.id === id)?.status ?? 'unknown';
+}
+
+function stagesOf(data: OverviewResponse): StageView[] {
+  const { queue, agents, running, results, checks } = data;
+  return [
+    {
+      name: 'Queue',
+      to: '/queue',
+      icon: ListOrdered,
+      status: queue.status,
+      health: healthOf(checks, 'waitP95'),
+      count: `${String(queue.queued)} queued`,
+      detail: `p95 wait ${minutes(queue.p95WaitSeconds)}`,
+      asOf: queue.asOf,
+    },
+    {
+      name: 'Agents',
+      to: '/agents',
+      icon: Server,
+      status: agents.status,
+      health: healthOf(checks, 'idleAgents'),
+      count: `${String(agents.busy)} busy`,
+      detail: `${String(agents.idle)} idle · ${String(agents.offline)} offline`,
+      asOf: agents.asOf,
+    },
+    {
+      name: 'Running',
+      to: '/pipelines',
+      icon: Workflow,
+      status: running.status,
+      health: running.status === 'ready' ? 'ok' : 'unknown',
+      count: `${String(running.running)} running`,
+      detail: 'pipeline runs in progress',
+      asOf: running.asOf,
+    },
+    {
+      name: 'Results',
+      to: '/failures',
+      icon: Activity,
+      status: results.status,
+      health: healthOf(checks, 'failedRuns'),
+      count: `${String(results.succeededLastHour)} succeeded`,
+      detail: `${String(results.failedLastHour)} failed in the last hour`,
+      asOf: results.asOf,
+    },
+  ];
+}
+
+const healthText: Record<Health, string> = { ok: 'Healthy', warning: 'Needs attention', unknown: 'Unknown' };
+
+function HealthIcon({ health, className }: { health: Health; className?: string }) {
+  if (health === 'ok') {
+    return <CircleCheck aria-hidden="true" className={cn('size-4 shrink-0 text-success', className)} />;
+  }
+  if (health === 'warning') {
+    return <TriangleAlert aria-hidden="true" className={cn('size-4 shrink-0 text-warning', className)} />;
+  }
+  return <CircleHelp aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground', className)} />;
+}
+
+const unavailableText: Record<Exclude<StageStatus, 'ready'>, string> = {
+  notCollected: 'Not collected yet',
+  notAvailable: 'Not available for this account',
+};
+
+/** The flow Queue → Agents → Running → Results: linked stages, with dots that travel as fast as work flows. */
+function Flow({ data }: { data: OverviewResponse }) {
+  const [asList, setAsList] = useState(false);
+  const stages = stagesOf(data);
+  // Activity on each link: jobs waiting for an agent, agents at work, and runs finished in the last hour.
+  const activity = [
+    data.queue.queued,
+    data.agents.busy,
+    data.results.succeededLastHour + data.results.failedLastHour,
+  ];
+  const label = stages
+    .map(
+      (stage) => `${stage.name}: ${stage.status === 'ready' ? stage.count : unavailableText[stage.status]}`,
+    )
+    .join(', ');
+  return (
+    <GlassCard className="min-w-0">
+      <section aria-label="Platform flow" className="flex min-w-0 flex-col gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Platform flow</h2>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setAsList(!asList);
+            }}
+          >
+            {asList ? 'Show as flow' : 'Show as list'}
+          </Button>
+        </div>
+        {asList ? (
+          <ul
+            aria-label="Platform flow stages"
+            className="flex flex-col divide-y divide-glass-border text-sm"
+          >
+            {stages.map((stage) => (
+              <li key={stage.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
+                <HealthIcon health={stage.status === 'ready' ? stage.health : 'unknown'} />
+                <span className="font-medium">{stage.name}</span>
+                <span>
+                  {stage.status === 'ready'
+                    ? `${stage.count} · ${stage.detail}`
+                    : unavailableText[stage.status]}
+                </span>
+                <span className="text-xs text-muted-foreground">{asOfText(stage.asOf)}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div
+            role="group"
+            aria-label={`Platform flow. ${label}.`}
+            className="flex min-w-0 flex-col items-stretch gap-2 md:flex-row md:items-center"
+          >
+            {stages.map((stage, index) => (
+              <div
+                key={stage.name}
+                className="flex min-w-0 flex-1 flex-col items-stretch gap-2 md:flex-row md:items-center"
+              >
+                {index > 0 ? <Connector dots={dotsFor(activity[index - 1] ?? 0)} /> : null}
+                <StageCard stage={stage} />
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </GlassCard>
+  );
+}
+
+function StageCard({ stage }: { stage: StageView }) {
+  const ready = stage.status === 'ready';
+  const health = ready ? stage.health : 'unknown';
+  const Icon = stage.icon;
+  return (
+    <Link
+      to={stage.to}
+      className={cn(
+        'flex min-w-0 flex-1 flex-col gap-1 rounded-lg border px-4 py-3 transition-colors hover:bg-glass',
+        health === 'ok' && 'border-success/60',
+        health === 'warning' && 'border-warning/70',
+        health === 'unknown' && 'border-glass-border',
+      )}
+    >
+      <span className="flex items-center justify-between gap-2 text-sm font-medium">
+        <span className="flex items-center gap-2">
+          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+          {stage.name}
+        </span>
+        <HealthIcon health={health} />
+      </span>
+      <span className="text-xl font-semibold tabular-nums">{ready ? stage.count : '–'}</span>
+      <span className="text-xs text-muted-foreground">
+        {stage.status === 'ready' ? stage.detail : unavailableText[stage.status]}
+      </span>
+      <span className="text-xs text-muted-foreground">{healthText[health]}</span>
+    </Link>
+  );
+}
+
+/** A link between two stages, with up to four dots moving along it (none under reduced motion). */
+function Connector({ dots }: { dots: number }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 72 16"
+      width="72"
+      height="16"
+      className="mx-auto shrink-0 rotate-90 md:mx-0 md:rotate-0"
+      data-dots={dots}
+    >
+      <line x1="4" y1="8" x2="68" y2="8" className="stroke-glass-border" strokeWidth="2" />
+      <path d="M62 3 L68 8 L62 13" className="fill-none stroke-glass-border" strokeWidth="2" />
+      {Array.from({ length: dots }, (_, index) => (
+        <circle
+          key={index}
+          cx="6"
+          cy="8"
+          r="3"
+          className={cn('app-flow-dot fill-accent', index > 0 && `app-flow-dot-${String(index + 1)}`)}
+        />
+      ))}
+    </svg>
+  );
+}
+
+const checkText: Record<Health, string> = { ok: '✓ ok', warning: '⚠ warning', unknown: '? unknown' };
+
+function HealthChecklist({ checks }: { checks: OverviewCheck[] }) {
+  return (
+    <GlassCard className="min-w-0">
+      <section aria-label="Health checks" className="flex min-w-0 flex-col gap-3 p-5">
+        <h2 className="text-base font-semibold">Health checks</h2>
+        <ul className="flex flex-col gap-3">
+          {checks.map((check) => (
+            <li key={check.id} className="flex items-start gap-3 text-sm">
+              <HealthIcon health={check.status} className="mt-0.5 size-5" />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-medium">{check.label}</span>
+                <span className="text-muted-foreground">{`${checkText[check.status]} · ${check.value}`}</span>
+                {check.reason !== null ? <span className="text-xs">{check.reason}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </GlassCard>
+  );
+}
+
+const platformText = { up: 'Up', degraded: 'Degraded', down: 'Down', unknown: 'Unknown' } as const;
+
+function Chip({
+  to,
+  label,
+  value,
+  asOf,
+  icon,
+}: {
+  to: string;
+  label: string;
+  value: string;
+  asOf: string | null;
+  icon: ReactNode;
+}) {
+  return (
+    <li>
+      <Link
+        to={to}
+        className="flex items-center gap-3 rounded-lg border border-glass-border px-3 py-2 text-sm transition-colors hover:bg-glass"
+      >
+        {icon}
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-muted-foreground">{label}</span>
+          <span className="font-semibold">{value}</span>
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {asOf === null ? '' : `${durationSince(asOf)} ago`}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+function SystemLayer({ data }: { data: OverviewResponse }) {
+  const { platform, productionDeployments, changeFailureRate, openPullRequests } = data;
+  const notCollected = 'Not collected yet';
+  const platformIcon =
+    platform.status === 'up' ? (
+      <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-success" />
+    ) : platform.status === 'unknown' ? (
+      <CircleHelp aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+    ) : platform.status === 'down' ? (
+      <CircleX aria-hidden="true" className="size-5 shrink-0 text-failure" />
+    ) : (
+      <TriangleAlert aria-hidden="true" className="size-5 shrink-0 text-warning" />
+    );
+  return (
+    <GlassCard className="min-w-0">
+      <section aria-label="System layer" className="flex min-w-0 flex-col gap-3 p-5">
+        <h2 className="text-base font-semibold">System layer</h2>
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Chip
+            to="/platform"
+            label="Platform"
+            value={platform.status === 'unknown' ? notCollected : platformText[platform.status]}
+            asOf={platform.asOf}
+            icon={platformIcon}
+          />
+          <Chip
+            to="/environments"
+            label="Production deployments (7 days)"
+            value={productionDeployments.value === null ? notCollected : String(productionDeployments.value)}
+            asOf={productionDeployments.asOf}
+            icon={<Rocket aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+          />
+          {changeFailureRate.setUp ? (
+            <Chip
+              to="/trends"
+              label="Change failure rate (30 days)"
+              value={formatRate(changeFailureRate.rate)}
+              asOf={changeFailureRate.asOf}
+              icon={<ShieldAlert aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+            />
+          ) : null}
+          <Chip
+            to="/pull-requests"
+            label="Open pull requests"
+            value={openPullRequests.value === null ? notCollected : String(openPullRequests.value)}
+            asOf={openPullRequests.asOf}
+            icon={<GitPullRequest aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
+          />
+        </ul>
+      </section>
+    </GlassCard>
+  );
+}
