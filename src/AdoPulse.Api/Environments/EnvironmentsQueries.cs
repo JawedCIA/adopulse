@@ -23,7 +23,7 @@ public sealed class EnvironmentsQueries(AdoPulseDbContext db, CollectorStatusQue
 
     public async Task<EnvironmentsResponse> GetAsync(
         ConnectionProfile profile, IReadOnlyList<string> collections, string window, string? project, string? environment, string kind,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? tier = null)
     {
         ArgumentNullException.ThrowIfNull(profile);
         var now = time.GetUtcNow();
@@ -31,11 +31,13 @@ public sealed class EnvironmentsQueries(AdoPulseDbContext db, CollectorStatusQue
         var day = from.UtcDateTime.Date;
         var firstWeek = new DateTimeOffset(day.AddDays(-(((int)day.DayOfWeek + 6) % 7)), TimeSpan.Zero);
 
+        var tiers = await EnvironmentTiers.Resolver.LoadAsync(db, profile.Id, cancellationToken);
         var allScans = await db.EnvironmentScans.AsNoTracking()
             .Where(scan => scan.ProfileId == profile.Id && collections.Contains(scan.Collection))
             .ToListAsync(cancellationToken);
         var scans = allScans
             .Where(scan => kind == "all" || scan.Kind == kind)
+            .Where(scan => string.IsNullOrEmpty(tier) || tiers.TierOf(scan.Environment) == tier)
             .Where(scan => string.IsNullOrEmpty(project) || _names.Equals(scan.Project, project))
             .Where(scan => string.IsNullOrEmpty(environment) || _names.Equals(scan.Environment, environment))
             .ToList();
@@ -55,7 +57,7 @@ public sealed class EnvironmentsQueries(AdoPulseDbContext db, CollectorStatusQue
                 return new EnvironmentSummary(scan.Collection, scan.Project, scan.Kind, scan.EnvironmentId, scan.Environment, counted.Count,
                     counted.Count == 0 ? null : (double)successes.Count / counted.Count,
                     last is null ? null : new LastDeployment(last.FinishTime, last.Pipeline, last.Result),
-                    Median(gaps), scan.Rank, scan.ReleasePipeline);
+                    Median(gaps), scan.Rank, scan.ReleasePipeline, tiers.TierOf(scan.Environment));
             })
             .OrderByDescending(summary => summary.Deployments).ThenBy(summary => summary.Project, _names).ThenBy(summary => summary.Name, _names)
             .ToList();
@@ -90,15 +92,27 @@ public sealed class EnvironmentsQueries(AdoPulseDbContext db, CollectorStatusQue
                 var first = group.First();
                 var yaml = first.Kind == EnvironmentKinds.Yaml;
                 var stages = yaml
-                    ? group.OrderBy(stage => EnvironmentTiers.Of(stage.Name)).ThenBy(stage => stage.Name, _names).ToList()
+                    ? group.OrderBy(stage => EnvironmentTiers.Rank(stage.Tier)).ThenBy(stage => EnvironmentTiers.Of(stage.Name)).ThenBy(stage => stage.Name, _names).ToList()
                     : group.OrderBy(stage => stage.Rank ?? int.MaxValue).ThenBy(stage => stage.Name, _names).ToList();
                 return new EnvironmentFlow(first.Collection, first.Project, first.Kind, first.ReleasePipeline, yaml, stages);
             })
             .OrderBy(flow => flow.Project, _names).ThenBy(flow => flow.Kind == EnvironmentKinds.Yaml ? 0 : 1).ThenBy(flow => flow.Pipeline, _names)
             .ToList();
+        var tierSummaries = scans.GroupBy(scan => tiers.TierOf(scan.Environment))
+            .Select(group =>
+            {
+                var keys = group.Select(scan => (scan.Collection, scan.Kind, scan.EnvironmentId)).ToHashSet();
+                var counted = keys.SelectMany(key => byEnvironment[key]).Where(Counts).ToList();
+                var inWindow = counted.Where(deployment => deployment.FinishTime >= from).ToList();
+                var weekly = weeks.Select(start => counted.Count(deployment => deployment.FinishTime >= start && deployment.FinishTime < start.AddDays(7))).ToList();
+                return new EnvironmentTierSummary(group.Key, keys.Count, inWindow.Count,
+                    inWindow.Count == 0 ? null : (double)inWindow.Count(Succeeded) / inWindow.Count, weekly);
+            })
+            .OrderBy(summary => EnvironmentTiers.Rank(summary.Tier))
+            .ToList();
         return new EnvironmentsResponse(profile.Id, await FreshnessAsync(profile, collections, allScans, cancellationToken), window, summaries, names,
             [.. weeks.Select(start => start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))], environmentNames, projects, flows,
-            profile.Collections);
+            profile.Collections, tierSummaries);
     }
 
     /// <summary>The most used spelling of a name; on a tie, the first in ordinal order.</summary>

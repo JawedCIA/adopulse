@@ -14,7 +14,7 @@ public static class EnvironmentsEndpoints
         var insights = app.MapGroup("/api/insights").RequireAuthorization(AppPolicies.Viewer).WithTags("Environments");
 
         insights.MapGet("/environments", async Task<Results<Ok<EnvironmentsResponse>, ValidationProblem, ProblemHttpResult>> (
-                string? connectionId, string? collection, string? project, string? environment, string? window, string? kind,
+                string? connectionId, string? collection, string? project, string? environment, string? window, string? kind, string? tier,
                 AdoPulseDbContext db, EnvironmentsQueries queries, CancellationToken cancellationToken) =>
             {
                 window ??= TrendsQueries.DefaultWindow;
@@ -27,6 +27,10 @@ public static class EnvironmentsEndpoints
                 {
                     return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["kind"] = [$"Choose a kind: {string.Join(", ", EnvironmentsQueries.Kinds)}."] });
                 }
+                if (!string.IsNullOrEmpty(tier) && !EnvironmentTiers.All.Contains(tier))
+                {
+                    return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["tier"] = [$"Choose a tier: {string.Join(", ", EnvironmentTiers.All)}."] });
+                }
                 var target = await OpsEndpoints.ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
                 if (target.Invalid is { } invalid)
                 {
@@ -36,7 +40,7 @@ public static class EnvironmentsEndpoints
                 {
                     return missing;
                 }
-                return TypedResults.Ok(await queries.GetAsync(target.Profile!, target.Collections, window, project, environment, kind, cancellationToken));
+                return TypedResults.Ok(await queries.GetAsync(target.Profile!, target.Collections, window, project, environment, kind, cancellationToken, tier));
             })
             .WithName("GetEnvironments")
             .WithSummary("Deployments per environment (YAML pipelines deploying to Azure DevOps environments, and classic release pipeline stages): counts, success rate, last deployment, time between, per environment name across projects by week, and each project's stages in order.")

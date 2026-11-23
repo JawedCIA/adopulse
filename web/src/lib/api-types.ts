@@ -944,6 +944,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/environments/tiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin only: every environment name seen (YAML environments and classic stages) with its tier, its default, and the version to send back with a change.
+         * @description Requires the Admin role.
+         */
+        get: operations["GetEnvironmentTiers"];
+        /**
+         * Admin only: sets the tier of environment names (names left out return to their default); refused with 409 when it changed since it was loaded.
+         * @description Requires the Admin role.
+         */
+        put: operations["PutEnvironmentTiers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -1644,6 +1668,7 @@ export interface components {
             projects: string[];
             flows: components["schemas"]["EnvironmentFlow"][];
             collections: string[];
+            tiers: components["schemas"]["EnvironmentTierSummary"][];
         };
         EnvironmentSummary: {
             collection: string;
@@ -1662,6 +1687,40 @@ export interface components {
             /** Format: int32 */
             rank: null | number;
             releasePipeline: null | string;
+            tier: string;
+        };
+        EnvironmentTierChange: {
+            name: null | string;
+            tier: null | string;
+        };
+        EnvironmentTierName: {
+            name: string;
+            tier: string;
+            defaultTier: string;
+            set: boolean;
+            /** Format: int32 */
+            environments: number;
+        };
+        EnvironmentTiersRequest: {
+            version: null | string;
+            names: null | components["schemas"]["EnvironmentTierChange"][];
+        };
+        EnvironmentTiersResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            version: string;
+            tiers: string[];
+            names: components["schemas"]["EnvironmentTierName"][];
+        };
+        EnvironmentTierSummary: {
+            tier: string;
+            /** Format: int32 */
+            environments: number;
+            /** Format: int32 */
+            deployments: number;
+            /** Format: double */
+            successRate: null | number;
+            weekly: number[];
         };
         FailedRun: {
             collection: string;
@@ -3905,6 +3964,7 @@ export interface operations {
                 environment?: string;
                 window?: string;
                 kind?: string;
+                tier?: string;
             };
             header?: never;
             path?: never;
@@ -3946,6 +4006,109 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetEnvironmentTiers: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentTiersResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PutEnvironmentTiers: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentTiersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnvironmentTiersResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

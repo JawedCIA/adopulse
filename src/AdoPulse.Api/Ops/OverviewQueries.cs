@@ -186,6 +186,7 @@ public sealed class OverviewQueries(
     private async Task<OverviewCount> ProductionAsync(ConnectionProfile profile, IReadOnlyList<string> collections, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var since = now.AddDays(-7);
+        var tiers = await EnvironmentTiers.Resolver.LoadAsync(db, profile.Id, cancellationToken);
         var names = await db.EnvironmentDeployments.AsNoTracking()
             .Where(deployment => deployment.ProfileId == profile.Id && collections.Contains(deployment.Collection) && deployment.FinishTime >= since
                 && deployment.Result != "canceled" && deployment.Result != "skipped")
@@ -198,7 +199,7 @@ public sealed class OverviewQueries(
             .Where(scan => scan.ProfileId == profile.Id && collections.Contains(scan.Collection))
             .MaxAsync(scan => scan.ReadAt, cancellationToken);
         var asOf = yamlRead is null ? releaseRead : releaseRead is null || yamlRead > releaseRead ? yamlRead : releaseRead;
-        return asOf is null ? new OverviewCount(null, null) : new OverviewCount(names.Count(EnvironmentTiers.IsProduction), asOf);
+        return asOf is null ? new OverviewCount(null, null) : new OverviewCount(names.Count(name => tiers.TierOf(name) == EnvironmentTiers.Production), asOf);
     }
 
     private async Task<OverviewRate> ChangeFailureRateAsync(ConnectionProfile profile, IReadOnlyList<string> collections, CancellationToken cancellationToken)

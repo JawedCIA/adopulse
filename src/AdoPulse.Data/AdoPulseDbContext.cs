@@ -70,6 +70,10 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<DeploymentPipelineSet> DeploymentPipelineSets => Set<DeploymentPipelineSet>();
 
+    public DbSet<EnvironmentTierOverride> EnvironmentTierOverrides => Set<EnvironmentTierOverride>();
+
+    public DbSet<EnvironmentTierSet> EnvironmentTierSets => Set<EnvironmentTierSet>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -388,6 +392,20 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
         });
 
         modelBuilder.Entity<DeploymentPipelineSet>(set =>
+        {
+            set.HasKey(s => s.ProfileId);
+            set.Property(s => s.UpdatedBy).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<EnvironmentTierOverride>(change =>
+        {
+            change.Property(c => c.NameKey).HasMaxLength(256);
+            change.Property(c => c.Name).HasMaxLength(256);
+            change.Property(c => c.Tier).HasMaxLength(16);
+            change.HasIndex(c => new { c.ProfileId, c.NameKey }).IsUnique();
+        });
+
+        modelBuilder.Entity<EnvironmentTierSet>(set =>
         {
             set.HasKey(s => s.ProfileId);
             set.Property(s => s.UpdatedBy).HasMaxLength(256);

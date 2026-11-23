@@ -2205,6 +2205,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -2230,6 +2237,118 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/admin/environments/tiers": {
+      "get": {
+        "tags": [
+          "Environments"
+        ],
+        "summary": "Admin only: every environment name seen (YAML environments and classic stages) with its tier, its default, and the version to send back with a change.",
+        "description": "Requires the Admin role.",
+        "operationId": "GetEnvironmentTiers",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentTiersResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Environments"
+        ],
+        "summary": "Admin only: sets the tier of environment names (names left out return to their default); refused with 409 when it changed since it was loaded.",
+        "description": "Requires the Admin role.",
+        "operationId": "PutEnvironmentTiers",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnvironmentTiersRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnvironmentTiersResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3798,7 +3917,8 @@
           "environmentNames",
           "projects",
           "flows",
-          "collections"
+          "collections",
+          "tiers"
         ],
         "type": "object",
         "properties": {
@@ -3856,6 +3976,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentTierSummary"
+            }
           }
         }
       },
@@ -3871,7 +3997,8 @@
           "lastDeployment",
           "medianHoursBetween",
           "rank",
-          "releasePipeline"
+          "releasePipeline",
+          "tier"
         ],
         "type": "object",
         "properties": {
@@ -3931,6 +4058,149 @@
               "null",
               "string"
             ]
+          },
+          "tier": {
+            "type": "string"
+          }
+        }
+      },
+      "EnvironmentTierChange": {
+        "required": [
+          "name",
+          "tier"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tier": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "EnvironmentTierName": {
+        "required": [
+          "name",
+          "tier",
+          "defaultTier",
+          "set",
+          "environments"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "tier": {
+            "type": "string"
+          },
+          "defaultTier": {
+            "type": "string"
+          },
+          "set": {
+            "type": "boolean"
+          },
+          "environments": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "EnvironmentTiersRequest": {
+        "required": [
+          "version",
+          "names"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "names": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentTierChange"
+            }
+          }
+        }
+      },
+      "EnvironmentTiersResponse": {
+        "required": [
+          "connectionId",
+          "version",
+          "tiers",
+          "names"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "string"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EnvironmentTierName"
+            }
+          }
+        }
+      },
+      "EnvironmentTierSummary": {
+        "required": [
+          "tier",
+          "environments",
+          "deployments",
+          "successRate",
+          "weekly"
+        ],
+        "type": "object",
+        "properties": {
+          "tier": {
+            "type": "string"
+          },
+          "environments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deployments": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "successRate": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "weekly": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
           }
         }
       },

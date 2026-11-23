@@ -730,6 +730,60 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.ToTable("EnvironmentScans");
                 });
 
+            modelBuilder.Entity("AdoPulse.Data.EnvironmentTierOverride", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Tier")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileId", "NameKey")
+                        .IsUnique();
+
+                    b.ToTable("EnvironmentTierOverrides");
+                });
+
+            modelBuilder.Entity("AdoPulse.Data.EnvironmentTierSet", b =>
+                {
+                    b.Property<Guid>("ProfileId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("UpdatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ProfileId");
+
+                    b.ToTable("EnvironmentTierSets");
+                });
+
             modelBuilder.Entity("AdoPulse.Data.FlakyTest", b =>
                 {
                     b.Property<long>("Id")

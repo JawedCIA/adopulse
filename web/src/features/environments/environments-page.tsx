@@ -1,5 +1,7 @@
 import { ArrowRight, CircleCheck, CircleSlash, CircleX, Layers, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
+
+import { ApiError } from '@/lib/api-client';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
@@ -18,6 +20,11 @@ import { cn } from '@/lib/utils';
 
 import {
   environmentKinds,
+  environmentTiers,
+  useEnvironmentTiers,
+  useSaveEnvironmentTiers,
+  type EnvironmentTier,
+  type EnvironmentTiers,
   environmentWindows,
   useEnvironments,
   type EnvironmentFlow,
@@ -47,13 +54,17 @@ export function EnvironmentsPage() {
   const [environment, setEnvironment] = useSearchValue('environment');
   const [collection, setCollection] = useSearchValue('collection');
   const [kindValue, setKind] = useSearchValue('kind');
+  const [tierValue, setTier] = useSearchValue('tier');
+  const [viewValue, setView] = useSearchValue('view');
+  const tier = (environmentTiers as readonly string[]).includes(tierValue) ? tierValue : '';
+  const view: 'tier' | 'name' = viewValue === 'name' ? 'name' : 'tier';
   const kind: EnvironmentKind = (environmentKinds as readonly string[]).includes(kindValue)
     ? (kindValue as EnvironmentKind)
     : 'all';
   const window: EnvironmentWindow = (environmentWindows as readonly string[]).includes(windowValue)
     ? (windowValue as EnvironmentWindow)
     : '30d';
-  const environments = useEnvironments(current?.id, window, { collection, project, environment, kind });
+  const environments = useEnvironments(current?.id, window, { collection, project, environment, kind, tier });
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
@@ -96,7 +107,8 @@ export function EnvironmentsPage() {
       );
     }
     const data = environments.data;
-    const filtered = project !== '' || environment !== '' || collection !== '' || kind !== 'all';
+    const filtered =
+      project !== '' || environment !== '' || collection !== '' || kind !== 'all' || tier !== '';
     if (data.environments.length === 0 && !filtered) {
       const collected = data.freshness.some((freshness) => freshness.collectorState !== 'never');
       return (
@@ -120,6 +132,9 @@ export function EnvironmentsPage() {
         </div>
       );
     }
+    // Tiles and the chart by tier (the default) or by environment name.
+    const groups: EnvironmentNameSummary[] =
+      view === 'tier' ? data.tiers.map((summary) => ({ name: summary.tier, ...summary })) : data.names;
     const projects =
       project !== '' && !data.projects.includes(project) ? [...data.projects, project] : data.projects;
     const names =
@@ -204,17 +219,52 @@ export function EnvironmentsPage() {
             options={names}
             onChange={setEnvironment}
           />
+          <Filter
+            label="Tier"
+            value={tier}
+            all="All tiers"
+            options={[...environmentTiers]}
+            onChange={setTier}
+          />
+          <div
+            role="group"
+            aria-label="Group by"
+            className="inline-flex rounded-md border border-control-border p-0.5"
+          >
+            {(['tier', 'name'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={option === view}
+                onClick={() => {
+                  setView(option === 'tier' ? '' : option);
+                }}
+                className={cn(
+                  'rounded px-3 py-1 text-sm',
+                  option === view
+                    ? 'bg-accent text-on-accent'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {option === 'tier' ? 'By tier' : 'By name'}
+              </button>
+            ))}
+          </div>
         </div>
         {data.environments.length === 0 ? (
           <p className="text-sm text-muted-foreground">No environment matches these filters.</p>
         ) : (
           <>
-            <NameTiles names={data.names} />
+            <NameTiles
+              names={groups}
+              label={view === 'tier' ? 'Environments by tier' : 'Environments by name'}
+            />
             <FlowSection flows={data.flows} />
-            <WeeklyChart weeks={data.weeks} names={data.names} />
+            <WeeklyChart weeks={data.weeks} names={groups} />
             <EnvironmentTable environments={data.environments} />
           </>
         )}
+        {admin ? <TierPicker connectionId={current.id} /> : null}
       </div>
     );
   }
@@ -271,12 +321,9 @@ function RateIcon({ rate }: { rate: number | null }) {
   );
 }
 
-function NameTiles({ names }: { names: EnvironmentNameSummary[] }) {
+function NameTiles({ names, label }: { names: EnvironmentNameSummary[]; label: string }) {
   return (
-    <section
-      aria-label="Environments by name"
-      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
-    >
+    <section aria-label={label} className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {names.map((name) => (
         <GlassCard key={name.name}>
           <div role="group" aria-label={name.name} className="flex flex-col gap-1 p-4">
@@ -384,8 +431,8 @@ function FlowSection({ flows }: { flows: EnvironmentFlow[] }) {
           {flows.some((flow) => flow.orderFromNames) ? (
             <p className="text-xs text-muted-foreground">
               Classic release stages follow their pipeline&apos;s order. YAML environments have no order in
-              Azure DevOps, so they are placed by their names: dev, test or QA, UAT, staging, pre-production,
-              production, then the rest.
+              Azure DevOps, so they are placed by their tier (Development, Test, Staging, Production, Other),
+              then by name.
             </p>
           ) : null}
         </div>
@@ -511,5 +558,127 @@ function EnvironmentTable({ environments }: { environments: EnvironmentSummary[]
         </table>
       </div>
     </GlassCard>
+  );
+}
+
+/** Admins choose each environment name's tier (F-068); only changes from the default are saved. */
+function TierPicker({ connectionId }: { connectionId: string }) {
+  const tiers = useEnvironmentTiers(connectionId, true);
+  return (
+    <GlassCard className="min-w-0">
+      <section aria-label="Environment tiers" className="flex min-w-0 flex-col gap-3 p-5">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-base font-semibold">Environment tiers</h2>
+          <p className="text-sm text-muted-foreground">
+            Each environment name has a tier from its words. Change a tier to group names your teams spell
+            differently; only Admins see this.
+          </p>
+        </div>
+        {tiers.isPending ? (
+          <Loading label="Loading environment tiers" plain />
+        ) : tiers.isError ? (
+          <ErrorPanel
+            message="Environment tiers could not be loaded."
+            onRetry={() => void tiers.refetch()}
+            plain
+          />
+        ) : tiers.data.names.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No environment names have been collected yet.</p>
+        ) : (
+          <TierForm key={tiers.data.version} connectionId={connectionId} data={tiers.data} />
+        )}
+      </section>
+    </GlassCard>
+  );
+}
+
+function TierForm({ connectionId, data }: { connectionId: string; data: EnvironmentTiers }) {
+  const [chosen, setChosen] = useState(() => new Map(data.names.map((name) => [name.name, name.tier])));
+  const [find, setFind] = useState('');
+  const save = useSaveEnvironmentTiers(connectionId);
+  const conflict = save.error instanceof ApiError && save.error.status === 409;
+  const needle = find.trim().toLowerCase();
+  const shown = data.names.filter((name) => name.name.toLowerCase().includes(needle));
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        save.mutate({
+          version: data.version,
+          names: data.names
+            .map((name) => ({ name: name.name, tier: chosen.get(name.name) ?? name.tier }))
+            .filter((entry, index) => entry.tier !== data.names[index]?.defaultTier),
+        });
+      }}
+      className="flex flex-col gap-3"
+    >
+      <label className="flex flex-col gap-1 text-sm">
+        <span>Find an environment name</span>
+        <input
+          value={find}
+          onChange={(event) => {
+            setFind(event.target.value);
+          }}
+          className="h-9 w-72 rounded-md border border-control-border bg-surface px-2 text-sm"
+        />
+      </label>
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{`Nothing matches ${find}.`}</p>
+      ) : null}
+      <div className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2 xl:grid-cols-3">
+        {shown.map((name) => {
+          const tier = chosen.get(name.name) ?? name.tier;
+          return (
+            <label key={name.name} className="flex min-w-0 items-center justify-between gap-2 text-sm">
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate font-medium" title={name.name}>
+                  {name.name}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {`${plural(name.environments, 'environment')} · ${tier === name.defaultTier ? 'default' : `set (default ${name.defaultTier})`}`}
+                </span>
+              </span>
+              <select
+                aria-label={`Tier of ${name.name}`}
+                value={tier}
+                onChange={(event) => {
+                  const next = new Map(chosen);
+                  next.set(name.name, event.target.value as EnvironmentTier);
+                  setChosen(next);
+                }}
+                className="h-9 rounded-md border border-control-border bg-surface px-2 text-sm"
+              >
+                {data.tiers.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <Button type="submit" size="sm" disabled={save.isPending}>
+          Save
+        </Button>
+        {save.isSuccess ? (
+          <span className="inline-flex items-center gap-1 text-sm text-success">
+            <CircleCheck aria-hidden="true" className="size-4" />
+            Saved.
+          </span>
+        ) : null}
+        {conflict ? (
+          <span role="alert" className="inline-flex items-center gap-1 text-sm">
+            <TriangleAlert aria-hidden="true" className="size-4 text-warning" />
+            The tiers were changed by someone else since you loaded them. Reload the page to see the change.
+          </span>
+        ) : save.isError ? (
+          <span role="alert" className="text-sm">
+            The tiers could not be saved. Try again.
+          </span>
+        ) : null}
+      </div>
+    </form>
   );
 }

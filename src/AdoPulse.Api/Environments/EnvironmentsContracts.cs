@@ -14,7 +14,10 @@ public sealed record LastDeployment(DateTimeOffset FinishTime, string Pipeline, 
 /// <see cref="Rank"/> in <see cref="ReleasePipeline"/>).
 public sealed record EnvironmentSummary(
     string Collection, string Project, string Kind, int EnvironmentId, string Name, int Deployments, double? SuccessRate, LastDeployment? LastDeployment,
-    double? MedianHoursBetween, int? Rank, string? ReleasePipeline);
+    double? MedianHoursBetween, int? Rank, string? ReleasePipeline, string Tier);
+
+/// <summary>Environments in one tier (F-068): how many, their deployments, success rate, and per week.</summary>
+public sealed record EnvironmentTierSummary(string Tier, int Environments, int Deployments, double? SuccessRate, IReadOnlyList<int> Weekly);
 
 /// <summary>
 /// The stages of one project's YAML environments, or of one classic release pipeline, in order: classic stages by
@@ -33,4 +36,4 @@ public sealed record EnvironmentNameSummary(string Name, int Environments, int D
 public sealed record EnvironmentsResponse(
     Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, string Window, IReadOnlyList<EnvironmentSummary> Environments,
     IReadOnlyList<EnvironmentNameSummary> Names, IReadOnlyList<string> Weeks, IReadOnlyList<string> EnvironmentNames, IReadOnlyList<string> Projects,
-    IReadOnlyList<EnvironmentFlow> Flows, IReadOnlyList<string> Collections);
+    IReadOnlyList<EnvironmentFlow> Flows, IReadOnlyList<string> Collections, IReadOnlyList<EnvironmentTierSummary> Tiers);

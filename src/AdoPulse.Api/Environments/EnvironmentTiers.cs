@@ -1,13 +1,30 @@
+using AdoPulse.Data;
+using Microsoft.EntityFrameworkCore;
+
 namespace AdoPulse.Api.Environments;
 
 /// <summary>
-/// Where an environment's name places it in delivery order (F-067): dev, then test or qa or sit, uat, staging,
-/// preprod or ppe, prod or live, then the rest. Used to order YAML environments, which have no order in Azure DevOps,
-/// and to find production environments for the Overview (F-037).
+/// Environment tiers (F-068) and delivery order by name (F-067). The tiers are a fixed ordered set, Development, Test,
+/// Staging, Production, and Other. A name's default tier comes from its words, ignoring case: dev or development is
+/// Development; test, testing, qa, or sit Test; uat, staging, stage, stg, preprod, pre-prod, or ppe Staging; prod,
+/// production, prd, or live Production; anything else Other. An Admin can move a name to another tier
+/// (<see cref="EnvironmentTierOverride"/>); <see cref="Resolver"/> applies those changes.
 /// </summary>
 public static class EnvironmentTiers
 {
-    private static readonly string[][] _tiers =
+    public const string Development = "Development";
+    public const string Test = "Test";
+    public const string Staging = "Staging";
+    public const string Production = "Production";
+    public const string Other = "Other";
+
+    private static readonly string[] _all = [Development, Test, Staging, Production, Other];
+
+    /// <summary>The tiers in delivery order.</summary>
+    public static IReadOnlyList<string> All => _all;
+
+    // Name words in delivery order; the groups map to tiers through _groupTier.
+    private static readonly string[][] _groups =
     [
         ["dev", "development"],
         ["test", "testing", "qa", "sit"],
@@ -17,24 +34,49 @@ public static class EnvironmentTiers
         ["prod", "production", "prd", "live"],
     ];
 
-    /// <summary>The production tier.</summary>
-    public const int Production = 5;
+    private static readonly string[] _groupTier = [Development, Test, Staging, Staging, Staging, Production];
 
-    /// <summary>A name's tier: the first one of whose words it contains; names that match none come after all.</summary>
+    /// <summary>A name's place by its words, finer than its tier (uat before staging before preprod); names that match none come after all.</summary>
     public static int Of(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         var whole = name.ToLowerInvariant();
         var words = whole.Split([' ', '-', '_', '.', '/'], StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-        for (var tier = 0; tier < _tiers.Length; tier++)
+        for (var group = 0; group < _groups.Length; group++)
         {
-            if (_tiers[tier].Any(part => words.Contains(part) || whole == part || (part.Contains('-', StringComparison.Ordinal) && whole.Contains(part, StringComparison.Ordinal))))
+            if (_groups[group].Any(part => words.Contains(part) || whole == part || (part.Contains('-', StringComparison.Ordinal) && whole.Contains(part, StringComparison.Ordinal))))
             {
-                return tier;
+                return group;
             }
         }
-        return _tiers.Length;
+        return _groups.Length;
     }
 
-    public static bool IsProduction(string name) => Of(name) == Production;
+    /// <summary>A name's tier before any Admin change.</summary>
+    public static string DefaultOf(string name)
+    {
+        var group = Of(name);
+        return group < _groupTier.Length ? _groupTier[group] : Other;
+    }
+
+    /// <summary>A tier's place in delivery order.</summary>
+    public static int Rank(string tier) => Array.IndexOf(_all, tier) is var index and >= 0 ? index : _all.Length;
+
+    /// <summary>The key a name is matched by: upper case, invariant.</summary>
+    public static string Key(string name) => name.ToUpperInvariant();
+
+    /// <summary>The tiers of one connection: its Admin's changes over the defaults.</summary>
+    public sealed class Resolver(IReadOnlyDictionary<string, string> changes)
+    {
+        public string TierOf(string name) => changes.TryGetValue(Key(name), out var tier) ? tier : DefaultOf(name);
+
+        public static async Task<Resolver> LoadAsync(AdoPulseDbContext db, Guid profileId, CancellationToken cancellationToken)
+        {
+            ArgumentNullException.ThrowIfNull(db);
+            var changes = await db.EnvironmentTierOverrides.AsNoTracking()
+                .Where(change => change.ProfileId == profileId)
+                .ToDictionaryAsync(change => change.NameKey, change => change.Tier, cancellationToken);
+            return new Resolver(changes);
+        }
+    }
 }

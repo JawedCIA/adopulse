@@ -333,6 +333,26 @@ test_dora_counts_runs_of_a_marked_pipeline() {
   echo "$trends" | grep -q '"deploymentsSetUp":true' || { echo "     trends: ${trends:0:300}"; return 1; }
 }
 
+# F-068: an Admin maps the mock's "Test" environments to Staging, and they then count in the Staging tier.
+test_a_mapped_environment_name_moves_into_its_tier() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local list="" version="" staging=""
+  for _ in $(seq 1 180); do
+    list="$(api -fsS "$WEB/api/admin/environments/tiers?connectionId=$CONNECTION_ID")" || return 1
+    echo "$list" | grep -q '"name":"Test","tier":"Test"' && break
+    sleep 1
+  done
+  version="$(echo "$list" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')"
+  [[ -n "$version" ]] && echo "$list" | grep -q '"name":"Test"' || { echo "     tiers: ${list:0:300}"; return 1; }
+  api -fsS -X PUT -H 'Content-Type: application/json' -H 'X-AdoPulse-Request: 1' \
+    -d "{\"version\":\"$version\",\"names\":[{\"name\":\"Test\",\"tier\":\"Staging\"}]}" \
+    "$WEB/api/admin/environments/tiers?connectionId=$CONNECTION_ID" > /dev/null || return 1
+  staging="$(api -fsS "$WEB/api/insights/environments?connectionId=$CONNECTION_ID&tier=Staging")" || return 1
+  echo "$staging" | grep -q '"name":"Test","deployments":[0-9]*,' \
+    && echo "$staging" | grep -q '"tiers":\[{"tier":"Staging","environments":[1-9]' \
+    || { echo "     staging: ${staging:0:300}"; return 1; }
+}
+
 # F-037: the Overview counts the mock's queue, agents, running pipelines, and results, with its four health checks.
 test_the_overview_shows_the_flow_and_health_checks() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -436,6 +456,7 @@ check test_access_shows_a_projects_groups_and_a_persons_reach
 check test_dora_counts_runs_of_a_marked_pipeline
 check test_environments_count_deployments_per_environment
 check test_the_overview_shows_the_flow_and_health_checks
+check test_a_mapped_environment_name_moves_into_its_tier
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

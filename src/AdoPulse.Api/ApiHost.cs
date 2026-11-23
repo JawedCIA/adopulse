@@ -117,6 +117,7 @@ public static class ApiHost
         AdoPulse.Api.Access.AccessEndpoints.MapAccessEndpoints(app);
         AdoPulse.Api.Trends.TrendsEndpoints.MapTrendsEndpoints(app);
         AdoPulse.Api.Environments.EnvironmentsEndpoints.MapEnvironmentsEndpoints(app);
+        AdoPulse.Api.Environments.TierEndpoints.MapTierEndpoints(app);
         if (app.Environment.IsDevelopment())
         {
             // Served for reference in Development only, and only to signed-in users; never in production.

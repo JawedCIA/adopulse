@@ -4,10 +4,10 @@ import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import type { CollectionFreshness } from '@/features/ops/api';
-import { minutesAgo, problem, server } from '@/test/msw';
+import { minutesAgo, problem, server, viewerUser } from '@/test/msw';
 import { renderApp } from '@/test/render-app';
 
-import type { EnvironmentSummary, EnvironmentsResponse } from './api';
+import type { EnvironmentSummary, EnvironmentTiers, EnvironmentsResponse } from './api';
 
 const connectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -36,6 +36,7 @@ function environments(overrides: Partial<EnvironmentsResponse> = {}): Environmen
         medianHoursBetween: 0.5,
         rank: null,
         releasePipeline: null,
+        tier: 'Development',
       },
       {
         collection: 'DefaultCollection',
@@ -49,6 +50,7 @@ function environments(overrides: Partial<EnvironmentsResponse> = {}): Environmen
         medianHoursBetween: 60,
         rank: 2,
         releasePipeline: 'Payments Release',
+        tier: 'Production',
       },
       {
         collection: 'DefaultCollection',
@@ -62,6 +64,7 @@ function environments(overrides: Partial<EnvironmentsResponse> = {}): Environmen
         medianHoursBetween: null,
         rank: null,
         releasePipeline: null,
+        tier: 'Other',
       },
     ],
     names: [
@@ -73,6 +76,11 @@ function environments(overrides: Partial<EnvironmentsResponse> = {}): Environmen
     environmentNames: ['Dev', 'Production', 'Sandbox'],
     projects: ['Billing', 'Payments'],
     collections: ['DefaultCollection'],
+    tiers: [
+      { tier: 'Development', environments: 1, deployments: 40, successRate: 0.95, weekly: [18, 22] },
+      { tier: 'Production', environments: 1, deployments: 12, successRate: 0.75, weekly: [5, 7] },
+      { tier: 'Other', environments: 1, deployments: 0, successRate: null, weekly: [0, 0] },
+    ],
     flows: [],
     ...overrides,
   };
@@ -119,16 +127,34 @@ function withFlows(body: EnvironmentsResponse): EnvironmentsResponse {
   };
 }
 
+const tierList: EnvironmentTiers = {
+  connectionId,
+  version: '22222222-2222-4222-8222-222222222222',
+  tiers: ['Development', 'Test', 'Staging', 'Production', 'Other'],
+  names: [
+    { name: 'Dev', tier: 'Development', defaultTier: 'Development', set: false, environments: 1 },
+    { name: 'Edge', tier: 'Production', defaultTier: 'Other', set: true, environments: 2 },
+    { name: 'Production', tier: 'Production', defaultTier: 'Production', set: false, environments: 1 },
+    { name: 'Sandbox', tier: 'Other', defaultTier: 'Other', set: false, environments: 1 },
+  ],
+};
+
 function serve(body: EnvironmentsResponse = withFlows(environments())) {
   const requests: URLSearchParams[] = [];
+  const saves: unknown[] = [];
   server.use(
+    http.get('*/api/admin/environments/tiers', () => HttpResponse.json(tierList)),
+    http.put('*/api/admin/environments/tiers', async ({ request }) => {
+      saves.push(await request.json());
+      return HttpResponse.json(tierList);
+    }),
     http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
     http.get('*/api/insights/environments', ({ request }) => {
       requests.push(new URL(request.url).searchParams);
       return HttpResponse.json(body);
     }),
   );
-  return requests;
+  return Object.assign(requests, { saves });
 }
 
 describe('environments page', () => {
@@ -166,7 +192,7 @@ describe('environments page', () => {
     expect(alert).toHaveTextContent('Environments could not be loaded.');
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
 
-    expect(await screen.findByRole('region', { name: 'Environments by name' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Environments by tier' })).toBeInTheDocument();
   });
 
   it('says when deployments have not been collected yet', async () => {
@@ -188,11 +214,19 @@ describe('environments page', () => {
     expect(screen.getByText(/YAML pipelines that deploy to Azure DevOps environments/)).toBeInTheDocument();
   });
 
-  it('shows a tile per environment name with its deployments and success rate', async () => {
+  it('shows a tile per tier by default, and per environment name on request, each with its deployments and success rate', async () => {
     serve();
-    renderApp('/environments');
+    const { user } = renderApp('/environments');
+
+    const byTier = await screen.findByRole('region', { name: 'Environments by tier' });
+    expect(within(byTier).getByRole('group', { name: 'Development' })).toHaveTextContent(
+      'Development4095% successful · 1 environment',
+    );
+    expect(screen.getByRole('button', { name: 'By tier' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'By name' }));
 
     const names = await screen.findByRole('region', { name: 'Environments by name' });
+    expect(screen.getByRole('button', { name: 'By name' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(names).getByRole('group', { name: 'Dev' })).toHaveTextContent(
       'Dev4095% successful · 1 environment',
     );
@@ -204,7 +238,7 @@ describe('environments page', () => {
     );
   });
 
-  it('draws weekly deployments per environment name, and as a table on request', async () => {
+  it('draws weekly deployments per tier, and as a table on request', async () => {
     serve();
     const { user } = renderApp('/environments');
 
@@ -219,7 +253,7 @@ describe('environments page', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Week of', 'Dev', 'Production', 'Sandbox']);
+    ).toEqual(['Week of', 'Development', 'Production', 'Other']);
     expect(
       within(table)
         .getAllByRole('row')
@@ -248,7 +282,7 @@ describe('environments page', () => {
     const requests = serve(withFlows(environments({ collections: ['DefaultCollection', 'Archive'] })));
     const { user } = renderApp('/environments');
 
-    await screen.findByRole('region', { name: 'Environments by name' });
+    await screen.findByRole('region', { name: 'Environments by tier' });
     await user.click(screen.getByRole('button', { name: 'Last 90 days' }));
     await user.click(screen.getByRole('button', { name: 'Classic release' }));
     await user.selectOptions(screen.getByLabelText('Collection'), 'Archive');
@@ -273,7 +307,7 @@ describe('environments page', () => {
     serve();
     renderApp('/environments');
 
-    await screen.findByRole('region', { name: 'Environments by name' });
+    await screen.findByRole('region', { name: 'Environments by tier' });
     expect(screen.queryByLabelText('Collection')).toBeNull();
   });
 
@@ -299,12 +333,96 @@ describe('environments page', () => {
     ).toHaveTextContent('Sandbox0no deployments');
   });
 
+  it('filters by tier and keeps it in the address', async () => {
+    const requests = serve();
+    const { user } = renderApp('/environments');
+
+    await screen.findByRole('region', { name: 'Environments by tier' });
+    await user.selectOptions(screen.getByLabelText('Tier'), 'Production');
+
+    await waitFor(() => {
+      expect(requests.at(-1)?.get('tier')).toBe('Production');
+    });
+    expect(screen.getByLabelText('Tier')).toHaveValue('Production');
+  });
+
+  it('says the flow places YAML environments by their tier', async () => {
+    serve();
+    renderApp('/environments');
+
+    expect(
+      await screen.findByText(
+        /placed by their tier \(Development, Test, Staging, Production, Other\), then by name/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('lets Admins set the tier of an environment name and saves only the changes from the default', async () => {
+    const requests = serve();
+    const { user } = renderApp('/environments');
+
+    const section = await screen.findByRole('region', { name: 'Environment tiers' });
+    expect(await within(section).findByText('2 environments · set (default Other)')).toBeInTheDocument();
+    await user.selectOptions(within(section).getByLabelText('Tier of Sandbox'), 'Development');
+    expect(
+      within(section).getByText('1 environment · set (default Other)', { exact: false }),
+    ).toBeInTheDocument();
+    await user.click(within(section).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(requests.saves).toEqual([
+        {
+          version: tierList.version,
+          names: [
+            { name: 'Edge', tier: 'Production' },
+            { name: 'Sandbox', tier: 'Development' },
+          ],
+        },
+      ]);
+    });
+    expect(await within(section).findByText('Saved.')).toBeInTheDocument();
+  });
+
+  it('finds environment names in the tier list', async () => {
+    serve();
+    const { user } = renderApp('/environments');
+
+    const section = await screen.findByRole('region', { name: 'Environment tiers' });
+    await user.type(await within(section).findByLabelText('Find an environment name'), 'sand');
+
+    expect(
+      within(section)
+        .getAllByRole('combobox')
+        .map((select) => select.getAttribute('aria-label')),
+    ).toEqual(['Tier of Sandbox']);
+  });
+
+  it('says when another Admin changed the tiers first', async () => {
+    serve();
+    server.use(http.put('*/api/admin/environments/tiers', () => problem(409, 'Changed by someone else')));
+    const { user } = renderApp('/environments');
+
+    const section = await screen.findByRole('region', { name: 'Environment tiers' });
+    await user.click(await within(section).findByRole('button', { name: 'Save' }));
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent('changed by someone else');
+  });
+
+  it('shows Viewers the tiers but not the tier list', async () => {
+    serve();
+    server.use(http.get('*/api/me', () => HttpResponse.json(viewerUser)));
+    renderApp('/environments');
+
+    expect(await screen.findByRole('region', { name: 'Environments by tier' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Environment tiers' })).toBeNull();
+  });
+
   it('warns when the data is stale and still shows it', async () => {
     serve(environments({ freshness: [fresh('late', minutesAgo(40))] }));
     renderApp('/environments');
 
     expect(await screen.findByText('Data as of 40 min ago. Collection is late.')).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Environments by name' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Environments by tier' })).toBeInTheDocument();
   });
 
   it('has no serious accessibility violations with data', async () => {
