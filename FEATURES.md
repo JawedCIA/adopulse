@@ -2104,11 +2104,74 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Built: EnvironmentTierOverrides (changes only, matched by upper-case name) and EnvironmentTierSets (the version); EnvironmentTiers now holds the five tiers, the default rule, and a Resolver that applies an Admin's changes; TierEndpoints (GET and PUT /api/admin/environments/tiers, audited as environmentTiers.update); the environments insights give each environment its tier, a summary per tier, a tier filter, and YAML flows ordered by tier; the Overview's production chip uses the resolver; the page has a By tier / By name toggle, a Tier filter, and the Admin Environment tiers section. Mutation check: 15 of 15 caught. No new dependencies. Proposed 2026-11-22 by the user at the F-067 review, after the question of how AdoPulse tells Dev, Test, and Production apart: names come from the teams, so the same tier is named differently across projects. To be built right after F-067. Refined and approved 2026-11-23: a fixed set of tiers with Other, overrides only, and the Overview chip following the mapping.
 
 ## F-061: Alerting
-- Status: planned
+- Status: done
 - Phase: 6
 - Acceptance:
-  - [ ] Refine at start
+  - [x] Rules per connection, set by Admins, one per condition: the Overview checks (F-037: a pool with no idle agent; p95 wait over N minutes, default 5; N or more failed runs in the last hour, default 1; a collector job late or failing), platform down or degraded (F-051), a failed deployment to a Production-tier environment (F-067, F-068), and N or more offline agents in a pool (default 1); each with enabled, a threshold where it applies, and channels (in-app on by default, email and webhook off until set up); changes are version-checked (409) and audited
+  - [x] An evaluator (a hosted job every `Alerting:IntervalSeconds`, default 60) checks the rules against data already collected: an alert opens when its condition is true, one open alert per rule and subject (such as a pool), never duplicated; it resolves when the condition turns false, and a later recurrence opens a new one; missing data neither opens nor resolves an alert
+  - [x] In-app: `GET /api/alerts` (Viewer; open, acknowledged, and recently resolved, filterable) and `POST /api/alerts/{id}/acknowledge` (Operator or Admin, antiforgery header, optional note, audited); a header bell with the open count; an Alerts page with open, acknowledged, and resolved alerts and the Admin rules editor; each state with a test; axe-clean
+  - [x] Email (SMTP): Admin settings for host, port, TLS mode (STARTTLS or implicit TLS; plain text refused), from address, optional username and password (encrypted, write-only), and recipients per rule; sent by a small hand-written SMTP sender over SslStream (no new package; .NET's SmtpClient supports neither implicit TLS nor a per-destination CA bundle) when an alert opens and when it resolves; a test email button (Admin, rate-limited)
+  - [x] Webhook: Admin settings for an HTTPS URL and an optional secret header value (encrypted, write-only); a documented JSON payload on open and resolve; a 10-second timeout, no redirects, one retry; a test button (Admin, rate-limited)
+  - [x] Safety: alert calls go only to the configured SMTP host and webhook host, with TLS validated (an optional internal CA bundle, as connections allow); at most `Alerting:MaxPerChannelPerHour` (default 30) notifications per channel per hour, the rest dropped, counted, and shown on the Alerts page; secrets never logged or returned; payloads carry only alert data; docs/SECURITY.md gains an "Alert destinations" section
+  - [x] `Database:Retention:AlertDays` (default 90); docs/ARCHITECTURE.md and docs/SECURITY.md updated; email tested against a fake SMTP server and the webhook against a local listener in the tests (no new packages); with the dev stack and the mock, the mock's failed runs open an in-app alert, checked by tests/devenv/dev-stack-check.sh; the user reviews the Alerts page as the UI checkpoint
 - Evidence:
+  - test: tests/AdoPulse.Data.Tests/AlertStorageTests.cs::Rules_settings_alerts_and_notifications_round_trip
+  - test: tests/AdoPulse.Data.Tests/AlertStorageTests.cs::A_rule_is_stored_once_per_connection_and_condition_and_an_alert_open_once_per_subject
+  - test: tests/AdoPulse.Data.Tests/AlertStorageTests.cs::Retention_removes_alerts_resolved_before_their_window_with_their_notifications_and_keeps_open_ones
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::The_first_run_creates_one_rule_per_condition_with_its_defaults
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::A_pool_without_an_idle_agent_opens_one_alert_that_resolves_when_an_agent_is_idle_and_a_recurrence_opens_a_new_one
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::Missing_data_neither_opens_nor_resolves_an_alert
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::Thresholds_decide_the_wait_failed_runs_and_offline_agents_alerts
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::A_late_or_failing_collector_job_opens_an_alert_per_job_and_one_not_run_yet_does_not
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::A_collector_job_that_has_not_run_yet_leaves_its_alert_as_it_is
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::A_degraded_platform_opens_an_alert_too
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::A_down_platform_opens_an_alert_that_resolves_when_it_answers_again
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::A_failed_deployment_to_a_production_tier_environment_opens_an_alert_until_a_later_one_succeeds
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::A_disabled_rule_opens_nothing_and_resolves_its_open_alerts
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertNotificationTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertNotificationTests.cs::Opening_and_resolving_notify_the_channels_the_rule_uses_and_record_each
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertNotificationTests.cs::A_rule_without_the_channel_and_a_channel_not_set_up_send_nothing
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertNotificationTests.cs::Past_the_hourly_cap_notifications_are_dropped_and_counted_and_the_cap_frees_up_after_an_hour
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertNotificationTests.cs::Dropped_notifications_do_not_use_up_the_hourly_cap
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertNotificationTests.cs::A_failed_delivery_is_recorded_with_its_reason_and_the_alert_stays_open
+  - test: tests/AdoPulse.Api.Tests/Alerting/EmailChannelTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Alerting/EmailChannelTests.cs::Email_goes_over_starttls_with_auth_to_every_recipient
+  - test: tests/AdoPulse.Api.Tests/Alerting/EmailChannelTests.cs::Email_goes_over_implicit_tls
+  - test: tests/AdoPulse.Api.Tests/Alerting/EmailChannelTests.cs::A_server_without_starttls_is_refused_before_anything_is_sent_in_plain_text
+  - test: tests/AdoPulse.Api.Tests/Alerting/EmailChannelTests.cs::A_certificate_for_another_name_or_from_an_untrusted_ca_is_refused
+  - test: tests/AdoPulse.Api.Tests/Alerting/EmailChannelTests.cs::A_refused_recipient_fails_with_its_code_and_header_lines_cannot_be_injected
+  - test: tests/AdoPulse.Api.Tests/Alerting/EmailChannelTests.cs::Email_needs_a_host_a_sender_and_recipients_and_never_plain_text
+  - test: tests/AdoPulse.Api.Tests/Alerting/WebhookChannelTests.cs::The_webhook_posts_the_alert_as_json_with_its_secret_header
+  - test: tests/AdoPulse.Api.Tests/Alerting/WebhookChannelTests.cs::A_redirect_is_not_followed_and_a_server_error_is_retried_once
+  - test: tests/AdoPulse.Api.Tests/Alerting/WebhookChannelTests.cs::A_slow_hook_times_out_and_an_untrusted_certificate_is_refused
+  - test: tests/AdoPulse.Api.Tests/Alerting/WebhookChannelTests.cs::Only_an_https_url_is_set_up
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEndpointTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEndpointTests.cs::Viewers_list_open_acknowledged_and_recently_resolved_alerts_with_the_open_and_dropped_counts
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEndpointTests.cs::Operators_acknowledge_an_open_alert_with_a_note_and_an_audit_entry_and_viewers_cannot
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEndpointTests.cs::Admins_read_and_change_the_rules_with_their_defaults_a_version_validation_and_an_audit_entry
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEndpointTests.cs::Admins_set_the_destinations_with_secrets_that_are_never_returned_and_plain_text_or_http_refused
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEndpointTests.cs::A_test_email_or_webhook_says_whether_it_went_through_and_needs_an_admin
+  - test: web/src/features/alerts/alerts-page.test.tsx::asks Admins to add a connection when there is none
+  - test: web/src/features/alerts/alerts-page.test.tsx::shows a loading state while the alerts load
+  - test: web/src/features/alerts/alerts-page.test.tsx::offers a retry when the alerts fail to load
+  - test: web/src/features/alerts/alerts-page.test.tsx::says all is quiet when there are no alerts
+  - test: web/src/features/alerts/alerts-page.test.tsx::lists open, acknowledged, and resolved alerts with their rule, what was measured, and their times
+  - test: web/src/features/alerts/alerts-page.test.tsx::filters by state and keeps it in the address
+  - test: web/src/features/alerts/alerts-page.test.tsx::lets Operators acknowledge an open alert with a note
+  - test: web/src/features/alerts/alerts-page.test.tsx::says when an alert is no longer open as it is acknowledged
+  - test: web/src/features/alerts/alerts-page.test.tsx::shows Viewers the alerts without acknowledging or the Admin sections
+  - test: web/src/features/alerts/alerts-page.test.tsx::counts notifications dropped by the hourly limit
+  - test: web/src/features/alerts/alerts-page.test.tsx::lets Admins change a rule threshold and channels, and saves every rule with the version
+  - test: web/src/features/alerts/alerts-page.test.tsx::shows why the rules could not be saved
+  - test: web/src/features/alerts/alerts-page.test.tsx::keeps a saved password unless a new one is typed, and never shows it
+  - test: web/src/features/alerts/alerts-page.test.tsx::runs the test email and webhook and says what happened
+  - test: web/src/features/alerts/alerts-page.test.tsx::shows the open alerts on the header bell
+  - test: web/src/features/alerts/alerts-page.test.tsx::has no serious accessibility violations with data
+  - test: web/src/app/a11y.test.tsx::has no serious or critical axe violations
+  - test: tests/devenv/dev-stack-check.sh::test_failed_runs_open_an_in_app_alert
+  - manual: the user reviewed /alerts on the large scenario (the header bell, the open alerts the evaluator raised for failed runs and offline agents, acknowledging, the rules editor, and where alerts go with the test buttons) and approved closing it on 2026-11-23
+- Notes: Built: Alerts, AlertNotifications, AlertRules and AlertRuleSets per connection, and one AlertSettings row (secrets encrypted under their own Data Protection purpose); AlertFindings (each condition from the queries the pages use), AlertEngine (open, resolve, notify within the hourly cap) and AlertingBackgroundService (every Alerting:IntervalSeconds, the first one interval after startup, never during OpenAPI generation); EmailChannel (a small SMTP client over SslStream, STARTTLS or implicit TLS, never plain text) and WebhookChannel (https only, no redirects, one retry); the alert endpoints; the Alerts page and the header bell. Mutation check: 25 of 25 caught, after five survivors led to stronger tests (dropped notifications not counted against the cap, the offline threshold met exactly, a job not run yet, a degraded platform, a value with line breaks in the mail body). No new dependencies. Refined and approved 2026-11-23: channels in-app, email (SMTP), and webhook; conditions the Overview health checks, platform down or degraded, a failed Production deployment, and agents offline. Kept as one feature. At planning, SmtpClient was replaced by a hand-written sender (approved): SmtpClient has no implicit TLS and validates certificates only through a process-wide callback.
 
 ## F-062: Azure DevOps Services support
 - Status: planned

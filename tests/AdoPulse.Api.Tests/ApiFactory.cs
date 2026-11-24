@@ -37,6 +37,8 @@ public sealed class ApiFactory(
         builder.UseSetting("Auth:Mode", "Negotiate");
         // Tests never collect in the background unless they ask to, with a stand-in for Azure DevOps.
         builder.UseSetting("Collector:Mode", "Disabled");
+        // Nor do they evaluate alerts on a timer: alert tests run the evaluator themselves.
+        builder.UseSetting("Alerting:Enabled", "false");
         builder.UseSetting("Auth:Roles:Viewer:0", "CONTOSO\\AdoPulse-Viewers");
         builder.UseSetting("Auth:Roles:Operator:0", "CONTOSO\\AdoPulse-Operators");
         builder.UseSetting("Auth:Roles:Admin:0", "CONTOSO\\AdoPulse-Admins");

@@ -28,6 +28,9 @@ public sealed class RetentionOptions
     /// <summary>Deployments to environments (F-067).</summary>
     public int DeploymentDays { get; set; } = 90;
 
+    /// <summary>Resolved alerts and their notifications (F-061); open ones are kept while open.</summary>
+    public int AlertDays { get; set; } = 90;
+
     /// <summary>Recently attached files (F-041).</summary>
     public int AttachmentDays { get; set; } = 90;
 

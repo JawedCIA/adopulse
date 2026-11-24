@@ -100,6 +100,17 @@ How F-021 implements this (`src/AdoPulse.AzureDevOps`): one client per profile, 
 - Resilience, hand-written to avoid importing Polly: reads are retried on network errors, timeouts, 429, 502, 503, and 504, up to 3 attempts with exponential backoff (1 s, then 2 s, scaled by jitter to 50-100%); Retry-After is honored up to 60 seconds, and a longer wait fails as rate limited; 400, 401, 403, and 404 are never retried. A circuit breaker per profile opens after 5 consecutive failed requests (5xx, 429, network, timeout) and fails fast for 30 seconds.
 - Test connection (`POST /api/admin/connections/{id}/test`, Admin, antiforgery header, `RateLimiting:ConnectionTestPermitLimit` per user, default 10 per window) decrypts the secret in memory for the call only.
 
+### Alert destinations (F-061)
+
+Alerts are the only outbound calls that do not go to Azure DevOps. They go only to the destinations an Admin sets in the alert settings (one SMTP relay and one webhook URL), never to an address taken from Azure DevOps data or a request.
+
+- Email is sent by AdoPulse's own small SMTP client (`Alerting/EmailChannel.cs`): TLS from the start (implicit) or STARTTLS before anything else is sent; a server that does not offer STARTTLS is refused, so nothing, sign-in included, is ever sent in plain text. The webhook must be https.
+- TLS is always validated. The settings' optional PEM bundle trusts an internal CA through `AdoPulse.AzureDevOps/Http/TlsValidation.cs`, as for connections; a wrong host name is never excused.
+- Timeouts (30 seconds for email, 10 for the webhook), no redirects (a 3xx is an error), and one retry for the webhook on a server error, 429, network error, or timeout.
+- The SMTP password and the webhook secret (sent as `X-AdoPulse-Webhook-Secret`) are encrypted with Data Protection under their own purpose, write-only through the API (`hasSmtpPassword`, `hasWebhookSecret`), never logged, and never in an audit entry. Delivery errors are written by AdoPulse and carry status codes, never secrets or the server's replies.
+- Header values are stripped of line breaks and the subject and body are encoded, so alert text cannot add mail headers or recipients. Payloads carry only the alert: its rule, subject, what was measured, and times.
+- At most `Alerting:MaxPerChannelPerHour` notifications per channel per hour; the rest are dropped, recorded, and counted on the Alerts page. The test buttons share the Test connection rate limit.
+
 ### Input and output handling
 
 - All SQL goes through EF Core LINQ or `FromSql`/`ExecuteSql` with interpolation, which parameterizes. Raw SQL APIs are banned by verify.sh.

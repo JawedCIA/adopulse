@@ -333,6 +333,21 @@ test_dora_counts_runs_of_a_marked_pipeline() {
   echo "$trends" | grep -q '"deploymentsSetUp":true' || { echo "     trends: ${trends:0:300}"; return 1; }
 }
 
+# F-061: the evaluator (every 60 seconds) opens an in-app alert for the mock's failed runs in the last hour.
+test_failed_runs_open_an_in_app_alert() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 240); do
+    body="$(api -fsS "$WEB/api/alerts?connectionId=$CONNECTION_ID&state=open")" || return 1
+    if echo "$body" | grep -q '"condition":"failedRuns","rule":"Failed runs","subject":"Pipeline runs","summary":"[1-9][0-9]* failed run'; then
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     alerts: ${body:0:300}"
+  return 1
+}
+
 # F-068: an Admin maps the mock's "Test" environments to Staging, and they then count in the Staging tier.
 test_a_mapped_environment_name_moves_into_its_tier() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -457,6 +472,7 @@ check test_dora_counts_runs_of_a_marked_pipeline
 check test_environments_count_deployments_per_environment
 check test_the_overview_shows_the_flow_and_health_checks
 check test_a_mapped_environment_name_moves_into_its_tier
+check test_failed_runs_open_an_in_app_alert
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

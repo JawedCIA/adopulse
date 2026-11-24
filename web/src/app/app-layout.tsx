@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useMatch } from 'react-router';
 
 import { AmbientLight } from '@/components/ambient-light';
 import { ConnectionSelector } from '@/components/connection-selector';
+import { AlertBell } from '@/features/alerts/alert-bell';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { UserMenu } from '@/features/auth/user-menu';
 import { SelectedConnectionProvider } from '@/features/connections/selected-connection';
@@ -39,6 +40,7 @@ export function AppLayout() {
         <div className="relative z-10 flex min-w-0 flex-1 flex-col">
           <header className="flex h-16 items-center justify-end gap-3 border-b border-glass-border px-6 backdrop-blur-md lg:px-10">
             <ConnectionSelector />
+            <AlertBell />
             <ThemeToggle />
             <UserMenu />
           </header>

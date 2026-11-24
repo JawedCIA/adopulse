@@ -44,6 +44,15 @@ public static class ApiHost
         services.AddScoped<ConnectionTester>();
         services.AddScoped<OpsQueries>();
         services.AddScoped<OverviewQueries>();
+        services.AddOptions<AdoPulse.Api.Alerting.AlertingOptions>().BindConfiguration(AdoPulse.Api.Alerting.AlertingOptions.SectionName).ValidateOnStart();
+        services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<AdoPulse.Api.Alerting.AlertingOptions>, AdoPulse.Api.Alerting.AlertingOptionsValidator>();
+        services.AddScoped<AdoPulse.Api.Alerting.AlertFindings>();
+        services.AddScoped<AdoPulse.Api.Alerting.AlertEngine>();
+        services.AddSingleton<AdoPulse.Api.Alerting.IAlertSecrets, AdoPulse.Api.Alerting.AlertSecretProtector>();
+        services.AddSingleton<AdoPulse.Api.Alerting.IAlertChannel, AdoPulse.Api.Alerting.EmailChannel>();
+        services.AddSingleton<AdoPulse.Api.Alerting.IAlertChannel>(provider =>
+            new AdoPulse.Api.Alerting.WebhookChannel(provider.GetRequiredService<AdoPulse.Api.Alerting.IAlertSecrets>(), TimeSpan.FromSeconds(10)));
+        services.AddHostedService<AdoPulse.Api.Alerting.AlertingBackgroundService>();
         services.AddScoped<PipelineQueries>();
         services.AddScoped<FailureQueries>();
         services.AddScoped<AdoPulse.Api.Insights.WorkItemQueries>();
@@ -118,6 +127,7 @@ public static class ApiHost
         AdoPulse.Api.Trends.TrendsEndpoints.MapTrendsEndpoints(app);
         AdoPulse.Api.Environments.EnvironmentsEndpoints.MapEnvironmentsEndpoints(app);
         AdoPulse.Api.Environments.TierEndpoints.MapTierEndpoints(app);
+        AdoPulse.Api.Alerting.AlertEndpoints.MapAlertEndpoints(app);
         if (app.Environment.IsDevelopment())
         {
             // Served for reference in Development only, and only to signed-in users; never in production.

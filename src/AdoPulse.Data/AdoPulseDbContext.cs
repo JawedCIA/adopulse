@@ -74,6 +74,16 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<EnvironmentTierSet> EnvironmentTierSets => Set<EnvironmentTierSet>();
 
+    public DbSet<AlertRule> AlertRules => Set<AlertRule>();
+
+    public DbSet<AlertRuleSet> AlertRuleSets => Set<AlertRuleSet>();
+
+    public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
+
+    public DbSet<Alert> Alerts => Set<Alert>();
+
+    public DbSet<AlertNotification> AlertNotifications => Set<AlertNotification>();
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         RefuseAuditChanges();
@@ -409,6 +419,57 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
         {
             set.HasKey(s => s.ProfileId);
             set.Property(s => s.UpdatedBy).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<AlertRule>(rule =>
+        {
+            rule.Property(r => r.Condition).HasMaxLength(64);
+            rule.Property(r => r.Recipients).HasMaxLength(2000);
+            rule.HasIndex(r => new { r.ProfileId, r.Condition }).IsUnique();
+        });
+
+        modelBuilder.Entity<AlertRuleSet>(set =>
+        {
+            set.HasKey(s => s.ProfileId);
+            set.Property(s => s.UpdatedBy).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<AlertSettings>(settings =>
+        {
+            settings.Property(s => s.Id).ValueGeneratedNever();
+            settings.Property(s => s.SmtpHost).HasMaxLength(256);
+            settings.Property(s => s.SmtpTls).HasMaxLength(16);
+            settings.Property(s => s.SmtpFrom).HasMaxLength(256);
+            settings.Property(s => s.SmtpUsername).HasMaxLength(256);
+            settings.Property(s => s.SmtpProtectedPassword).HasMaxLength(8192);
+            settings.Property(s => s.WebhookUrl).HasMaxLength(2048);
+            settings.Property(s => s.WebhookProtectedSecret).HasMaxLength(8192);
+            settings.Property(s => s.TrustedCaBundlePath).HasMaxLength(1024);
+            settings.Property(s => s.UpdatedBy).HasMaxLength(256);
+        });
+
+        modelBuilder.Entity<Alert>(alert =>
+        {
+            alert.Property(a => a.Condition).HasMaxLength(64);
+            alert.Property(a => a.SubjectKey).HasMaxLength(512);
+            alert.Property(a => a.Subject).HasMaxLength(256);
+            alert.Property(a => a.Summary).HasMaxLength(500);
+            alert.Property(a => a.AcknowledgedBy).HasMaxLength(256);
+            alert.Property(a => a.Note).HasMaxLength(500);
+            // One open alert per connection, rule, and subject.
+            alert.HasIndex(a => new { a.ProfileId, a.Condition, a.SubjectKey }).IsUnique().HasFilter("\"ResolvedAt\" IS NULL");
+            alert.HasIndex(a => new { a.ProfileId, a.OpenedAt });
+            alert.HasIndex(a => a.ResolvedAt);
+        });
+
+        modelBuilder.Entity<AlertNotification>(notification =>
+        {
+            notification.Property(n => n.Channel).HasMaxLength(16);
+            notification.Property(n => n.Event).HasMaxLength(16);
+            notification.Property(n => n.Outcome).HasMaxLength(16);
+            notification.Property(n => n.Error).HasMaxLength(500);
+            notification.HasOne<Alert>().WithMany().HasForeignKey(n => n.AlertId).OnDelete(DeleteBehavior.Cascade);
+            notification.HasIndex(n => new { n.Channel, n.At });
         });
 
         modelBuilder.Entity<UsageScan>(scan =>

@@ -15,6 +15,12 @@ export const adminUser = {
   canSignOut: false,
 };
 export const viewerUser = { name: 'victor', roles: ['Viewer'], mustChangePassword: false, canSignOut: false };
+export const operatorUser = {
+  name: 'olga',
+  roles: ['Viewer', 'Operator'],
+  mustChangePassword: false,
+  canSignOut: false,
+};
 
 export function profile(overrides: Partial<ConnectionProfile> = {}): ConnectionProfile {
   return {
@@ -122,6 +128,17 @@ export const defaultHandlers = [
   http.get('*/api/admin/connections', () => HttpResponse.json([])),
   http.post('*/api/admin/connections/:id/test', () => HttpResponse.json(testResult())),
   http.get('*/api/collector/status', () => HttpResponse.json([])),
+  // The header's alert bell (F-061): no alerts unless a test says otherwise.
+  http.get('*/api/alerts', ({ request }) =>
+    HttpResponse.json({
+      connectionId: new URL(request.url).searchParams.get('connectionId'),
+      days: 7,
+      open: 0,
+      acknowledged: 0,
+      droppedLastDay: 0,
+      alerts: [],
+    }),
+  ),
 ];
 
 export const server = setupServer(...defaultHandlers);

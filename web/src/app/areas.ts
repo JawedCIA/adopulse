@@ -1,5 +1,6 @@
 import {
   Activity,
+  BellRing,
   ClipboardList,
   FlaskConical,
   GitPullRequest,
@@ -77,6 +78,14 @@ export const areas: Area[] = [
     summary: 'Runs that failed recently.',
     emptyDescription:
       'Failed runs from the last day and week will appear here, with the stage and task that failed.',
+  },
+  {
+    path: '/alerts',
+    title: 'Alerts',
+    group: 'Operations',
+    icon: BellRing,
+    summary: 'Alerts raised from the health of agents, queues, pipelines, and deployments.',
+    emptyDescription: 'Open, acknowledged, and resolved alerts will appear here.',
   },
   {
     path: '/work-items',
