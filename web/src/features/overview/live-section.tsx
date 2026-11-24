@@ -2,8 +2,10 @@ import { ArrowDown, ArrowRight, ArrowUp } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { HelpTip } from '@/components/help-tip';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
+import { overviewHelp, type HelpEntry } from '@/features/help/help-text';
 import { ErrorPanel, Loading } from '@/features/ops/board-states';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
@@ -59,7 +61,10 @@ export function LiveSection({ timeline }: { timeline: Timeline }) {
           <span className="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping" />
           <span className="relative inline-flex size-2.5 rounded-full bg-success" />
         </span>
-        <h2 className="text-base font-semibold">Live</h2>
+        <h2 className="flex items-center gap-1.5 text-base font-semibold">
+          Live
+          <HelpTip name={overviewHelp.live.name}>{overviewHelp.live.text}</HelpTip>
+        </h2>
         {timeline.data?.asOf ? (
           <span className="text-xs text-muted-foreground">{`as of ${durationSince(timeline.data.asOf)} ago · the last hour, a minute at a time`}</span>
         ) : null}
@@ -120,6 +125,7 @@ function ActivityCard({ points }: { points: TimelinePoint[] }) {
   return (
     <ChartCard
       title="Activity"
+      help={overviewHelp.activity}
       asTable={asTable}
       onToggle={() => {
         setAsTable(!asTable);
@@ -155,6 +161,7 @@ function ResultsCard({ points }: { points: TimelinePoint[] }) {
   return (
     <ChartCard
       title="Results per minute"
+      help={overviewHelp.results}
       asTable={asTable}
       onToggle={() => {
         setAsTable(!asTable);
@@ -182,11 +189,13 @@ function ResultsCard({ points }: { points: TimelinePoint[] }) {
 
 function ChartCard({
   title,
+  help,
   asTable,
   onToggle,
   children,
 }: {
   title: string;
+  help: HelpEntry;
   asTable: boolean;
   onToggle: () => void;
   children: React.ReactNode;
@@ -195,7 +204,10 @@ function ChartCard({
     <GlassCard className="min-w-0">
       <section aria-label={title} className="flex min-w-0 flex-col gap-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">{title}</h3>
+          <h3 className="flex items-center gap-1.5 text-sm font-semibold">
+            {title}
+            <HelpTip name={help.name}>{help.text}</HelpTip>
+          </h3>
           <Button variant="outline" size="sm" onClick={onToggle}>
             {asTable ? 'Show as chart' : 'Show as table'}
           </Button>

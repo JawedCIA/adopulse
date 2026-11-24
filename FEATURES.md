@@ -2298,16 +2298,25 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Built: TimelineQueries (each collection's last capture per minute, runs and waits per minute) and GET /api/ops/overview/timeline; the Live section (activity lines with a legend, results per minute as stacked bars, both with a table view) and sparklines with the change since an hour ago on the key figure tiles; charts animate the move to a new minute and not at all under reduced motion. Mutation check: 12 of 13 caught; the one left is equivalent (the query also skips canceled runs, which the counts never include anyway, so it only reads fewer rows). At the review the user asked for tooltips on the tile sparklines: they now show the minute and its value like the Live charts, and appear as soon as there is data (the change in words after an hour). No new dependencies. Also: the full gate caught a race in F-061's fake SMTP server (the test read its command list while the server was still adding QUIT; it failed 3 runs in 5): the list is now copied under a lock once the session has ended, and the email tests passed 8 runs in 8. Proposed 2026-11-23 by the user ("real-time charts, like a stock market, in a progressive way") and approved with the criteria above on 2026-11-24. Live points come from polling, the pattern used today; SignalR push stays for later. Outside this feature, approved by the user on 2026-11-24: gitleaks flagged two false positives (test values named subjectKey) in the pushed F-061 commit; the user chose to rewrite history, so the values were changed and the F-061 commit amended and force-pushed with a lease (now cf4cba5). The gap that let them through, the gate scanning only committed history, is closed: verify.sh now also scans the working tree as it would be committed (gitleaks dir), proven by a planted secret in a new file failing the scan and passing once removed.
 
 ## F-071: Help tips
-- Status: planned
+- Status: done
 - Phase: 6
 - Depends on: F-037, F-070
 - Acceptance:
-  - [ ] A reusable help tip (an "i" button beside a title or figure, no new package): opens on hover, on keyboard focus, and on tap; stays open while the pointer is over it; Escape and moving away close it; screen readers read it (the button is labelled "About <name>" and points to the tip with aria-describedby); works in both themes and under reduced motion; tests for each way of opening and closing it, and axe-clean
-  - [ ] Plain-language text for every key figure, chart, health check, flow stage, and System layer chip on the Overview, kept in one file so it stays consistent and is easy to review (for example, p95 wait: "95% of jobs waited for an agent this long or less, over the last hour.")
-  - [ ] Then the other pages: Agents, Queue, Pipelines, Failures, Work items, Tests, Pull requests, Trends, Environments, Usage, Access, Platform, Alerts, and Settings, a tip beside each figure, chart, or column heading whose meaning is not obvious from its name; tests that each page's tips render with their text
-  - [ ] The user reviews the tips' wording and placement as the UI checkpoint
+  - [x] A reusable help tip (an "i" button beside a title or figure, no new package): opens on hover, on keyboard focus, and on tap; stays open while the pointer is over it; Escape and moving away close it; screen readers read it (the button is labelled "About <name>" and points to the tip with aria-describedby); works in both themes and under reduced motion; tests for each way of opening and closing it, and axe-clean
+  - [x] Plain-language text for every key figure, chart, health check, flow stage, and System layer chip on the Overview, kept in one file so it stays consistent and is easy to review (for example, p95 wait: "95% of jobs waited for an agent this long or less, over the last hour.")
+  - [x] The user reviews the tips' wording and placement as the UI checkpoint
 - Evidence:
-- Notes: Proposed 2026-11-24 by the user at the F-070 review ("add tooltips so that end users can get an overview of what it means"). A plain title attribute is not enough: keyboard and touch users never see it. Overview first, then the other pages.
+  - test: web/src/components/help-tip.test.tsx::is an "About <name>" button that points to its text, read by screen readers
+  - test: web/src/components/help-tip.test.tsx::renders its tip outside any card, beside its button, so a glass card cannot move it
+  - test: web/src/components/help-tip.test.tsx::opens on hover, stays open while the pointer moves onto the tip, and closes when it moves away
+  - test: web/src/components/help-tip.test.tsx::opens on keyboard focus, closes with Escape, and closes when focus moves on
+  - test: web/src/components/help-tip.test.tsx::opens on tap, closes on a second tap or a tap elsewhere
+  - test: web/src/components/help-tip.test.tsx::never follows a link it sits in
+  - test: web/src/components/help-tip.test.tsx::does not animate, so reduced motion needs nothing extra
+  - test: web/src/components/help-tip.test.tsx::has no serious accessibility violations while open in the %s theme
+  - test: web/src/features/overview/overview-page.test.tsx::explains every key figure, chart, health check, flow stage, and System layer chip with a help tip (F-071)
+  - manual: the user reviewed the Overview's tips (placement and wording) on the large scenario; the first review found tips opening far from their buttons inside the glass cards (a backdrop filter makes position: fixed relative to the card), fixed by rendering the tip at the end of the body; approved on 2026-11-24
+- Notes: Proposed 2026-11-24 by the user at the F-070 review ("add tooltips so that end users can get an overview of what it means"). A plain title attribute is not enough: keyboard and touch users never see it. Overview first, then the other pages. Split with the user on 2026-11-24: the other pages' tips (the former third criterion, unchanged) moved to F-074, so this feature covers the tip and the Overview. The words live in web/src/features/help/help-text.ts. A closed tip stays in the page for aria-describedby, so tests that compare an element's full text use test/visible-text.ts.
 
 ## F-073: Local lab server and seeding
 - Status: planned
@@ -2319,6 +2328,17 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] Refine at start: a validation checklist of every page, walked through by the user against the lab; each difference found becomes a mock fix with its fixture or an open question in docs/MOCK-ADO.md; a masked project-collections response captured for F-029
 - Evidence:
 - Notes: Proposed 2026-11-24 by the user to validate AdoPulse end to end against a real Azure DevOps Server 2022; ADR 0006 allows a local, disposable lab with synthetic data, used by hand and by an opt-in automated suite (the user asked for both). After F-064, so the lab also validates the IIS install.
+
+## F-074: Help tips on the other pages
+- Status: planned
+- Phase: 6
+- Depends on: F-071
+- Acceptance:
+  - [ ] The other pages: Agents, Queue, Pipelines, Failures, Work items, Tests, Pull requests, Trends, Environments, Usage, Access, Platform, Alerts, and Settings, a tip beside each figure, chart, or column heading whose meaning is not obvious from its name; tests that each page's tips render with their text
+  - [ ] The words go in web/src/features/help/help-text.ts beside the Overview's, true to how each figure is calculated
+  - [ ] The user reviews the tips' wording and placement as the UI checkpoint
+- Evidence:
+- Notes: Split from F-071 on 2026-11-24 at the user's choice, after the Overview's tips were reviewed. Use the HelpTip from F-071; a tip beside a link, never inside one.
 
 ## F-062: Azure DevOps Services support
 - Status: planned

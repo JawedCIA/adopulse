@@ -19,6 +19,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/app/page-header';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
+import { HelpTip } from '@/components/help-tip';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
@@ -26,6 +27,7 @@ import { useSelectedConnection } from '@/features/connections/selected-connectio
 import { useCollectorStatus } from '@/features/collector/api';
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { UpdatedAgo, worstWarning, type FreshnessWarning } from '@/features/ops/freshness';
+import { overviewCheckHelp, overviewHelp, type HelpEntry } from '@/features/help/help-text';
 import { formatRate } from '@/features/trends/api';
 import { cn } from '@/lib/utils';
 
@@ -134,20 +136,25 @@ function Tile({
   note,
   icon,
   trend,
+  help,
 }: {
   label: string;
   value: string;
   note: string;
   icon: ReactNode;
   trend?: ReactNode;
+  help: HelpEntry;
 }) {
   return (
     <GlassCard>
       <div role="group" aria-label={label} className="flex flex-col gap-1 p-4">
-        <p className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
-          {label}
+        <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span className="flex items-center gap-1">
+            {label}
+            <HelpTip name={help.name}>{help.text}</HelpTip>
+          </span>
           {icon}
-        </p>
+        </div>
         <p className="text-2xl font-semibold tabular-nums">{value}</p>
         <p className="text-xs text-muted-foreground">{note}</p>
         {trend}
@@ -178,6 +185,7 @@ function KpiTiles({ data, points }: { data: OverviewResponse; points: TimelinePo
     <section aria-label="Key figures" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Tile
         label="Success rate (24 h)"
+        help={overviewHelp.successRate}
         value={formatRate(results.successRate24h)}
         note={`${String(results.finished24h)} finished runs · ${asOfText(results.asOf)}`}
         icon={<CircleCheck aria-hidden="true" className="size-5 text-muted-foreground" />}
@@ -193,6 +201,7 @@ function KpiTiles({ data, points }: { data: OverviewResponse; points: TimelinePo
       />
       <Tile
         label="p95 wait (1 h)"
+        help={overviewHelp.p95Wait}
         value={minutes(queue.p95WaitSeconds)}
         note={asOfText(queue.asOf)}
         icon={<ListOrdered aria-hidden="true" className="size-5 text-muted-foreground" />}
@@ -208,6 +217,7 @@ function KpiTiles({ data, points }: { data: OverviewResponse; points: TimelinePo
       />
       <Tile
         label="Agent usage"
+        help={overviewHelp.agentUsage}
         value={usage === null ? '–' : formatRate(usage)}
         note={`${String(agents.busy)} busy of ${String(agents.online)} online · ${asOfText(agents.asOf)}`}
         icon={<Server aria-hidden="true" className="size-5 text-muted-foreground" />}
@@ -223,6 +233,7 @@ function KpiTiles({ data, points }: { data: OverviewResponse; points: TimelinePo
       />
       <Tile
         label="Failed runs (24 h)"
+        help={overviewHelp.failedRuns}
         value={results.status === 'ready' ? String(results.failed24h) : '–'}
         note={asOfText(results.asOf)}
         icon={
@@ -260,6 +271,7 @@ type StageView = {
   asOf: string | null;
   /** The collector job that feeds the stage (F-034), for its late or failing warning. */
   job: string;
+  help: HelpEntry;
 };
 
 function healthOf(checks: OverviewCheck[], id: string): Health {
@@ -279,6 +291,7 @@ function stagesOf(data: OverviewResponse): StageView[] {
       detail: `p95 wait ${minutes(queue.p95WaitSeconds)}`,
       asOf: queue.asOf,
       job: 'queue',
+      help: overviewHelp.stageQueue,
     },
     {
       name: 'Agents',
@@ -290,6 +303,7 @@ function stagesOf(data: OverviewResponse): StageView[] {
       detail: `${String(agents.idle)} idle · ${String(agents.offline)} offline`,
       asOf: agents.asOf,
       job: 'agents',
+      help: overviewHelp.stageAgents,
     },
     {
       name: 'Running',
@@ -301,6 +315,7 @@ function stagesOf(data: OverviewResponse): StageView[] {
       detail: 'pipeline runs in progress',
       asOf: running.asOf,
       job: 'builds',
+      help: overviewHelp.stageRunning,
     },
     {
       name: 'Results',
@@ -312,6 +327,7 @@ function stagesOf(data: OverviewResponse): StageView[] {
       detail: `${String(results.failedLastHour)} failed in the last hour`,
       asOf: results.asOf,
       job: 'builds',
+      help: overviewHelp.stageResults,
     },
   ];
 }
@@ -353,7 +369,10 @@ function Flow({ data }: { data: OverviewResponse }) {
     <GlassCard className="min-w-0">
       <section aria-label="Platform flow" className="flex min-w-0 flex-col gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold">Platform flow</h2>
+          <h2 className="flex items-center gap-1.5 text-base font-semibold">
+            Platform flow
+            <HelpTip name={overviewHelp.flow.name}>{overviewHelp.flow.text}</HelpTip>
+          </h2>
           <Button
             variant="outline"
             size="sm"
@@ -372,7 +391,10 @@ function Flow({ data }: { data: OverviewResponse }) {
             {stages.map((stage) => (
               <li key={stage.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2">
                 <HealthIcon health={stage.status === 'ready' ? stage.health : 'unknown'} />
-                <span className="font-medium">{stage.name}</span>
+                <span className="flex items-center gap-1 font-medium">
+                  {stage.name}
+                  <HelpTip name={stage.help.name}>{stage.help.text}</HelpTip>
+                </span>
                 <span>
                   {stage.status === 'ready'
                     ? `${stage.count} · ${stage.detail}`
@@ -428,29 +450,35 @@ function StageCard({ stage, warning }: { stage: StageView; warning: FreshnessWar
   const health = ready ? stage.health : 'unknown';
   const Icon = stage.icon;
   return (
-    <Link
-      to={stage.to}
-      className={cn(
-        'flex min-w-0 flex-1 flex-col gap-1 rounded-lg border px-4 py-3 transition-colors hover:bg-glass',
-        health === 'ok' && 'border-success/60',
-        health === 'warning' && 'border-warning/70',
-        health === 'unknown' && 'border-glass-border',
-      )}
-    >
-      <span className="flex items-center justify-between gap-2 text-sm font-medium">
-        <span className="flex items-center gap-2">
-          <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
-          {stage.name}
+    // The tip sits beside the link, never inside it: a button inside a link is invalid and confuses assistive tech.
+    <div className="relative flex min-w-0 flex-1">
+      <Link
+        to={stage.to}
+        className={cn(
+          'flex min-w-0 flex-1 flex-col gap-1 rounded-lg border px-4 py-3 pr-14 transition-colors hover:bg-glass',
+          health === 'ok' && 'border-success/60',
+          health === 'warning' && 'border-warning/70',
+          health === 'unknown' && 'border-glass-border',
+        )}
+      >
+        <span className="flex items-center justify-between gap-2 text-sm font-medium">
+          <span className="flex items-center gap-2">
+            <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
+            {stage.name}
+          </span>
+          <HealthIcon health={health} />
         </span>
-        <HealthIcon health={health} />
-      </span>
-      <span className="text-xl font-semibold tabular-nums">{ready ? stage.count : '–'}</span>
-      <span className="text-xs text-muted-foreground">
-        {stage.status === 'ready' ? stage.detail : unavailableText[stage.status]}
-      </span>
-      <span className="text-xs text-muted-foreground">{healthText[health]}</span>
-      <StageFreshness asOf={stage.asOf} warning={warning} />
-    </Link>
+        <span className="text-xl font-semibold tabular-nums">{ready ? stage.count : '–'}</span>
+        <span className="text-xs text-muted-foreground">
+          {stage.status === 'ready' ? stage.detail : unavailableText[stage.status]}
+        </span>
+        <span className="text-xs text-muted-foreground">{healthText[health]}</span>
+        <StageFreshness asOf={stage.asOf} warning={warning} />
+      </Link>
+      <HelpTip name={stage.help.name} className="absolute top-3 right-3">
+        {stage.help.text}
+      </HelpTip>
+    </div>
   );
 }
 
@@ -486,13 +514,19 @@ function HealthChecklist({ checks }: { checks: OverviewCheck[] }) {
   return (
     <GlassCard className="min-w-0">
       <section aria-label="Health checks" className="flex min-w-0 flex-col gap-3 p-5">
-        <h2 className="text-base font-semibold">Health checks</h2>
+        <h2 className="flex items-center gap-1.5 text-base font-semibold">
+          Health checks
+          <HelpTip name={overviewHelp.healthChecks.name}>{overviewHelp.healthChecks.text}</HelpTip>
+        </h2>
         <ul className="flex flex-col gap-3">
           {checks.map((check) => (
             <li key={check.id} className="flex items-start gap-3 text-sm">
               <HealthIcon health={check.status} className="mt-0.5 size-5" />
               <span className="flex min-w-0 flex-col">
-                <span className="font-medium">{check.label}</span>
+                <span className="flex items-center gap-1 font-medium">
+                  {check.label}
+                  <CheckHelp id={check.id} />
+                </span>
                 <span className="text-muted-foreground">{`${checkText[check.status]} · ${check.value}`}</span>
                 {check.reason !== null ? <span className="text-xs">{check.reason}</span> : null}
               </span>
@@ -504,6 +538,11 @@ function HealthChecklist({ checks }: { checks: OverviewCheck[] }) {
   );
 }
 
+function CheckHelp({ id }: { id: string }) {
+  const help = overviewCheckHelp[id];
+  return help === undefined ? null : <HelpTip name={help.name}>{help.text}</HelpTip>;
+}
+
 const platformText = { up: 'Up', degraded: 'Degraded', down: 'Down', unknown: 'Unknown' } as const;
 
 function Chip({
@@ -512,18 +551,21 @@ function Chip({
   value,
   asOf,
   icon,
+  help,
 }: {
   to: string;
   label: string;
   value: string;
   asOf: string | null;
   icon: ReactNode;
+  help: HelpEntry;
 }) {
   return (
-    <li>
+    // As in the flow, the tip sits beside the link, in the chip's corner.
+    <li className="relative">
       <Link
         to={to}
-        className="flex items-center gap-3 rounded-lg border border-glass-border px-3 py-2 text-sm transition-colors hover:bg-glass"
+        className="flex items-center gap-3 rounded-lg border border-glass-border py-2 pr-9 pl-3 text-sm transition-colors hover:bg-glass"
       >
         {icon}
         <span className="flex min-w-0 flex-1 flex-col">
@@ -534,6 +576,9 @@ function Chip({
           {asOf === null ? '' : `${durationSince(asOf)} ago`}
         </span>
       </Link>
+      <HelpTip name={help.name} className="absolute top-1/2 right-2 -translate-y-1/2">
+        {help.text}
+      </HelpTip>
     </li>
   );
 }
@@ -554,11 +599,15 @@ function SystemLayer({ data }: { data: OverviewResponse }) {
   return (
     <GlassCard className="min-w-0">
       <section aria-label="System layer" className="flex min-w-0 flex-col gap-3 p-5">
-        <h2 className="text-base font-semibold">System layer</h2>
+        <h2 className="flex items-center gap-1.5 text-base font-semibold">
+          System layer
+          <HelpTip name={overviewHelp.systemLayer.name}>{overviewHelp.systemLayer.text}</HelpTip>
+        </h2>
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Chip
             to="/platform"
             label="Platform"
+            help={overviewHelp.platform}
             value={platform.status === 'unknown' ? notCollected : platformText[platform.status]}
             asOf={platform.asOf}
             icon={platformIcon}
@@ -566,6 +615,7 @@ function SystemLayer({ data }: { data: OverviewResponse }) {
           <Chip
             to="/environments"
             label="Production deployments (7 days)"
+            help={overviewHelp.productionDeployments}
             value={productionDeployments.value === null ? notCollected : String(productionDeployments.value)}
             asOf={productionDeployments.asOf}
             icon={<Rocket aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
@@ -574,6 +624,7 @@ function SystemLayer({ data }: { data: OverviewResponse }) {
             <Chip
               to="/trends"
               label="Change failure rate (30 days)"
+              help={overviewHelp.changeFailureRate}
               value={formatRate(changeFailureRate.rate)}
               asOf={changeFailureRate.asOf}
               icon={<ShieldAlert aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}
@@ -582,6 +633,7 @@ function SystemLayer({ data }: { data: OverviewResponse }) {
           <Chip
             to="/pull-requests"
             label="Open pull requests"
+            help={overviewHelp.openPullRequests}
             value={openPullRequests.value === null ? notCollected : String(openPullRequests.value)}
             asOf={openPullRequests.asOf}
             icon={<GitPullRequest aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />}

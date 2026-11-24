@@ -7,6 +7,8 @@ import type { CollectionFreshness } from '@/features/ops/api';
 import { writeThemePreference, type ThemePreference } from '@/lib/preferences';
 import { minutesAgo, problem, server } from '@/test/msw';
 import { renderApp } from '@/test/render-app';
+import { visibleText } from '@/test/visible-text';
+import { overviewHelp } from '@/features/help/help-text';
 
 import type { OverviewResponse, TimelinePoint, TimelineResponse } from './api';
 
@@ -219,7 +221,7 @@ describe('overview page', () => {
     expect(
       within(screen.getByRole('list', { name: 'Platform flow stages' }))
         .getAllByRole('listitem')
-        .map((item) => item.textContent),
+        .map((item) => visibleText(item)),
     ).toEqual([
       'Queue12 queued · p95 wait 7 minUpdated 2 min ago',
       'Agents8 busy · 2 idle · 1 offlineUpdated 1 min ago',
@@ -275,16 +277,39 @@ describe('overview page', () => {
     ]);
   });
 
+  it('explains every key figure, chart, health check, flow stage, and System layer chip with a help tip (F-071)', async () => {
+    serve();
+    renderApp('/');
+    await screen.findByRole('group', { name: /^Platform flow\./ });
+    await screen.findByRole('link', { name: /Change failure rate/ });
+
+    const tips = screen
+      .getAllByRole('button', { name: /^About / })
+      .map((button) => [button.getAttribute('aria-label'), button])
+      .filter((entry): entry is [string, HTMLElement] => entry[0] !== null);
+    const named = new Map(tips);
+    const expected = [...Object.values(overviewHelp)];
+    for (const entry of expected) {
+      const button = named.get(`About ${entry.name}`);
+      expect(button, entry.name).toBeDefined();
+      expect(button).toHaveAccessibleDescription(entry.text);
+    }
+    // Each tip is beside its link, never inside one.
+    for (const [, button] of tips) {
+      expect(button.closest('a')).toBeNull();
+    }
+  });
+
   it('lists the health checks with an icon and words, and why when one is not ok', async () => {
     serve();
     renderApp('/');
 
     const checks = await screen.findByRole('region', { name: 'Health checks' });
     const items = within(checks).getAllByRole('listitem');
-    expect(items[0]).toHaveTextContent(
+    expect(visibleText(items[0])).toBe(
       'Every pool has an idle online agent⚠ warning · 1 of 2 pools has an idle agentWindows: 0 of 4 agents idle',
     );
-    expect(items[3]).toHaveTextContent('Every collector job ok✓ ok · 10 of 10 collector jobs ok');
+    expect(visibleText(items[3])).toBe('Every collector job ok✓ ok · 10 of 10 collector jobs ok');
   });
 
   it('shows the System layer chips, leaving out the change failure rate until deployments are set up', async () => {

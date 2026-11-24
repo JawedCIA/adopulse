@@ -108,6 +108,13 @@ A component test covers each of these states.
 - Tables: sortable, filterable, virtualized past a few hundred rows, sticky headers.
 - Deep links: filters and selected ranges live in the URL so a view can be shared.
 
+### Help tips (F-071)
+
+- Explain a figure, chart, or check whose meaning is not obvious with `HelpTip` (`src/components/help-tip.tsx`) beside its title: an "i" button named "About <name>" that opens on hover, focus, and tap.
+- Words go in `src/features/help/help-text.ts`, in plain language and true to how the figure is calculated; change them there when the calculation changes.
+- Put a tip beside a link, never inside one (a button inside a link is invalid HTML).
+- A closed tip stays in the page so screen readers can read it as the button's description, so its words are in `textContent`; tests that compare an element's whole text use `visibleText` from `src/test/visible-text.ts`.
+
 ### Sidebar count badges (F-035)
 
 An area can show a count beside its sidebar item, for something that needs attention now. To add one:
