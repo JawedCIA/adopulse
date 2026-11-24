@@ -141,7 +141,7 @@ describe('usage page', () => {
     serve(usage({ freshness: [fresh('never', null)] }));
     renderApp('/usage');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('says when nobody was active', async () => {

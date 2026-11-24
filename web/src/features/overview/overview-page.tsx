@@ -23,7 +23,9 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
+import { useCollectorStatus } from '@/features/collector/api';
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import { UpdatedAgo, worstWarning, type FreshnessWarning } from '@/features/ops/freshness';
 import { formatRate } from '@/features/trends/api';
 import { cn } from '@/lib/utils';
 
@@ -256,6 +258,8 @@ type StageView = {
   count: string;
   detail: string;
   asOf: string | null;
+  /** The collector job that feeds the stage (F-034), for its late or failing warning. */
+  job: string;
 };
 
 function healthOf(checks: OverviewCheck[], id: string): Health {
@@ -274,6 +278,7 @@ function stagesOf(data: OverviewResponse): StageView[] {
       count: `${String(queue.queued)} queued`,
       detail: `p95 wait ${minutes(queue.p95WaitSeconds)}`,
       asOf: queue.asOf,
+      job: 'queue',
     },
     {
       name: 'Agents',
@@ -284,6 +289,7 @@ function stagesOf(data: OverviewResponse): StageView[] {
       count: `${String(agents.busy)} busy`,
       detail: `${String(agents.idle)} idle · ${String(agents.offline)} offline`,
       asOf: agents.asOf,
+      job: 'agents',
     },
     {
       name: 'Running',
@@ -294,6 +300,7 @@ function stagesOf(data: OverviewResponse): StageView[] {
       count: `${String(running.running)} running`,
       detail: 'pipeline runs in progress',
       asOf: running.asOf,
+      job: 'builds',
     },
     {
       name: 'Results',
@@ -304,6 +311,7 @@ function stagesOf(data: OverviewResponse): StageView[] {
       count: `${String(results.succeededLastHour)} succeeded`,
       detail: `${String(results.failedLastHour)} failed in the last hour`,
       asOf: results.asOf,
+      job: 'builds',
     },
   ];
 }
@@ -329,6 +337,7 @@ const unavailableText: Record<Exclude<StageStatus, 'ready'>, string> = {
 function Flow({ data }: { data: OverviewResponse }) {
   const [asList, setAsList] = useState(false);
   const stages = stagesOf(data);
+  const warnings = useStageWarnings(data.connectionId);
   // Activity on each link: jobs waiting for an agent, agents at work, and runs finished in the last hour.
   const activity = [
     data.queue.queued,
@@ -369,7 +378,7 @@ function Flow({ data }: { data: OverviewResponse }) {
                     ? `${stage.count} · ${stage.detail}`
                     : unavailableText[stage.status]}
                 </span>
-                <span className="text-xs text-muted-foreground">{asOfText(stage.asOf)}</span>
+                <StageFreshness asOf={stage.asOf} warning={warnings(stage.job)} />
               </li>
             ))}
           </ul>
@@ -385,7 +394,7 @@ function Flow({ data }: { data: OverviewResponse }) {
                 className="flex min-w-0 flex-1 flex-col items-stretch gap-2 md:flex-row md:items-center"
               >
                 {index > 0 ? <Connector dots={dotsFor(activity[index - 1] ?? 0)} /> : null}
-                <StageCard stage={stage} />
+                <StageCard stage={stage} warning={warnings(stage.job)} />
               </div>
             ))}
           </div>
@@ -395,7 +404,26 @@ function Flow({ data }: { data: OverviewResponse }) {
   );
 }
 
-function StageCard({ stage }: { stage: StageView }) {
+/**
+ * The collector warning for each stage's job, for the chosen connection (F-034): failing before late, none while
+ * the collector status is loading or unavailable.
+ */
+function useStageWarnings(connectionId: string): (job: string) => FreshnessWarning | null {
+  const status = useCollectorStatus(true);
+  const jobs = status.isSuccess ? status.data.filter((row) => row.profileId === connectionId) : [];
+  return (job) => worstWarning(jobs.filter((row) => row.job === job).map((row) => row.state));
+}
+
+/** A stage's "updated 12 s ago", ticking, with its collector warning; "no data yet" before the first collection. */
+function StageFreshness({ asOf, warning }: { asOf: string | null; warning: FreshnessWarning | null }) {
+  return asOf === null ? (
+    <span className="text-xs text-muted-foreground">no data yet</span>
+  ) : (
+    <UpdatedAgo asOf={asOf} warning={warning} />
+  );
+}
+
+function StageCard({ stage, warning }: { stage: StageView; warning: FreshnessWarning | null }) {
   const ready = stage.status === 'ready';
   const health = ready ? stage.health : 'unknown';
   const Icon = stage.icon;
@@ -421,6 +449,7 @@ function StageCard({ stage }: { stage: StageView }) {
         {stage.status === 'ready' ? stage.detail : unavailableText[stage.status]}
       </span>
       <span className="text-xs text-muted-foreground">{healthText[health]}</span>
+      <StageFreshness asOf={stage.asOf} warning={warning} />
     </Link>
   );
 }

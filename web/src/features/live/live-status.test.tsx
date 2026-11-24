@@ -1,16 +1,45 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, within } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
+import type { CollectorJobStatus } from '@/features/collector/api';
 import { SelectedConnectionProvider } from '@/features/connections/selected-connection';
+import { writeThemePreference, type ThemePreference } from '@/lib/preferences';
 import { fakeConnections, type FakeHubConnection } from '@/test/fake-signalr';
-import { server } from '@/test/msw';
+import { problem, server } from '@/test/msw';
 import { renderApp, testQueryClient } from '@/test/render-app';
 
-import { LiveStatus, LiveStatusView } from './live-status';
+import { headerStateOf, LiveStatus, LiveStatusView, type HeaderState } from './live-status';
 
 const id = '11111111-1111-4111-8111-111111111111';
+const otherId = '22222222-2222-4222-8222-222222222222';
+
+function job(overrides: Partial<CollectorJobStatus> = {}): CollectorJobStatus {
+  return {
+    profileId: id,
+    profileName: 'Local mock',
+    collection: 'DefaultCollection',
+    job: 'agents',
+    intervalSeconds: 30,
+    lastStartedAt: new Date(Date.now() - 20_000).toISOString(),
+    lastFinishedAt: new Date(Date.now() - 12_000).toISOString(),
+    lastSuccessAt: new Date(Date.now() - 12_000).toISOString(),
+    lastOutcome: 'Succeeded',
+    lastError: null,
+    itemCount: 3,
+    lagSeconds: 12,
+    state: 'ok',
+    overlapSkips: 0,
+    ...overrides,
+  };
+}
+
+function serveJobs(jobs: CollectorJobStatus[]) {
+  server.use(http.get('*/api/collector/status', () => HttpResponse.json(jobs)));
+}
 
 function renderStatus(connections: { id: string; name: string }[] = [{ id, name: 'Local mock' }]) {
   server.use(http.get('*/api/connections', () => HttpResponse.json(connections)));
@@ -33,11 +62,17 @@ function hub(): FakeHubConnection {
   return connection;
 }
 
+const pill = () => within(screen.getByRole('status')).getByRole('button');
+
 describe('live status indicator (F-026)', () => {
   it.each([
     ['live', 'Live', 'motion-safe:animate-ping'],
     ['reconnecting', 'Reconnecting…', 'motion-safe:animate-spin'],
-    ['polling', 'Updates every 30 s', null],
+    ['checking', 'Checking…', 'motion-safe:animate-spin'],
+    ['failing', 'Failing', 'motion-safe:animate-pulse'],
+    ['late', 'Late', null],
+    ['notCollected', 'Not collected yet', null],
+    ['unknown', 'Status unknown', null],
   ] as const)('shows %s as an icon and words', (state, words, animation) => {
     render(<LiveStatusView state={state} />);
 
@@ -64,9 +99,10 @@ describe('live status indicator (F-026)', () => {
   });
 
   it('joins the chosen connection and shows Live, then Reconnecting… when the connection drops', async () => {
+    serveJobs([job()]);
     renderStatus();
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Live');
+    expect(await screen.findByText('Live')).toBeInTheDocument();
     expect(hub().invoke).toHaveBeenCalledWith('Join', id);
 
     act(() => {
@@ -74,13 +110,19 @@ describe('live status indicator (F-026)', () => {
     });
     expect(screen.getByRole('status')).toHaveTextContent('Reconnecting…');
 
+    // Past the quick retries it still says so: the live connection is down, and pages poll meanwhile (F-034).
     act(() => {
       hub().retryPolicy?.nextRetryDelayInMilliseconds({ previousRetryCount: 3 });
     });
-    expect(screen.getByRole('status')).toHaveTextContent('Updates every 30 s');
+    expect(screen.getByRole('status')).toHaveTextContent('Reconnecting…');
+    fireEvent.mouseEnter(pill());
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Live updates: not connected; pages refresh on their own timers.',
+    );
   });
 
   it('refetches the queries a finished run fed when a change arrives', async () => {
+    serveJobs([job()]);
     const queryClient = renderStatus();
     await screen.findByText('Live');
     queryClient.setQueryData(['ops', 'all-agents', id], []);
@@ -101,6 +143,7 @@ describe('live status indicator (F-026)', () => {
   });
 
   it('sits in the app header', async () => {
+    serveJobs([job()]);
     server.use(http.get('*/api/connections', () => HttpResponse.json([{ id, name: 'Local mock' }])));
 
     renderApp('/settings');
@@ -112,4 +155,118 @@ describe('live status indicator (F-026)', () => {
     }
     expect(await within(header).findByText('Live')).toBeInTheDocument();
   });
+});
+
+describe('header status (F-034)', () => {
+  it('puts the most important problem first, and says Live only when collection is on time and connected', () => {
+    const ok = { state: 'ok' } as const;
+    const of = (
+      states: CollectorJobStatus['state'][],
+      live: Parameters<typeof headerStateOf>[0]['live'] = 'live',
+    ) => headerStateOf({ jobs: states.map((state) => ({ state })), error: false, live });
+
+    expect(headerStateOf({ jobs: [ok], error: true, live: 'live' })).toBe<HeaderState>('unknown');
+    expect(headerStateOf({ jobs: undefined, error: false, live: 'live' })).toBe<HeaderState>('checking');
+    expect(of([])).toBe<HeaderState>('notCollected');
+    expect(of(['never', 'never'])).toBe<HeaderState>('notCollected');
+    expect(of(['ok', 'late', 'failing'], 'reconnecting')).toBe<HeaderState>('failing');
+    expect(of(['ok', 'late'], 'reconnecting')).toBe<HeaderState>('late');
+    expect(of(['ok', 'skipped'], 'connecting')).toBe<HeaderState>('checking');
+    expect(of(['ok'], 'reconnecting')).toBe<HeaderState>('reconnecting');
+    expect(of(['ok'], 'polling')).toBe<HeaderState>('reconnecting');
+    expect(of(['ok', 'never', 'skipped'])).toBe<HeaderState>('live');
+  });
+
+  it('counts only the chosen connection’s jobs', async () => {
+    serveJobs([job(), job({ profileId: otherId, state: 'failing' })]);
+    renderStatus();
+
+    expect(await screen.findByText('Live')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['failing', 'Failing'],
+    ['late', 'Late'],
+  ] as const)('shows %s when a job of the chosen connection is', async (state, word) => {
+    serveJobs([job(), job({ job: 'queue', state })]);
+    renderStatus();
+
+    expect(await screen.findByText(word)).toBeInTheDocument();
+  });
+
+  it('shows Not collected yet before the first collection', async () => {
+    serveJobs([job({ state: 'never', lastFinishedAt: null })]);
+    renderStatus();
+
+    expect(await screen.findByRole('button', { name: 'Not collected yet' })).toBeInTheDocument();
+  });
+
+  it('shows Checking… while the collector status loads', async () => {
+    server.use(
+      http.get('*/api/collector/status', async () => {
+        await delay('infinite');
+        return HttpResponse.json([]);
+      }),
+    );
+    renderStatus();
+
+    expect(await screen.findByText('Checking…')).toBeInTheDocument();
+  });
+
+  it('says the status is unknown on an error, never Live', async () => {
+    server.use(http.get('*/api/collector/status', () => problem(500, 'Server error')));
+    renderStatus();
+
+    expect(await screen.findByText('Status unknown', {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByText('Live')).toBeNull();
+  });
+
+  it('lists each job and collection with its state and last collection time on hover and focus; Escape hides it', async () => {
+    serveJobs([
+      job(),
+      job({ job: 'builds', state: 'late' }),
+      job({ collection: 'Fabrikam', job: 'queue', state: 'failing' }),
+    ]);
+    renderStatus();
+    await screen.findByText('Failing');
+    const user = userEvent.setup();
+
+    await user.hover(pill());
+    const tip = screen.getByRole('tooltip');
+    expect(pill()).toHaveAttribute('aria-describedby', tip.id);
+    const rows = within(tip)
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      expect.stringMatching(/^DefaultCollection · AgentsOK · 1\d s ago$/),
+      expect.stringMatching(/^DefaultCollection · Pipeline runsLate · 1\d s ago$/),
+      expect.stringMatching(/^Fabrikam · QueueFailing · 1\d s ago$/),
+    ]);
+    await user.unhover(pill());
+    expect(screen.queryByRole('tooltip')).toBeNull();
+
+    act(() => {
+      pill().focus();
+    });
+    expect(screen.getByRole('tooltip')).toBeVisible();
+    fireEvent.keyDown(pill(), { key: 'Escape' });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it.each<ThemePreference>(['light', 'dark'])(
+    'has no serious accessibility violations with its details open in the %s theme',
+    async (theme) => {
+      writeThemePreference(theme);
+      serveJobs([job(), job({ job: 'queue', state: 'late' })]);
+      server.use(http.get('*/api/connections', () => HttpResponse.json([{ id, name: 'Local mock' }])));
+      const { user } = renderApp('/settings');
+      await screen.findByText('Late');
+
+      await user.hover(screen.getByRole('button', { name: 'Late' }));
+      expect(screen.getByRole('tooltip')).toBeVisible();
+
+      const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
+      expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    },
+  );
 });

@@ -163,7 +163,7 @@ describe('queue page', () => {
     queueBoard([], waits({ jobs: 0, slices: slices([null, null]) }), [fresh('never', null)]);
     renderApp('/queue');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /^Wait time for/ })).not.toBeInTheDocument();
   });
 
@@ -297,6 +297,15 @@ describe('queue page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Wait times could not be loaded.');
   });
 
+  it('shows when its data was updated, ticking, and warns while collection is late or failing (F-034)', async () => {
+    queueBoard([poolQueue({ queued: 2 })], waits(), [fresh('failing', minutesAgo(12))]);
+    renderApp('/queue');
+
+    const note = await waitForNote();
+    expect(note).toHaveTextContent('Updated 12 min ago · collection is failing');
+    expect(note).toHaveAttribute('data-freshness', 'failing');
+  });
+
   it('warns when the data is stale and still shows it', async () => {
     queueBoard([poolQueue({ queued: 2 })], waits(), [fresh('failing', minutesAgo(12))]);
     renderApp('/queue');
@@ -314,3 +323,14 @@ describe('queue page', () => {
     expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 });
+
+/** The page's freshness line (F-034), once the data has loaded. */
+async function waitForNote(): Promise<HTMLElement> {
+  const main = screen.getByRole('main');
+  await within(main).findByText(/^Updated /);
+  const found = main.querySelector<HTMLElement>('[data-freshness]');
+  if (found === null) {
+    throw new Error('no freshness note');
+  }
+  return found;
+}

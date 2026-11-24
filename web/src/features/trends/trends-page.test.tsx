@@ -181,7 +181,7 @@ describe('trends page', () => {
     serve(dora({ freshness: [fresh('never', null)] }));
     renderApp('/trends');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('shows the four DORA figures with their change in words', async () => {

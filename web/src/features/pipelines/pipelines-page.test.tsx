@@ -124,7 +124,7 @@ describe('pipelines page', () => {
     pipelines([], [fresh('never', null)]);
     renderApp('/pipelines');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('says when nothing is running', async () => {
@@ -386,6 +386,15 @@ describe('pipelines page', () => {
     expect(requests.at(-1)?.searchParams.get('project')).toBe('Platform');
   });
 
+  it('shows when its data was updated, ticking, and warns while collection is late or failing (F-034)', async () => {
+    pipelines([run()], [fresh('failing', minutesAgo(9))]);
+    renderApp('/pipelines');
+
+    const note = await waitForNote();
+    expect(note).toHaveTextContent('Updated 9 min ago · collection is failing');
+    expect(note).toHaveAttribute('data-freshness', 'failing');
+  });
+
   it('warns when the data is stale and still shows it', async () => {
     pipelines([run()], [fresh('failing', minutesAgo(9))]);
     renderApp('/pipelines');
@@ -403,3 +412,14 @@ describe('pipelines page', () => {
     expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 });
+
+/** The page's freshness line (F-034), once the data has loaded. */
+async function waitForNote(): Promise<HTMLElement> {
+  const main = screen.getByRole('main');
+  await within(main).findByText(/^Updated /);
+  const found = main.querySelector<HTMLElement>('[data-freshness]');
+  if (found === null) {
+    throw new Error('no freshness note');
+  }
+  return found;
+}

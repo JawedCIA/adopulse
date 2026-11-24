@@ -93,7 +93,7 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 1. Loading: skeleton matching the final layout, no spinners that shift content.
 2. Empty: a short sentence saying what would appear here and why it might be empty.
 3. Error: what failed in plain language and a retry action.
-4. Stale: data older than its freshness threshold shows "as of" time with a warning style.
+4. Stale: data older than its freshness threshold shows "as of" time with a warning style. Ops pages show it with `FreshnessNote` (or `UpdatedAgo` for one item) from `src/features/ops/freshness.tsx` (F-034): "Updated 12 s ago", ticking, warning when the collector is late or failing. Tests that look for page text the header can also show ("Not collected yet", "Live") search within `main`.
 5. Data: the real thing.
 
 A component test covers each of these states.

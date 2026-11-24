@@ -8,6 +8,7 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import { FreshnessNote } from '@/features/ops/freshness';
 import { formatWait } from '@/features/queue/format';
 import { useArrivals } from '@/lib/use-arrivals';
 import { useSearchValue } from '@/lib/use-search-value';
@@ -99,6 +100,7 @@ function Board({
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
+      <FreshnessNote freshness={data.freshness} />
       <StaleBanner freshness={data.freshness} />
       {neverCollected ? (
         <EmptyState icon={Workflow} title="Not collected yet">

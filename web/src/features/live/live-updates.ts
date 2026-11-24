@@ -22,9 +22,10 @@ export type LiveChange = z.infer<typeof liveChangeSchema>;
 /**
  * `live`: connected and following the chosen connection. `reconnecting`: trying again quickly after a drop or a
  * failed start. `polling`: no live connection (yet, or for a while); pages refresh on their own timers, which stay
- * on in every state.
+ * on in every state. `connecting`: the first attempt has not finished yet (F-034), so the header does not claim a
+ * dropped connection before there was one.
  */
-export type LiveState = 'live' | 'reconnecting' | 'polling';
+export type LiveState = 'connecting' | 'live' | 'reconnecting' | 'polling';
 
 const quickRetries = [0, 2_000, 10_000];
 const steadyRetry = 30_000;
@@ -178,7 +179,7 @@ export class LiveUpdates {
  */
 export function useLiveUpdates(connectionId: string | undefined): LiveState {
   const queryClient = useQueryClient();
-  const [state, setState] = useState<LiveState>('polling');
+  const [state, setState] = useState<LiveState>('connecting');
   const live = useRef<LiveUpdates | null>(null);
 
   useEffect(() => {

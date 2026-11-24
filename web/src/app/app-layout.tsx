@@ -10,6 +10,7 @@ import { UserMenu } from '@/features/auth/user-menu';
 import { SelectedConnectionProvider } from '@/features/connections/selected-connection';
 
 import { PageErrorBoundary } from './page-error-boundary';
+import { HeaderClock } from './header-clock';
 import { Sidebar } from './sidebar';
 
 export function AppLayout() {
@@ -35,12 +36,15 @@ export function AppLayout() {
         </a>
         <Sidebar />
         <div className="relative z-10 flex min-w-0 flex-1 flex-col">
-          <header className="flex h-16 items-center justify-end gap-3 border-b border-glass-border px-6 backdrop-blur-md lg:px-10">
-            <LiveStatus />
-            <ConnectionSelector />
-            <AlertBell />
-            <ThemeToggle />
-            <UserMenu />
+          <header className="flex h-16 items-center justify-between gap-3 border-b border-glass-border px-6 backdrop-blur-md lg:px-10">
+            <HeaderClock />
+            <div className="flex min-w-0 items-center gap-3">
+              <LiveStatus />
+              <ConnectionSelector />
+              <AlertBell />
+              <ThemeToggle />
+              <UserMenu />
+            </div>
           </header>
           <main
             id="main"

@@ -236,6 +236,15 @@ describe('platform page', () => {
     expect(router.state.location.search).toBe('?window=7d');
   });
 
+  it('shows when its data was updated, ticking, and warns while collection is late or failing (F-034)', async () => {
+    platform(response({ freshness: [fresh('late', minutesAgo(40))] }));
+    renderApp('/platform');
+
+    const note = await waitForNote();
+    expect(note).toHaveTextContent('Updated 40 min ago · collection is late');
+    expect(note).toHaveAttribute('data-freshness', 'late');
+  });
+
   it('warns when the data is stale and still shows it', async () => {
     platform(response({ freshness: [fresh('late', minutesAgo(40))] }));
     renderApp('/platform');
@@ -258,3 +267,14 @@ describe('platform page', () => {
     expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 });
+
+/** The page's freshness line (F-034), once the data has loaded. */
+async function waitForNote(): Promise<HTMLElement> {
+  const main = screen.getByRole('main');
+  await within(main).findByText(/^Updated /);
+  const found = main.querySelector<HTMLElement>('[data-freshness]');
+  if (found === null) {
+    throw new Error('no freshness note');
+  }
+  return found;
+}

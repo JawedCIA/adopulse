@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
@@ -169,7 +169,8 @@ describe('overview page', () => {
     );
     renderApp('/');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    // Within the page: the header's status (F-034) can say the same words.
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('shows the four key figures with their times', async () => {
@@ -220,10 +221,57 @@ describe('overview page', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual([
-      'Queue12 queued · p95 wait 7 minas of 2 min ago',
-      'Agents8 busy · 2 idle · 1 offlineas of 1 min ago',
-      'Running5 running · pipeline runs in progressas of 3 min ago',
-      'Results40 succeeded · 2 failed in the last houras of 3 min ago',
+      'Queue12 queued · p95 wait 7 minUpdated 2 min ago',
+      'Agents8 busy · 2 idle · 1 offlineUpdated 1 min ago',
+      'Running5 running · pipeline runs in progressUpdated 3 min ago',
+      'Results40 succeeded · 2 failed in the last hourUpdated 3 min ago',
+    ]);
+  });
+
+  it('shows each stage’s update time, ticking, and warns on the stages whose collector job is late or failing (F-034)', async () => {
+    serve();
+    const row = (job: string, state: string) => ({
+      profileId: connectionId,
+      profileName: 'Prod ADO',
+      collection: 'DefaultCollection',
+      job,
+      intervalSeconds: 30,
+      lastStartedAt: null,
+      lastFinishedAt: null,
+      lastSuccessAt: null,
+      lastOutcome: null,
+      lastError: null,
+      itemCount: null,
+      lagSeconds: null,
+      state,
+      overlapSkips: 0,
+    });
+    server.use(
+      http.get('*/api/collector/status', () =>
+        HttpResponse.json([
+          row('queue', 'late'),
+          row('agents', 'ok'),
+          row('builds', 'failing'),
+          // Another connection's failing queue changes nothing here.
+          { ...row('agents', 'failing'), profileId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
+        ]),
+      ),
+    );
+    const { user } = renderApp('/');
+
+    const flow = await screen.findByRole('group', { name: /^Platform flow\./ });
+    await waitFor(() => {
+      expect(flow.querySelectorAll('[data-freshness="failing"]')).toHaveLength(2);
+    });
+    await user.click(screen.getByRole('button', { name: 'Show as list' }));
+    const states = within(screen.getByRole('list', { name: 'Platform flow stages' }))
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('[data-freshness]')?.textContent);
+    expect(states).toEqual([
+      'Updated 2 min ago · collection is late',
+      'Updated 1 min ago',
+      'Updated 3 min ago · collection is failing',
+      'Updated 3 min ago · collection is failing',
     ]);
   });
 

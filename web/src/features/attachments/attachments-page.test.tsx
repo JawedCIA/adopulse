@@ -143,7 +143,7 @@ describe('attachments page', () => {
     attachments(response({ freshness: [fresh('never', null)] }));
     renderApp('/attachments');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('says when nothing was attached in the window', async () => {

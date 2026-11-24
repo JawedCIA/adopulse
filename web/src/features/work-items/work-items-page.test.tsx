@@ -170,7 +170,7 @@ describe('work items page', () => {
     workItems(response({ freshness: [fresh('never', null)], projects: [], total: 0, categories: [] }));
     renderApp('/work-items');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('says when a first count is still running and shows the partial numbers', async () => {

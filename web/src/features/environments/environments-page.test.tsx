@@ -201,7 +201,7 @@ describe('environments page', () => {
     );
     renderApp('/environments');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('explains that there are no environments when the collector found none', async () => {

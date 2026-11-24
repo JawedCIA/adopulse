@@ -20,6 +20,7 @@ import { durationSince } from '@/features/agents/format';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import { FreshnessNote } from '@/features/ops/freshness';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
 import { useSearchValue } from '@/lib/use-search-value';
@@ -158,6 +159,7 @@ function Board({
   const neverChecked = data.freshness.every((freshness) => freshness.asOf === null);
   return (
     <div className="flex min-w-0 flex-col gap-6">
+      <FreshnessNote freshness={data.freshness} />
       <StaleBanner freshness={data.freshness} />
       {neverChecked ? (
         <EmptyState icon={Activity} title="Not checked yet">

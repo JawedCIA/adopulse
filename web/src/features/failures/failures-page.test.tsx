@@ -150,7 +150,7 @@ describe('failures page', () => {
     failures(response({ freshness: [fresh('never', null)], runs: [] }));
     renderApp('/failures');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('says when nothing failed in the window, as good news', async () => {
@@ -319,6 +319,15 @@ describe('failures page', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
   });
 
+  it('shows when its data was updated, ticking, and warns while collection is late or failing (F-034)', async () => {
+    failures(response({ freshness: [fresh('late', minutesAgo(40))] }));
+    renderApp('/failures');
+
+    const note = await waitForNote();
+    expect(note).toHaveTextContent('Updated 40 min ago · collection is late');
+    expect(note).toHaveAttribute('data-freshness', 'late');
+  });
+
   it('warns when the data is stale and still shows it', async () => {
     failures(response({ freshness: [fresh('late', minutesAgo(40))] }));
     renderApp('/failures');
@@ -341,3 +350,14 @@ describe('failures page', () => {
     expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
   });
 });
+
+/** The page's freshness line (F-034), once the data has loaded. */
+async function waitForNote(): Promise<HTMLElement> {
+  const main = screen.getByRole('main');
+  await within(main).findByText(/^Updated /);
+  const found = main.querySelector<HTMLElement>('[data-freshness]');
+  if (found === null) {
+    throw new Error('no freshness note');
+  }
+  return found;
+}

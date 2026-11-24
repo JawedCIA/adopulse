@@ -170,7 +170,7 @@ describe('pull requests page', () => {
     pullRequests(response({ freshness: [fresh('never', null)] }));
     renderApp('/pull-requests');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('says when no pull requests are open or closed in the window', async () => {

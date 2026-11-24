@@ -20,6 +20,12 @@
   <a href="#license">License</a>
 </p>
 
+<p align="center">
+  <img alt="The AdoPulse Overview in the dark theme: key figures with sparklines, live activity and results charts a minute at a time, the platform flow from queue to results, health checks, and the system layer" src="docs/images/overview.png" width="900">
+  <br>
+  <sub>The Overview against the simulated Azure DevOps Server (large scenario).</sub>
+</p>
+
 ---
 
 > **Status:** early development. AdoPulse is being built against a simulated Azure DevOps Server; nothing below is released yet. Progress is tracked feature by feature in [FEATURES.md](FEATURES.md).

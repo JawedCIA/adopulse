@@ -151,7 +151,7 @@ describe('tests page', () => {
     tests(response({ freshness: [fresh('never', null)] }));
     renderApp('/tests');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('says when no test runs finished in the window', async () => {

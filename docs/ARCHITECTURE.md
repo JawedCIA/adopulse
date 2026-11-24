@@ -137,13 +137,19 @@ F-026, `src/AdoPulse.Api/Live` and `web/src/features/live`.
 - **Message:** `dataChanged { connectionId, collection, job, finishedAt }`, sent to the connection's group once per collector run that finishes (any outcome). It names what changed and carries no collected data; the browser refetches through the normal API endpoints.
 - **Watcher:** `LiveChangeWatcher`, a hosted service in the API host, reads `CollectorRuns` finished since the last one it saw every `Live:IntervalSeconds`. Reading the table, not the scheduler, means it works the same with the collector in-process or standalone (F-023). Each look reaches two minutes back before the newest finish already sent (runs going on together can save out of order, and a standalone collector's clock may differ slightly) and skips runs already sent, so each run is sent exactly once. Runs that finished before the API started are not sent. It starts one interval after startup and never runs during build-time OpenAPI generation. With several API instances each sends to its own clients; there is no backplane.
 - **Client:** one hub connection for the app (`LiveUpdates`), started when there is a connection to follow. It reconnects after 0, 2, 10, and 30 seconds, then every 30 seconds, and retries a failed start the same way; after reconnecting it joins again. On `dataChanged` it invalidates only the queries that job feeds (`live-queries.ts`; the Overview and the collector status for every job, because every run changes collection freshness). Polling (each query's `refetchInterval`) stays on in every state, so pages stay current without the hub.
-- **Indicator:** in the header, an icon and words: "Live" (connected and following), "Reconnecting…" (during the quick retries), or "Updates every 30 s" (not connected yet, the join was refused, or retries are 30 seconds apart). Animation only under `motion-safe`.
+- **Indicator:** folded into the header status (F-034): "Live" only when every collector job of the chosen connection is on time and the live connection is up; "Reconnecting…" while it is down (during the quick retries and after, while pages poll). See Data freshness.
 - **Development:** the Vite dev server forwards `/hubs` (WebSockets included) to the API, like `/api`.
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `Live:Enabled` | `true` | Whether this API instance watches for finished runs and sends `dataChanged`. The hub stays mapped either way. |
 | `Live:IntervalSeconds` | 3 | How often finished runs are looked for; 1 to 60, checked at startup. |
+
+
+### Data freshness (F-034)
+
+- **On each page:** Agents, Queue, Pipelines, Failures, Platform, and the Overview's stages show "Updated 12 s ago", from the "as of" times their endpoints already return (the oldest of the collections), ticking each second in the browser without refetching. It turns to the warning color with an icon and "collection is late" or "collection is failing" from the collector state; the Overview's stages take it from `GET /api/collector/status` for the job that feeds each (queue, agents, builds).
+- **In the header:** one status for the chosen connection, from `GET /api/collector/status` and the live connection, most important first: "Status unknown" (the status could not be loaded; never Live), "Checking…", "Not collected yet", "Failing", "Late", "Reconnecting…", then "Live". Hovering, focusing, or pressing it lists each collection and job with its state and last collection time. The current date and time sit at the header's left, in the viewer's time zone, moving each minute.
 
 ## Frontend structure
 

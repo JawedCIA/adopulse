@@ -9,6 +9,7 @@ import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { useAllAgents, usePools, type PoolsResponse } from '@/features/ops/api';
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import { FreshnessNote } from '@/features/ops/freshness';
 import { poolKey, usePoolChoice } from '@/features/ops/pool-choice';
 import { PoolChips } from '@/features/ops/pool-chips';
 
@@ -74,6 +75,7 @@ function Board({ connectionId, data }: { connectionId: string; data: PoolsRespon
 
   return (
     <div className="flex flex-col gap-6">
+      <FreshnessNote freshness={data.freshness} />
       <StaleBanner freshness={data.freshness} />
       {data.pools.length === 0 ? (
         neverCollected ? (

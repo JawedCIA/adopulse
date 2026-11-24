@@ -150,7 +150,7 @@ describe('agents page', () => {
     board([], {}, [fresh('DefaultCollection', 'never', null)]);
     renderApp('/agents');
 
-    expect(await screen.findByText('Not collected yet')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
   });
 
   it('shows a chip per pool sorted by name with its agent count, and All by default', async () => {
@@ -505,6 +505,17 @@ describe('agents page', () => {
     expect(within(screen.getByRole('main')).queryByText('Live')).not.toBeInTheDocument();
   });
 
+  it('shows when its data was updated, ticking, and warns while collection is late or failing (F-034)', async () => {
+    board([pool()], { 1: [agent({ name: 'still-shown' })] }, [
+      fresh('DefaultCollection', 'late', minutesAgo(6)),
+    ]);
+    renderApp('/agents');
+
+    const note = await waitForNote();
+    expect(note).toHaveTextContent('Updated 6 min ago · collection is late');
+    expect(note).toHaveAttribute('data-freshness', 'late');
+  });
+
   it('follows the connection chosen in the header', async () => {
     const poolRequests: string[] = [];
     server.use(
@@ -526,7 +537,7 @@ describe('agents page', () => {
     writeConnectionPreference(connectionId);
     const { user } = renderApp('/agents');
 
-    await screen.findByText('Not collected yet');
+    await within(screen.getByRole('main')).findByText('Not collected yet');
     await user.selectOptions(screen.getByRole('combobox', { name: 'Connection' }), 'Test ADO');
 
     await waitFor(() => {
@@ -555,3 +566,14 @@ describe('agents page', () => {
     ).toEqual([]);
   });
 });
+
+/** The page's freshness line (F-034), once the data has loaded. */
+async function waitForNote(): Promise<HTMLElement> {
+  const main = screen.getByRole('main');
+  await within(main).findByText(/^Updated /);
+  const found = main.querySelector<HTMLElement>('[data-freshness]');
+  if (found === null) {
+    throw new Error('no freshness note');
+  }
+  return found;
+}
