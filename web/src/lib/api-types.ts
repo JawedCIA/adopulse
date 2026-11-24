@@ -520,6 +520,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/overview/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The Overview timeline: per minute, queued jobs, agents busy, idle, and offline, pipelines running, runs succeeded and failed, and the p95 wait; minutes without a capture are gaps.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetOverviewTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/pools": {
         parameters: {
             query?: never;
@@ -2540,6 +2560,35 @@ export interface components {
             /** Format: double */
             passRate: null | number;
         };
+        TimelinePoint: {
+            /** Format: date-time */
+            minute: string;
+            /** Format: int32 */
+            queued: null | number;
+            /** Format: int32 */
+            busy: null | number;
+            /** Format: int32 */
+            idle: null | number;
+            /** Format: int32 */
+            offline: null | number;
+            /** Format: int32 */
+            running: null | number;
+            /** Format: int32 */
+            succeeded: null | number;
+            /** Format: int32 */
+            failed: null | number;
+            /** Format: double */
+            p95WaitSeconds: null | number;
+        };
+        TimelineResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            /** Format: int32 */
+            minutes: number;
+            /** Format: date-time */
+            asOf: null | string;
+            points: components["schemas"]["TimelinePoint"][];
+        };
         TrendsResponse: {
             /** Format: uuid */
             connectionId: string;
@@ -2966,6 +3015,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetOverviewTimeline: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                minutes?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineResponse"];
                 };
             };
             /** @description Bad Request */

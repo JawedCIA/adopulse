@@ -79,6 +79,7 @@ Roles map from AD or OIDC groups in configuration. Every endpoint and hub method
 - Write-only through the API: responses return `"hasSecret": true`, never the value.
 - Never logged. The Azure DevOps client (F-021) writes no logs and does not use IHttpClientFactory, so no HTTP logging sees its headers; its error messages are written by the client and never contain a secret, a header, or a response body. Log-capture tests (F-020, F-021, F-027) run sentinel tokens and passwords through every path and prove they never reach a log, a response, or the audit log.
 - No secrets in appsettings committed to the repo. Use environment variables, user secrets in development, or the encrypted store.
+- `verify.sh` scans for secrets with gitleaks twice: the committed history (`gitleaks detect`), and the working tree as it would be committed (tracked files plus new files that are not ignored, `gitleaks dir`), so a secret is caught before it is committed, not after. Ignored local files such as `data/keys` are not scanned.
 - Prefer credential-free options: Windows Integrated auth with a gMSA on-prem, managed identity or federated credentials in the cloud.
 
 ### Outbound calls

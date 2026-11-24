@@ -34,6 +34,32 @@ public static class OpsEndpoints
             .WithSummary("The Overview: queue, agents, running pipelines, and results with their times; health checks; and the System layer figures.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        ops.MapGet("/overview/timeline", async Task<Results<Ok<TimelineResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, int? minutes, AdoPulseDbContext db, TimelineQueries queries, CancellationToken cancellationToken) =>
+            {
+                var window = minutes ?? TimelineQueries.DefaultMinutes;
+                if (window is < TimelineQueries.MinMinutes or > TimelineQueries.MaxMinutes)
+                {
+                    return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["minutes"] = [$"Choose from {TimelineQueries.MinMinutes} to {TimelineQueries.MaxMinutes} minutes."],
+                    });
+                }
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.GetAsync(target.Profile!, target.Collections, window, cancellationToken));
+            })
+            .WithName("GetOverviewTimeline")
+            .WithSummary("The Overview timeline: per minute, queued jobs, agents busy, idle, and offline, pipelines running, runs succeeded and failed, and the p95 wait; minutes without a capture are gaps.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         ops.MapGet("/pools", async Task<Results<Ok<PoolsResponse>, ValidationProblem, ProblemHttpResult>> (
                 string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {

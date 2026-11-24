@@ -289,6 +289,15 @@ check_secrets() {
 
   if have gitleaks; then
     run "gitleaks" gitleaks detect --no-banner --redact --source . || true
+    # History alone misses what is not committed yet: also scan the working tree, exactly the files git would
+    # commit (tracked, plus new files that are not ignored), so local ignored files such as data/keys are left out.
+    if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+      local tree="$TMP_DIR/worktree"
+      mkdir -p "$tree"
+      git ls-files -z --cached --others --exclude-standard \
+        | xargs -0 -r sh -c 'for file; do [ -f "$file" ] && cp --parents -- "$file" "$0"; done' "$tree"
+      run "gitleaks (uncommitted files)" gitleaks dir --no-banner --redact "$tree" || true
+    fi
   else
     warn "gitleaks not installed; using the basic pattern scan (install gitleaks for real coverage)"
     local hits="$TMP_DIR/secret-hits"

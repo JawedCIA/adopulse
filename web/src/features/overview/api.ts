@@ -76,3 +76,46 @@ export function useOverview(connectionId: string | undefined) {
     placeholderData: (previous) => previous,
   });
 }
+
+// The Overview's live charts (F-070).
+
+const timelinePointSchema = z.object({
+  minute: z.string(),
+  queued: z.number().nullable(),
+  busy: z.number().nullable(),
+  idle: z.number().nullable(),
+  offline: z.number().nullable(),
+  running: z.number().nullable(),
+  succeeded: z.number().nullable(),
+  failed: z.number().nullable(),
+  p95WaitSeconds: z.number().nullable(),
+});
+
+export const timelineSchema = z.object({
+  connectionId: z.uuid(),
+  minutes: z.number(),
+  asOf: z.string().nullable(),
+  points: z.array(timelinePointSchema),
+});
+
+export type TimelinePoint = z.infer<typeof timelinePointSchema>;
+export type TimelineResponse = z.infer<typeof timelineSchema>;
+
+/** The last hour, a point per minute (GET /api/ops/overview/timeline), read again every 15 seconds. */
+export function useTimeline(connectionId: string | undefined) {
+  return useQuery({
+    queryKey: ['overview', 'timeline', connectionId],
+    queryFn: ({ signal }) =>
+      apiRequest(
+        `/api/ops/overview/timeline?${new URLSearchParams({ connectionId: connectionId ?? '', minutes: '60' }).toString()}`,
+        {
+          schema: timelineSchema,
+          signal,
+        },
+      ),
+    enabled: connectionId !== undefined,
+    refetchInterval: 15_000,
+    staleTime: 10_000,
+    placeholderData: (previous) => previous,
+  });
+}

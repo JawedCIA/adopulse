@@ -2173,6 +2173,57 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - manual: the user reviewed /alerts on the large scenario (the header bell, the open alerts the evaluator raised for failed runs and offline agents, acknowledging, the rules editor, and where alerts go with the test buttons) and approved closing it on 2026-11-23
 - Notes: Built: Alerts, AlertNotifications, AlertRules and AlertRuleSets per connection, and one AlertSettings row (secrets encrypted under their own Data Protection purpose); AlertFindings (each condition from the queries the pages use), AlertEngine (open, resolve, notify within the hourly cap) and AlertingBackgroundService (every Alerting:IntervalSeconds, the first one interval after startup, never during OpenAPI generation); EmailChannel (a small SMTP client over SslStream, STARTTLS or implicit TLS, never plain text) and WebhookChannel (https only, no redirects, one retry); the alert endpoints; the Alerts page and the header bell. Mutation check: 25 of 25 caught, after five survivors led to stronger tests (dropped notifications not counted against the cap, the offline threshold met exactly, a job not run yet, a degraded platform, a value with line breaks in the mail body). No new dependencies. Refined and approved 2026-11-23: channels in-app, email (SMTP), and webhook; conditions the Overview health checks, platform down or degraded, a failed Production deployment, and agents offline. Kept as one feature. At planning, SmtpClient was replaced by a hand-written sender (approved): SmtpClient has no implicit TLS and validates certificates only through a process-wide callback.
 
+## F-070: Live charts on the Overview
+- Status: done
+- Phase: 6
+- Depends on: F-037
+- Acceptance:
+  - [x] `GET /api/ops/overview/timeline?connectionId=&collection=&minutes=` (Viewer; ETag and compression; `minutes` 15 to 180, default 60) returns one point per minute from data already collected: jobs queued and agents busy, idle, and offline (the last capture in that minute), pipelines running (the last builds capture), runs succeeded and failed that finished in it (failed or partiallySucceeded; canceled left out), and the p95 wait of jobs assigned in it; a minute without a capture is a gap (null), never zero; field errors and 404 as the other Ops endpoints; tests for each series and the gaps
+  - [x] A "Live" section on the Overview between the key figures and the flow: a timeline that scrolls as new minutes arrive (queued, busy, idle, offline, running, and p95 wait, with a legend to show or hide each), and results per minute as bars (succeeded and failed), the current minute's bar growing as runs finish; read again every 15 seconds; each chart with "as of", a text label, and "Show as table"; built with ECharts (already in use), no new package
+  - [x] The key figure tiles get a sparkline of the last hour and the change since an hour ago with an arrow and words (up or down, never color alone)
+  - [x] Motion: under prefers-reduced-motion the charts update without animation; nothing loops or moves on its own when nothing changes; colors from the theme tokens in both themes
+  - [x] States, each with a test: loading, error with retry, not collected yet (no points), partial (a series with only gaps says so), data, and stale; axe-clean in both themes; docs/ARCHITECTURE.md updated; with the dev stack and the mock, the timeline returns points through the dev proxy, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
+- Evidence:
+  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::Dispose
+  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::Each_minute_has_its_last_capture_of_queue_agents_and_running_with_runs_finished_and_the_p95_wait
+  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::A_minute_without_any_capture_is_a_gap_and_runs_are_a_gap_without_builds_data
+  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::With_nothing_collected_every_point_is_a_gap
+  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::Collections_add_up_and_the_collection_filter_keeps_to_one
+  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::Bad_input_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::An_unknown_connection_is_404_anonymous_is_refused_and_viewers_get_an_etag
+  - test: web/src/features/overview/timeline-options.test.ts::draws one line per series with gaps kept and the p95 wait in minutes on its own axis
+  - test: web/src/features/overview/timeline-options.test.ts::lists every series for the minute in the tooltip, and says when there is no data
+  - test: web/src/features/overview/timeline-options.test.ts::animates the move to a new minute, and not at all under reduced motion
+  - test: web/src/features/overview/timeline-options.test.ts::shows the minute and its value on hover, and says when there is no data
+  - test: web/src/features/overview/timeline-options.test.ts::stacks succeeded and failed runs per minute
+  - test: web/src/features/overview/timeline-options.test.ts::compares the last 15 minutes with the first 15, leaving gaps out
+  - test: web/src/features/overview/timeline-options.test.ts::has no change without data at both ends
+  - test: web/src/features/overview/overview-page.test.tsx::shows the four key figures with their times
+  - test: web/src/features/overview/overview-page.test.tsx::draws the last hour live: activity and results per minute, each labelled in words
+  - test: web/src/features/overview/overview-page.test.tsx::shows each live chart as a table on request, newest minute first
+  - test: web/src/features/overview/overview-page.test.tsx::says when the live charts have nothing yet, or a series has no data this hour
+  - test: web/src/features/overview/overview-page.test.tsx::offers a retry when the live charts fail to load, and still shows the rest
+  - test: web/src/features/overview/overview-page.test.tsx::gives each key figure its last hour and the change since an hour ago in words
+  - test: web/src/features/overview/overview-page.test.tsx::shows a tile sparkline as soon as there is data, and the change only after an hour
+  - test: web/src/features/overview/overview-page.test.tsx::warns when the data is stale and still shows it
+  - test: web/src/features/overview/overview-page.test.tsx::has no serious accessibility violations with data in the %s theme
+  - test: web/src/app/a11y.test.tsx::has no serious or critical axe violations
+  - test: tests/devenv/dev-stack-check.sh::test_the_overview_timeline_has_points_per_minute
+  - manual: the user reviewed the Overview on the large scenario (the Live section filling minute by minute, the legend, tooltips, table views, and the tile sparklines with their tooltips) and approved closing it on 2026-11-24
+- Notes: Built: TimelineQueries (each collection's last capture per minute, runs and waits per minute) and GET /api/ops/overview/timeline; the Live section (activity lines with a legend, results per minute as stacked bars, both with a table view) and sparklines with the change since an hour ago on the key figure tiles; charts animate the move to a new minute and not at all under reduced motion. Mutation check: 12 of 13 caught; the one left is equivalent (the query also skips canceled runs, which the counts never include anyway, so it only reads fewer rows). At the review the user asked for tooltips on the tile sparklines: they now show the minute and its value like the Live charts, and appear as soon as there is data (the change in words after an hour). No new dependencies. Also: the full gate caught a race in F-061's fake SMTP server (the test read its command list while the server was still adding QUIT; it failed 3 runs in 5): the list is now copied under a lock once the session has ended, and the email tests passed 8 runs in 8. Proposed 2026-11-23 by the user ("real-time charts, like a stock market, in a progressive way") and approved with the criteria above on 2026-11-24. Live points come from polling, the pattern used today; SignalR push stays for later. Outside this feature, approved by the user on 2026-11-24: gitleaks flagged two false positives (test values named subjectKey) in the pushed F-061 commit; the user chose to rewrite history, so the values were changed and the F-061 commit amended and force-pushed with a lease (now cf4cba5). The gap that let them through, the gate scanning only committed history, is closed: verify.sh now also scans the working tree as it would be committed (gitleaks dir), proven by a planted secret in a new file failing the scan and passing once removed.
+
+## F-071: Help tips
+- Status: planned
+- Phase: 6
+- Depends on: F-037, F-070
+- Acceptance:
+  - [ ] A reusable help tip (an "i" button beside a title or figure, no new package): opens on hover, on keyboard focus, and on tap; stays open while the pointer is over it; Escape and moving away close it; screen readers read it (the button is labelled "About <name>" and points to the tip with aria-describedby); works in both themes and under reduced motion; tests for each way of opening and closing it, and axe-clean
+  - [ ] Plain-language text for every key figure, chart, health check, flow stage, and System layer chip on the Overview, kept in one file so it stays consistent and is easy to review (for example, p95 wait: "95% of jobs waited for an agent this long or less, over the last hour.")
+  - [ ] Then the other pages: Agents, Queue, Pipelines, Failures, Work items, Tests, Pull requests, Trends, Environments, Usage, Access, Platform, Alerts, and Settings, a tip beside each figure, chart, or column heading whose meaning is not obvious from its name; tests that each page's tips render with their text
+  - [ ] The user reviews the tips' wording and placement as the UI checkpoint
+- Evidence:
+- Notes: Proposed 2026-11-24 by the user at the F-070 review ("add tooltips so that end users can get an overview of what it means"). A plain title attribute is not enough: keyboard and touch users never see it. Overview first, then the other pages.
+
 ## F-062: Azure DevOps Services support
 - Status: planned
 - Phase: 6

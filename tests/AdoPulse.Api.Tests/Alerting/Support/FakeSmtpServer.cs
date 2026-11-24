@@ -33,8 +33,25 @@ public sealed class FakeSmtpServer : IAsyncDisposable
 
     public string? RefuseRecipient { get; }
 
-    /// <summary>Every command line received, in order (the AUTH payload kept, to check it).</summary>
-    public List<string> Commands { get; } = [];
+    private readonly List<string> _commands = [];
+    private readonly TaskCompletionSource _sessionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>
+    /// Every command line received, in order (the AUTH payload kept, to check it): a copy, taken once the session
+    /// has ended, because the client sends QUIT without waiting and the server may still be reading it.
+    /// </summary>
+    public IReadOnlyList<string> Commands
+    {
+        get
+        {
+            // A session that never started (the client gave up before connecting) has nothing to wait for.
+            _sessionEnded.Task.Wait(TimeSpan.FromSeconds(10));
+            lock (_commands)
+            {
+                return [.. _commands];
+            }
+        }
+    }
 
     /// <summary>Whether the session was encrypted when MAIL FROM arrived.</summary>
     public bool EncryptedAtMail { get; private set; }
@@ -63,6 +80,10 @@ public sealed class FakeSmtpServer : IAsyncDisposable
                 catch (Exception error) when (error is IOException or System.Security.Authentication.AuthenticationException or ObjectDisposedException)
                 {
                 }
+                finally
+                {
+                    _sessionEnded.TrySetResult();
+                }
             }
         }
     }
@@ -83,9 +104,9 @@ public sealed class FakeSmtpServer : IAsyncDisposable
         await writer.WriteLineAsync("220 fake.smtp ESMTP ready");
         while (await reader.ReadLineAsync() is { } line)
         {
-            lock (Commands)
+            lock (_commands)
             {
-                Commands.Add(line);
+                _commands.Add(line);
             }
             var verb = line.Split(' ')[0].ToUpperInvariant();
             switch (verb)

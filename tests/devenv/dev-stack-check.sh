@@ -333,6 +333,22 @@ test_dora_counts_runs_of_a_marked_pipeline() {
   echo "$trends" | grep -q '"deploymentsSetUp":true' || { echo "     trends: ${trends:0:300}"; return 1; }
 }
 
+# F-070: the Overview timeline has a point per minute with the mock's agents and running pipelines.
+test_the_overview_timeline_has_points_per_minute() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 120); do
+    body="$(api -fsS "$WEB/api/ops/overview/timeline?connectionId=$CONNECTION_ID&minutes=15")" || return 1
+    if echo "$body" | grep -q '"busy":[0-9]' && echo "$body" | grep -q '"running":[0-9]'; then
+      [[ "$(echo "$body" | grep -o '"minute":' | wc -l)" -eq 15 ]] || { echo "     not 15 points: ${body:0:300}"; return 1; }
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     timeline: ${body:0:300}"
+  return 1
+}
+
 # F-061: the evaluator (every 60 seconds) opens an in-app alert for the mock's failed runs in the last hour.
 test_failed_runs_open_an_in_app_alert() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -473,6 +489,7 @@ check test_environments_count_deployments_per_environment
 check test_the_overview_shows_the_flow_and_health_checks
 check test_a_mapped_environment_name_moves_into_its_tier
 check test_failed_runs_open_an_in_app_alert
+check test_the_overview_timeline_has_points_per_minute
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

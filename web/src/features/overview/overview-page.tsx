@@ -27,8 +27,16 @@ import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { formatRate } from '@/features/trends/api';
 import { cn } from '@/lib/utils';
 
-import { useOverview, type OverviewCheck, type OverviewResponse, type StageStatus } from './api';
+import {
+  useOverview,
+  useTimeline,
+  type OverviewCheck,
+  type OverviewResponse,
+  type StageStatus,
+  type TimelinePoint,
+} from './api';
 import { dotsFor } from './flow-dots';
+import { HourTrend, LiveSection, useTimelineColors } from './live-section';
 
 const title = 'Overview';
 const summary = 'The state of your Azure DevOps platform at a glance.';
@@ -49,6 +57,7 @@ export function OverviewPage() {
   const admin = isAdmin(user.data);
   const { connections, current } = useSelectedConnection();
   const overview = useOverview(current?.id);
+  const timeline = useTimeline(current?.id);
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
@@ -105,7 +114,8 @@ export function OverviewPage() {
     return (
       <div className="flex min-w-0 flex-col gap-6">
         <StaleBanner freshness={data.freshness} />
-        <KpiTiles data={data} />
+        <KpiTiles data={data} points={timeline.data?.points ?? []} />
+        <LiveSection timeline={timeline} />
         <Flow data={data} />
         <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
           <HealthChecklist checks={data.checks} />
@@ -116,7 +126,19 @@ export function OverviewPage() {
   }
 }
 
-function Tile({ label, value, note, icon }: { label: string; value: string; note: string; icon: ReactNode }) {
+function Tile({
+  label,
+  value,
+  note,
+  icon,
+  trend,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  icon: ReactNode;
+  trend?: ReactNode;
+}) {
   return (
     <GlassCard>
       <div role="group" aria-label={label} className="flex flex-col gap-1 p-4">
@@ -126,14 +148,30 @@ function Tile({ label, value, note, icon }: { label: string; value: string; note
         </p>
         <p className="text-2xl font-semibold tabular-nums">{value}</p>
         <p className="text-xs text-muted-foreground">{note}</p>
+        {trend}
       </div>
     </GlassCard>
   );
 }
 
-function KpiTiles({ data }: { data: OverviewResponse }) {
+function KpiTiles({ data, points }: { data: OverviewResponse; points: TimelinePoint[] }) {
   const { results, queue, agents } = data;
   const usage = agents.online === 0 ? null : agents.busy / agents.online;
+  const colors = useTimelineColors();
+  // Each tile's last hour, a value per minute (F-070).
+  const rate = points.map((point) =>
+    point.succeeded === null || point.failed === null || point.succeeded + point.failed === 0
+      ? null
+      : point.succeeded / (point.succeeded + point.failed),
+  );
+  const wait = points.map((point) => (point.p95WaitSeconds === null ? null : point.p95WaitSeconds / 60));
+  const busy = points.map((point) =>
+    point.busy === null || point.idle === null || point.busy + point.idle === 0
+      ? null
+      : point.busy / (point.busy + point.idle),
+  );
+  const failedPerMinute = points.map((point) => point.failed);
+  const minuteList = points.map((point) => point.minute);
   return (
     <section aria-label="Key figures" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Tile
@@ -141,18 +179,45 @@ function KpiTiles({ data }: { data: OverviewResponse }) {
         value={formatRate(results.successRate24h)}
         note={`${String(results.finished24h)} finished runs · ${asOfText(results.asOf)}`}
         icon={<CircleCheck aria-hidden="true" className="size-5 text-muted-foreground" />}
+        trend={
+          <HourTrend
+            minutes={minuteList}
+            values={rate}
+            format={(value) => formatRate(value)}
+            label="Success rate"
+            color={colors.succeeded}
+          />
+        }
       />
       <Tile
         label="p95 wait (1 h)"
         value={minutes(queue.p95WaitSeconds)}
         note={asOfText(queue.asOf)}
         icon={<ListOrdered aria-hidden="true" className="size-5 text-muted-foreground" />}
+        trend={
+          <HourTrend
+            minutes={minuteList}
+            values={wait}
+            format={(value) => minutes(value * 60)}
+            label="p95 wait"
+            color={colors.wait}
+          />
+        }
       />
       <Tile
         label="Agent usage"
         value={usage === null ? '–' : formatRate(usage)}
         note={`${String(agents.busy)} busy of ${String(agents.online)} online · ${asOfText(agents.asOf)}`}
         icon={<Server aria-hidden="true" className="size-5 text-muted-foreground" />}
+        trend={
+          <HourTrend
+            minutes={minuteList}
+            values={busy}
+            format={(value) => formatRate(value)}
+            label="Agent usage"
+            color={colors.busy}
+          />
+        }
       />
       <Tile
         label="Failed runs (24 h)"
@@ -162,6 +227,17 @@ function KpiTiles({ data }: { data: OverviewResponse }) {
           <ShieldAlert
             aria-hidden="true"
             className={cn('size-5', results.failed24h > 0 ? 'text-failure' : 'text-muted-foreground')}
+          />
+        }
+        trend={
+          <HourTrend
+            minutes={minuteList}
+            values={failedPerMinute}
+            format={(value) =>
+              `${new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(value)} a minute`
+            }
+            label="Failed runs"
+            color={colors.failed}
           />
         }
       />

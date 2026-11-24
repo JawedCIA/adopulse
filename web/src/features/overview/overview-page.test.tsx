@@ -8,7 +8,7 @@ import { writeThemePreference, type ThemePreference } from '@/lib/preferences';
 import { minutesAgo, problem, server } from '@/test/msw';
 import { renderApp } from '@/test/render-app';
 
-import type { OverviewResponse } from './api';
+import type { OverviewResponse, TimelinePoint, TimelineResponse } from './api';
 
 const connectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -73,8 +73,36 @@ function overview(overrides: Partial<OverviewResponse> = {}): OverviewResponse {
   };
 }
 
-function serve(body: OverviewResponse = overview()) {
+/** An hour a minute at a time: the first quarter-hour quieter than the last. */
+function timeline(
+  change: (point: TimelinePoint, index: number) => Partial<TimelinePoint> = () => ({}),
+): TimelineResponse {
+  const start = Date.now() - 59 * 60_000;
+  return {
+    connectionId,
+    minutes: 60,
+    asOf: minutesAgo(1),
+    points: Array.from({ length: 60 }, (_, index) => {
+      const early = index < 15;
+      const point: TimelinePoint = {
+        minute: new Date(start + index * 60_000).toISOString(),
+        queued: early ? 1 : 3,
+        busy: early ? 4 : 8,
+        idle: early ? 6 : 2,
+        offline: 1,
+        running: early ? 4 : 8,
+        succeeded: early ? 9 : 10,
+        failed: early ? 1 : 0,
+        p95WaitSeconds: early ? 120 : 60,
+      };
+      return { ...point, ...change(point, index) };
+    }),
+  };
+}
+
+function serve(body: OverviewResponse = overview(), live: TimelineResponse = timeline()) {
   server.use(
+    http.get('*/api/ops/overview/timeline', () => HttpResponse.json(live)),
     http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
     http.get('*/api/ops/overview', () => HttpResponse.json(body)),
   );
@@ -260,6 +288,120 @@ describe('overview page', () => {
       'Not available for this account',
     );
     expect(within(flow).getByRole('link', { name: /^Results/ })).toHaveTextContent('Not collected yet');
+  });
+
+  it('draws the last hour live: activity and results per minute, each labelled in words', async () => {
+    serve();
+    renderApp('/');
+
+    const live = await screen.findByRole('region', { name: 'Live' });
+    expect(within(live).getByText(/^as of 1 min ago/)).toBeInTheDocument();
+    expect(
+      await within(live).findByRole('img', {
+        name: /^Activity over the last hour\. At \d\d:\d\d: 3 queued, 8 busy, 2 idle, 1 offline agents, 8 running\.$/,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(live).getByRole('img', {
+        name: 'Runs finished per minute over the last hour: 585 succeeded, 15 failed.',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows each live chart as a table on request, newest minute first', async () => {
+    serve(
+      overview(),
+      timeline((_, index) => (index === 59 ? { queued: 7 } : {})),
+    );
+    const { user } = renderApp('/');
+
+    const card = await screen.findByRole('region', { name: 'Activity' });
+    await user.click(within(card).getByRole('button', { name: 'Show as table' }));
+
+    const rows = within(within(card).getByRole('table')).getAllByRole('row');
+    expect(rows).toHaveLength(61);
+    expect(rows[1]?.textContent).toMatch(/^\d\d:\d\d782181\.0$/);
+  });
+
+  it('says when the live charts have nothing yet, or a series has no data this hour', async () => {
+    const nothing = timeline(() => ({
+      queued: null,
+      busy: null,
+      idle: null,
+      offline: null,
+      running: null,
+      succeeded: null,
+      failed: null,
+      p95WaitSeconds: null,
+    }));
+    serve(overview(), { ...nothing, asOf: null });
+    const { unmount } = renderApp('/');
+
+    expect(await screen.findByText(/^Not collected yet\. The charts fill in/)).toBeInTheDocument();
+    unmount();
+
+    serve(
+      overview(),
+      timeline(() => ({ running: null })),
+    );
+    renderApp('/');
+    expect(await screen.findByText('No data this hour for: Running.')).toBeInTheDocument();
+  });
+
+  it('offers a retry when the live charts fail to load, and still shows the rest', async () => {
+    let calls = 0;
+    serve();
+    server.use(
+      http.get('*/api/ops/overview/timeline', () => {
+        calls += 1;
+        return calls === 1 ? problem(500, 'Server error') : HttpResponse.json(timeline());
+      }),
+    );
+    const { user } = renderApp('/');
+
+    const live = await screen.findByRole('region', { name: 'Live' });
+    const alert = await within(live).findByRole('alert');
+    expect(alert).toHaveTextContent('The live charts could not be loaded.');
+    expect(screen.getByRole('region', { name: 'Key figures' })).toBeInTheDocument();
+    await user.click(within(alert).getByRole('button', { name: 'Try again' }));
+
+    expect(await within(live).findByRole('region', { name: 'Activity' })).toBeInTheDocument();
+  });
+
+  it('gives each key figure its last hour and the change since an hour ago in words', async () => {
+    serve();
+    renderApp('/');
+
+    await screen.findByRole('region', { name: 'Key figures' });
+    expect(
+      await within(tile('Success rate (24 h)')).findByText('up from 90% an hour ago'),
+    ).toBeInTheDocument();
+    expect(within(tile('p95 wait (1 h)')).getByText('down from 2 min an hour ago')).toBeInTheDocument();
+    expect(within(tile('Agent usage')).getByText('up from 40% an hour ago')).toBeInTheDocument();
+    expect(
+      within(tile('Failed runs (24 h)')).getByText('down from 1 a minute an hour ago'),
+    ).toBeInTheDocument();
+    expect(
+      within(tile('Agent usage')).getByRole('img', { name: 'Agent usage over the last hour' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows a tile sparkline as soon as there is data, and the change only after an hour', async () => {
+    serve(
+      overview(),
+      timeline((_, index) => (index < 50 ? { succeeded: null, failed: null } : {})),
+    );
+    renderApp('/');
+
+    await screen.findByRole('region', { name: 'Key figures' });
+    expect(
+      await within(tile('Success rate (24 h)')).findByRole('img', {
+        name: 'Success rate over the last hour',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(tile('Success rate (24 h)')).getByText('change shown after an hour of data'),
+    ).toBeInTheDocument();
   });
 
   it('warns when the data is stale and still shows it', async () => {
