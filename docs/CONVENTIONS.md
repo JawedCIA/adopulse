@@ -108,6 +108,16 @@ A component test covers each of these states.
 - Tables: sortable, filterable, virtualized past a few hundred rows, sticky headers.
 - Deep links: filters and selected ranges live in the URL so a view can be shared.
 
+### Sidebar count badges (F-035)
+
+An area can show a count beside its sidebar item, for something that needs attention now. To add one:
+
+- Take the number from a query the app already makes for the chosen connection (`useBadges` in `src/app/sidebar.tsx`); never add an endpoint just for a badge.
+- Add it with the area's path, the count, and the words that finish the link's name, such as `add('/agents', offline, 'offline')`: the link then reads "Agents, 3 offline" to screen readers, and the badge itself is hidden from them.
+- A badge is left out at zero and while its data is loading, failed, or not collected yet; it reads "99+" above 99.
+- Count what needs attention (offline agents, queued jobs, failed runs in the last hour, open alerts), not totals.
+- Test the count, the link's name, and each case that hides it.
+
 ### Tests
 
 - Vitest with Testing Library. Query by role and label, as a user would.

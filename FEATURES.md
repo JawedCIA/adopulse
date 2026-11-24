@@ -196,7 +196,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: web/src/app/glass-ui.test.tsx::frame the not-found page
   - test: web/src/app/glass-ui.test.tsx::frame the page error state
   - test: web/src/app/glass-ui.test.tsx::marks only the active item with the teal accent
-  - test: web/src/app/glass-ui.test.tsx::is a translucent glass panel
+  - test: web/src/app/glass-ui.test.tsx::is a translucent, floating glass panel
   - test: web/src/app/glass-ui.test.tsx::is decorative: hidden from assistive technology and never clickable
   - test: web/src/app/glass-ui.test.tsx::show the area icon in a glowing ring
   - test: web/src/app/glass-ui.test.tsx::use the glass styling
@@ -1256,16 +1256,34 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Refined and approved 2026-11-17 from the Ref/UIRef screenshots (the "Live" pill and clock in the header). When F-026 lands, "Live" also requires the live connection to be up.
 
 ## F-035: Collapsible icon-rail sidebar with count badges
-- Status: planned
+- Status: done
 - Phase: 3
 - Acceptance:
-  - [ ] The sidebar collapses to an icon rail and expands again with a button (aria-expanded) and the shortcut Ctrl+B / Cmd+B; the choice is kept per browser (localStorage, read safely), and below 768 px the sidebar is the rail by default
-  - [ ] In the rail, every item keeps its accessible name (the area title) and shows a tooltip on hover and keyboard focus; the active area stays marked by more than color
-  - [ ] Count badges, from data the app already loads for the chosen connection (no new endpoint, refreshed with the existing 15-second queries): Agents shows offline agents, Queue shows queued jobs; a badge is hidden at zero and while loading or on error, shows "99+" above 99, and is part of the link's accessible name ("Agents, 3 offline")
-  - [ ] Badges for areas built later (Failures, F-033) are added by those features; this one documents the pattern in docs/CONVENTIONS.md
-  - [ ] Render tests for expanded, collapsed, persisted, and small-screen states and for each badge rule; keyboard-only use and axe-clean in both themes
+  - [x] The sidebar collapses to an icon rail and expands again with a button (aria-expanded) and the shortcut Ctrl+B / Cmd+B; the choice is kept per browser (localStorage, read safely), and below 768 px the sidebar is the rail by default
+  - [x] In the rail, every item keeps its accessible name (the area title) and shows a tooltip on hover and keyboard focus; the active area stays marked by more than color
+  - [x] Count badges, from queries the app already makes for the chosen connection (no new endpoint): Agents shows offline agents, Queue shows queued jobs, Failures shows failed runs in the last hour, and Alerts shows open alerts; a badge is hidden at zero and while loading or on error, shows "99+" above 99, and is part of the link's accessible name ("Agents, 3 offline")
+  - [x] The badge pattern is documented in docs/CONVENTIONS.md, so later areas add theirs the same way
+  - [x] Floating design (added 2026-11-24 from Ref/UIRef/LeftNavigation.jpeg, adapted to the AdoPulse brand, not copied): the sidebar is a detached, rounded panel with a soft shadow that follows the theme (frosted light in the light theme, navy in the dark one); in the rail the active area is a bright circular bubble with a glow and a tab on the panel's edge, the other icons sit in round hover targets, tooltips are compact dark labels, count badges sit on the icon's corner, and Administration sits at the bottom; expanded, it is a wider floating panel with labels and a bright pill for the active area; the header is unchanged; the user reviews it against the reference
+  - [x] Render tests for expanded, collapsed, persisted, and small-screen states and for each badge rule; keyboard-only use and axe-clean in both themes
 - Evidence:
-- Notes: Approved 2026-11-17, from the Ref/UIRef screenshots (slim dark icon rail with tooltips and badges). Adapted to the AdoPulse brand, not copied.
+  - test: web/src/app/sidebar.test.tsx::starts expanded on a wide screen, with every area named and visible
+  - test: web/src/app/sidebar.test.tsx::collapses to an icon rail with its button and keeps every name for screen readers
+  - test: web/src/app/sidebar.test.tsx::toggles with Ctrl+B and Cmd+B, but not while typing in a field
+  - test: web/src/app/sidebar.test.tsx::remembers the choice in this browser
+  - test: web/src/app/sidebar.test.tsx::starts as the rail below 768 px unless the viewer expanded it before
+  - test: web/src/app/sidebar.test.tsx::shows each item name beside the rail on hover and on keyboard focus, and Escape hides it
+  - test: web/src/app/sidebar.test.tsx::marks the active area with more than color
+  - test: web/src/app/sidebar.test.tsx::counts offline agents, queued jobs, failed runs, and open alerts, as part of each link name
+  - test: web/src/app/sidebar.test.tsx::shows no badge at zero, before the data is collected, while loading, or on an error
+  - test: web/src/app/sidebar.test.tsx::writes counts above 99 as 99+
+  - test: web/src/app/sidebar.test.tsx::has no serious accessibility violations as a rail with badges in the %s theme
+  - test: web/src/app/a11y.test.tsx::has no serious or critical axe violations
+  - test: web/src/app/app-shell.test.tsx::shows the AdoPulse logo for the light theme
+  - manual: the user reviewed the first sidebar on the large scenario (collapsing and expanding, Ctrl+B, the remembered choice, the rail tooltips, and the badges) on 2026-11-24, then asked for the floating design (criterion 6)
+  - manual: the user reviewed the floating sidebar (the rounded panel in both themes, the rail with the active bubble and tab, dark tooltips, badges, Administration at the bottom, and the wider expanded panel) and approved closing it on 2026-11-24
+  - test: web/src/app/glass-ui.test.tsx::marks only the active item with the teal accent
+  - test: web/src/app/glass-ui.test.tsx::is a translucent, floating glass panel
+- Notes: Approved 2026-11-17, from the Ref/UIRef screenshots (slim dark icon rail with tooltips and badges). Adapted to the AdoPulse brand, not copied. Refined 2026-11-24 with the user: badges also for Failures and Alerts, which were built since; built in parallel with F-026. Built: src/app/sidebar.tsx (the rail, Ctrl+B or Cmd+B except while typing in a field, the choice kept through lib/preferences.ts, the rail by default below 768 px, rail tooltips on hover and focus placed so the rail never clips them, an accent bar and bold text for the active area, and badges from the Overview and open-alert queries); the test fakes gained a default not-collected Overview and a viewport width for max-width queries. Mutation check: 7 of 7 caught, after two survivors showed tests checking before the data arrived. No new dependencies. Follow-up noticed while building: the mock test ConcurrencyTests.Readers_never_see_a_partially_applied_step failed once in a quick gate run while another feature was building on the same machine, and passed 5 runs in 5 alone.
 
 ## F-036: Pool filter chips and pool capacity donut
 - Status: done

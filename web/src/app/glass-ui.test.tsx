@@ -53,18 +53,22 @@ describe('sidebar', () => {
     const active = within(nav).getByRole('link', { name: 'Platform' });
     const inactive = within(nav).getByRole('link', { name: 'Settings' });
 
+    // F-035's floating design rings the active item in the accent; nothing else gets it.
     expect(active).toHaveAttribute('data-active', 'true');
-    expect(active.className).toMatch(/border-accent/);
+    expect(active.className).toMatch(/ring-accent/);
     expect(inactive).toHaveAttribute('data-active', 'false');
-    expect(inactive.className).not.toMatch(/border-accent/);
+    expect(inactive.className).not.toMatch(/ring-accent/);
   });
 
-  it('is a translucent glass panel', () => {
+  it('is a translucent, floating glass panel', () => {
     renderApp();
 
-    const sidebar = screen.getByRole('navigation', { name: 'Main' }).closest('aside');
-    expect(sidebar?.className).toMatch(/bg-sidebar/);
-    expect(sidebar?.className).toMatch(/backdrop-blur/);
+    // F-035: the panel floats inside the sidebar's frame, rounded and off the window's edges.
+    const panel = screen.getByRole('navigation', { name: 'Main' }).parentElement;
+    expect(panel?.className).toMatch(/bg-sidebar/);
+    expect(panel?.className).toMatch(/backdrop-blur/);
+    expect(panel?.className).toMatch(/rounded-/);
+    expect(panel?.closest('aside')?.className).toMatch(/(^|\s)p-3(\s|$)/);
   });
 });
 

@@ -50,3 +50,32 @@ export function writeConnectionPreference(connectionId: string | null): void {
     // Not persisting is acceptable: the choice still applies for this visit.
   }
 }
+
+/** Whether the sidebar is collapsed to its icon rail (F-035); null when the viewer has not chosen. */
+export const SIDEBAR_STORAGE_KEY = 'adopulse.sidebar';
+
+export function readSidebarCollapsed(): boolean | null {
+  try {
+    const stored = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    return stored === 'rail' ? true : stored === 'expanded' ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSidebarCollapsed(collapsed: boolean): void {
+  try {
+    window.localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'rail' : 'expanded');
+  } catch {
+    // Not persisting is acceptable: the choice still applies for this visit.
+  }
+}
+
+/** Forgets the sidebar choice, so the default for the screen applies again. */
+export function clearSidebarCollapsed(): void {
+  try {
+    window.localStorage.removeItem(SIDEBAR_STORAGE_KEY);
+  } catch {
+    // Nothing stored, or storage disabled: the default applies either way.
+  }
+}

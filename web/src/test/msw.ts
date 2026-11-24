@@ -128,6 +128,10 @@ export const defaultHandlers = [
   http.get('*/api/admin/connections', () => HttpResponse.json([])),
   http.post('*/api/admin/connections/:id/test', () => HttpResponse.json(testResult())),
   http.get('*/api/collector/status', () => HttpResponse.json([])),
+  // The sidebar's badges (F-035): nothing collected unless a test says otherwise.
+  http.get('*/api/ops/overview', ({ request }) =>
+    HttpResponse.json(notCollectedOverview(new URL(request.url).searchParams.get('connectionId'))),
+  ),
   // The header's alert bell (F-061): no alerts unless a test says otherwise.
   http.get('*/api/alerts', ({ request }) =>
     HttpResponse.json({
@@ -148,4 +152,29 @@ export function problem(status: number, title: string, errors?: Record<string, s
     { type: 'about:blank', title, status, ...(errors === undefined ? {} : { errors }) },
     { status, headers: { 'Content-Type': 'application/problem+json' } },
   );
+}
+
+/** An Overview with nothing collected yet: the sidebar shows no badges from it. */
+export function notCollectedOverview(connectionId: string | null) {
+  const empty = { status: 'notCollected', asOf: null };
+  return {
+    connectionId,
+    freshness: [],
+    queue: { ...empty, queued: 0, p95WaitSeconds: null },
+    agents: { ...empty, online: 0, busy: 0, idle: 0, offline: 0 },
+    running: { ...empty, running: 0 },
+    results: {
+      ...empty,
+      succeededLastHour: 0,
+      failedLastHour: 0,
+      finished24h: 0,
+      failed24h: 0,
+      successRate24h: null,
+    },
+    checks: [],
+    platform: { status: 'unknown', asOf: null },
+    productionDeployments: { value: null, asOf: null },
+    changeFailureRate: { setUp: false, rate: null, asOf: null },
+    openPullRequests: { value: null, asOf: null },
+  };
 }
