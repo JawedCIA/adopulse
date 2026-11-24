@@ -22,7 +22,11 @@ export default defineConfig({
     // Set by compose.dev.yaml: file events don't cross a Windows bind mount, so poll instead.
     watch: { usePolling: process.env.VITE_USE_POLLING === 'true' },
     // The API runs separately in development (scripts/dev-stack.sh); the browser only talks to this origin.
-    proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://127.0.0.1:5100' } },
+    // /hubs carries the live-updates hub (F-026), WebSockets included.
+    proxy: {
+      '/api': { target: process.env.VITE_API_PROXY ?? 'http://127.0.0.1:5100' },
+      '/hubs': { target: process.env.VITE_API_PROXY ?? 'http://127.0.0.1:5100', ws: true },
+    },
   },
   test: {
     environment: 'jsdom',

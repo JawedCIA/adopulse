@@ -88,6 +88,8 @@ describe('dependencies', () => {
         '@tanstack/react-table',
         // Added later by F-031 with approval (the wait time chart).
         'echarts',
+        // Added later by F-026 with approval (the live-updates client).
+        '@microsoft/signalr',
       ].sort(),
     );
   });

@@ -25,6 +25,12 @@ export const JS_URL_ALLOWLIST: readonly string[] = [
   'http://json-schema.org/draft-04/schema#',
   // zod: its IPv6 check parses this string locally with new URL(); nothing is requested.
   'http://[${e}]',
+  // @microsoft/signalr (F-026): documentation links inside its log and error messages; never requested.
+  'https://learn.microsoft.com/aspnet/core/signalr/javascript-client#bsleep',
+  'https://aka.ms/signalr-core-differences',
+  // Rolldown's stand-in for `require`, which @microsoft/signalr calls only under Node.js (its ws and fetch
+  // transports): a documentation link in the error it would throw; never requested.
+  'https://rolldown.rs/in-depth/bundling-cjs#require-external-modules',
 ];
 
 function isAllowed(url: string, allowlist: readonly string[]): boolean {

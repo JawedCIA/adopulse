@@ -486,7 +486,8 @@ describe('agents page', () => {
     board([pool()], { 1: [agent()] });
     renderApp('/agents');
 
-    expect(await screen.findByText('Live')).toBeInTheDocument();
+    // The page's own badge; the header's live-updates indicator (F-026) also says Live.
+    expect(await within(screen.getByRole('main')).findByText('Live')).toBeInTheDocument();
   });
 
   it.each([
@@ -501,7 +502,7 @@ describe('agents page', () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(await screen.findByText('still-shown')).toBeInTheDocument();
     expect(screen.getByText('Stale')).toBeInTheDocument();
-    expect(screen.queryByText('Live')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByText('Live')).not.toBeInTheDocument();
   });
 
   it('follows the connection chosen in the header', async () => {

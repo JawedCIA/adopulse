@@ -22,8 +22,8 @@
 
 1. The **collector** polls Azure DevOps on a schedule and also accepts service hook events. It normalizes responses into snapshots and writes them to the database.
 2. The **dashboard API** reads only from the database. It returns small, pre-shaped JSON for each widget.
-3. After each collector cycle, the **SignalR hub** pushes deltas to connected browsers.
-4. The **SPA** renders from cached data instantly (TanStack Query), then applies live updates.
+3. After each collector run, the **SignalR hub** tells connected browsers what changed (which job, for which connection), without the data.
+4. The **SPA** renders from cached data instantly (TanStack Query) and refetches what a finished run changed; its timers keep polling as well.
 
 The browser never calls Azure DevOps and never sees credentials.
 
@@ -131,7 +131,19 @@ How F-022 implements this (`src/AdoPulse.Data`, `src/AdoPulse.Api/Database`):
 
 ## Live updates
 
-The hub groups clients by profile and collection. After each collector cycle it sends compact deltas (changed agents, new or updated runs). The client applies them to the TanStack Query cache. If the connection drops, the client reconnects with backoff and falls back to polling, and the header shows the connection state.
+F-026, `src/AdoPulse.Api/Live` and `web/src/features/live`.
+
+- **Hub:** `/hubs/live` (`LiveHub`), Viewer policy on the endpoints and the hub class. A browser calls `Join(connectionId)` for the connection chosen in the header (an id that is not a connection profile is refused with "Unknown connection.") and `Leave(connectionId)` when the choice changes. Groups are named `connection:{id}`.
+- **Message:** `dataChanged { connectionId, collection, job, finishedAt }`, sent to the connection's group once per collector run that finishes (any outcome). It names what changed and carries no collected data; the browser refetches through the normal API endpoints.
+- **Watcher:** `LiveChangeWatcher`, a hosted service in the API host, reads `CollectorRuns` finished since the last one it saw every `Live:IntervalSeconds`. Reading the table, not the scheduler, means it works the same with the collector in-process or standalone (F-023). Each look reaches two minutes back before the newest finish already sent (runs going on together can save out of order, and a standalone collector's clock may differ slightly) and skips runs already sent, so each run is sent exactly once. Runs that finished before the API started are not sent. It starts one interval after startup and never runs during build-time OpenAPI generation. With several API instances each sends to its own clients; there is no backplane.
+- **Client:** one hub connection for the app (`LiveUpdates`), started when there is a connection to follow. It reconnects after 0, 2, 10, and 30 seconds, then every 30 seconds, and retries a failed start the same way; after reconnecting it joins again. On `dataChanged` it invalidates only the queries that job feeds (`live-queries.ts`; the Overview and the collector status for every job, because every run changes collection freshness). Polling (each query's `refetchInterval`) stays on in every state, so pages stay current without the hub.
+- **Indicator:** in the header, an icon and words: "Live" (connected and following), "Reconnecting…" (during the quick retries), or "Updates every 30 s" (not connected yet, the join was refused, or retries are 30 seconds apart). Animation only under `motion-safe`.
+- **Development:** the Vite dev server forwards `/hubs` (WebSockets included) to the API, like `/api`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Live:Enabled` | `true` | Whether this API instance watches for finished runs and sends `dataChanged`. The hub stays mapped either way. |
+| `Live:IntervalSeconds` | 3 | How often finished runs are looked for; 1 to 60, checked at startup. |
 
 ## Frontend structure
 
@@ -227,6 +239,7 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 | `POST /api/admin/connections/{id}/test` | Admin, antiforgery header, own rate limit per user; runs the capability probe and saves the result; a failed probe is a 200 whose body says why | F-021 |
 | `GET /health/live`, `GET /health/ready` | anonymous (probes only) | F-025 |
 | `POST /api/auth/sign-in` | anonymous, LocalAccounts mode only; antiforgery header; own rate limit per client IP | F-027 |
+| `/hubs/live` (SignalR: `POST /hubs/live/negotiate`, then a WebSocket, server-sent events, or long polling on `/hubs/live?id=`) | Viewer; antiforgery header on every request except a GET naming a negotiated connection (`?id=`); hub methods `Join(connectionId)`, `Leave(connectionId)`; server message `dataChanged` (see Live updates) | F-026 |
 | `POST /api/auth/sign-out`, `POST /api/me/password` | Viewer, LocalAccounts mode only; antiforgery header; allowed while a password change is required; the password change shares sign-in's rate limit and lockout | F-027 |
 | `GET /api/admin/users`, `GET /api/admin/users/{id}` | Admin, LocalAccounts mode only | F-027 |
 | `POST /api/admin/users`, `PUT /api/admin/users/{id}`, `POST /api/admin/users/{id}/password`, `DELETE /api/admin/users/{id}?version=` | Admin, LocalAccounts mode only; antiforgery header; changes need the loaded `version` (409 when stale); self-protection and last-Admin refusals are 409 | F-027 |

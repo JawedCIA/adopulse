@@ -39,6 +39,8 @@ public sealed class ApiFactory(
         builder.UseSetting("Collector:Mode", "Disabled");
         // Nor do they evaluate alerts on a timer: alert tests run the evaluator themselves.
         builder.UseSetting("Alerting:Enabled", "false");
+        // Nor do they watch for finished collector runs on a timer: live tests run the watcher themselves (F-026).
+        builder.UseSetting("Live:Enabled", "false");
         builder.UseSetting("Auth:Roles:Viewer:0", "CONTOSO\\AdoPulse-Viewers");
         builder.UseSetting("Auth:Roles:Operator:0", "CONTOSO\\AdoPulse-Operators");
         builder.UseSetting("Auth:Roles:Admin:0", "CONTOSO\\AdoPulse-Admins");

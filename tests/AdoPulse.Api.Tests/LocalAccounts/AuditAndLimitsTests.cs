@@ -170,10 +170,12 @@ public sealed class AuditAndLimitsTests : IDisposable
             new { currentPassword = SecondSentinel, newPassword = Sentinel }, TestContext.Current.CancellationToken));
         var audit = await _api.AuditAsync();
 
-        Assert.NotEmpty(_logs.Messages);
+        var messages = _logs.Messages;
+
+        Assert.NotEmpty(messages);
         foreach (var secret in new[] { Sentinel, SecondSentinel })
         {
-            Assert.DoesNotContain(_logs.Messages, message => message.Contains(secret, StringComparison.Ordinal));
+            Assert.DoesNotContain(messages, message => message.Contains(secret, StringComparison.Ordinal));
             Assert.DoesNotContain(responses, response => response.Contains(secret, StringComparison.Ordinal));
             Assert.DoesNotContain(audit, entry =>
                 $"{entry.Actor} {entry.TargetId} {entry.Details}".Contains(secret, StringComparison.Ordinal));

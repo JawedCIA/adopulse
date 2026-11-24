@@ -5,9 +5,25 @@ namespace AdoPulse.Api.Tests;
 /// <summary>Collects every log message, at every level, so tests can prove a secret never reaches the logs.</summary>
 public sealed class CapturingLogger : ILoggerProvider
 {
-    public List<string> Messages { get; } = [];
+    private readonly List<string> _messages = [];
 
-    public ILogger CreateLogger(string categoryName) => new Logger(Messages);
+    /// <summary>
+    /// A copy of the messages so far, taken under the lock the loggers write with. The host can still be logging
+    /// (for example "request finished" after a response is sent) while a test reads, and enumerating the live list
+    /// during a write would throw.
+    /// </summary>
+    public IReadOnlyList<string> Messages
+    {
+        get
+        {
+            lock (_messages)
+            {
+                return [.. _messages];
+            }
+        }
+    }
+
+    public ILogger CreateLogger(string categoryName) => new Logger(_messages);
 
     public void Dispose()
     {

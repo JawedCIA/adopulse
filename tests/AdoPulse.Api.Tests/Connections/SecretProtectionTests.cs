@@ -116,8 +116,10 @@ public sealed class SecretProtectionTests : IDisposable
         await using var scope = factory.Services.CreateAsyncScope();
         var audit = await scope.ServiceProvider.GetRequiredService<AdoPulseDbContext>().AuditEntries.ToListAsync(TestContext.Current.CancellationToken);
 
-        Assert.NotEmpty(_logs.Messages);
-        Assert.DoesNotContain(_logs.Messages, message => message.Contains(Sentinel, StringComparison.Ordinal));
+        var messages = _logs.Messages;
+
+        Assert.NotEmpty(messages);
+        Assert.DoesNotContain(messages, message => message.Contains(Sentinel, StringComparison.Ordinal));
         Assert.DoesNotContain(responses, response => response.Contains(Sentinel, StringComparison.Ordinal));
         Assert.DoesNotContain(audit, entry => (entry.Details ?? "").Contains(Sentinel, StringComparison.Ordinal));
     }

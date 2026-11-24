@@ -437,6 +437,21 @@ test_failed_runs_come_with_their_failing_task() {
   return 1
 }
 
+# F-026: the live hub negotiates through the web dev server's proxy, which also forwards its WebSocket, and a
+# finished collector run reaches a browser that follows the connection as a dataChanged message.
+test_the_live_hub_works_through_the_proxy() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local negotiation status cookie=""
+  negotiation="$(api -fsS -X POST "$WEB/hubs/live/negotiate?negotiateVersion=1" -H 'X-AdoPulse-Request: 1')" || return 1
+  echo "$negotiation" | grep -q '"connectionToken":"' || { echo "     negotiate: ${negotiation:0:300}"; return 1; }
+  status="$(api -o /dev/null -w '%{http_code}' -X POST "$WEB/hubs/live/negotiate?negotiateVersion=1")"
+  [[ "$status" == 400 ]] || { echo "     negotiate without the antiforgery header returned $status"; return 1; }
+  if (( LOCAL_ACCOUNTS )); then
+    cookie="$(awk '$6 ~ /AdoPulse/ { printf "%s=%s", $6, $7 }' "$JAR")"
+  fi
+  node tests/devenv/live-hub-check.mjs "$WEB" "$CONNECTION_ID" "$cookie"
+}
+
 test_the_mock_accepts_the_printed_token() {
   local pat
   pat="$(sed -n 's/^ *Token *//p' "$OUT" | head -n 1)"
@@ -490,6 +505,7 @@ check test_the_overview_shows_the_flow_and_health_checks
 check test_a_mapped_environment_name_moves_into_its_tier
 check test_failed_runs_open_an_in_app_alert
 check test_the_overview_timeline_has_points_per_minute
+check test_the_live_hub_works_through_the_proxy
 check test_the_mock_accepts_the_printed_token
 
 if (( FAILED )); then

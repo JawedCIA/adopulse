@@ -158,6 +158,17 @@ If a UI library needs inline styles, solve it with a nonce or a hash, never by a
 - Compression (F-024) only for the Ops read endpoints under `/api/ops`, with Brotli or gzip for bodies of at least `ResponseCompression:MinimumBytes` (default 1024), switchable with `ResponseCompression:Enabled`. Their bodies carry no secrets and reflect no user input, so compression cannot leak anything through size (the BREACH class of attacks); every other response is sent uncompressed. The same endpoints send a weak ETag and `Cache-Control: private, no-cache`, and answer a matching If-None-Match with 304 only after authorization.
 - The OpenAPI document is not served outside Development (F-024): production gives no map of the API.
 
+### Live updates hub (F-026)
+
+`/hubs/live` tells browsers when a collector run finishes, so they refetch sooner than their timers would.
+
+- Authorization: the hub's endpoints and the hub class both require the Viewer policy; the endpoint test enumerates the hub's endpoints like every other. A user without a role gets 403, an anonymous one 401. While a local user must change their password the hub answers 403 like everything else.
+- Antiforgery: every hub request needs `X-AdoPulse-Request: 1`, negotiation included (the client sends it), except a GET that names a negotiated connection (`?id=`). Browsers cannot add headers to a WebSocket or EventSource request, so those carry the id instead, which only the page that negotiated (with the header) knows. A GET without an id, which would open a connection without negotiating, is refused with 400, so another site cannot open a hub connection with the user's credentials.
+- Joining: `Join` accepts only the id of an existing connection profile; anything else is refused with "Unknown connection." Every Viewer may follow every connection, as on the pages.
+- Messages carry no data: `dataChanged` holds only the connection id, the collection name, the job name, and the finish time. The browser then reads data through the normal API endpoints, which check the user's access on every request.
+- A hub connection lives longer than one request. A session that expires closes it (`CloseOnAuthenticationExpiration`), and the client reconnects and is checked again; a user disabled mid-connection keeps receiving these data-free messages until then, and cannot read any data.
+- The hub is rate-limited like the API (one negotiation and one connection per connect). Content-Security-Policy `connect-src 'self'` covers the same-origin WebSocket (`ws:`/`wss:` on the page's host, CSP Level 3); a browser that blocks it falls back to server-sent events or long polling over the same origin, and polling keeps the pages current regardless.
+
 ### Request measuring (F-051)
 
 For the Platform page, AdoPulse measures its own requests to Azure DevOps. What it keeps, and does not keep:

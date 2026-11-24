@@ -8,6 +8,7 @@ using AdoPulse.Api.Documentation;
 using AdoPulse.Api.Endpoints;
 using AdoPulse.Api.Health;
 using AdoPulse.Api.Insights;
+using AdoPulse.Api.Live;
 using AdoPulse.Api.Ops;
 using AdoPulse.Api.Security;
 using AdoPulse.Collector;
@@ -54,6 +55,7 @@ public static class ApiHost
         services.AddSingleton<AdoPulse.Api.Alerting.IAlertChannel>(provider =>
             new AdoPulse.Api.Alerting.WebhookChannel(provider.GetRequiredService<AdoPulse.Api.Alerting.IAlertSecrets>(), TimeSpan.FromSeconds(10)));
         services.AddHostedService<AdoPulse.Api.Alerting.AlertingBackgroundService>();
+        services.AddAdoPulseLive();
         services.AddScoped<PipelineQueries>();
         services.AddScoped<FailureQueries>();
         services.AddScoped<AdoPulse.Api.Insights.WorkItemQueries>();
@@ -129,6 +131,7 @@ public static class ApiHost
         AdoPulse.Api.Environments.EnvironmentsEndpoints.MapEnvironmentsEndpoints(app);
         AdoPulse.Api.Environments.TierEndpoints.MapTierEndpoints(app);
         AdoPulse.Api.Alerting.AlertEndpoints.MapAlertEndpoints(app);
+        app.MapLiveHub();
         if (app.Environment.IsDevelopment())
         {
             // Served for reference in Development only, and only to signed-in users; never in production.

@@ -179,10 +179,12 @@ public sealed class ConnectionTestTests : IDisposable
             }
         }
 
-        Assert.NotEmpty(_logs.Messages);
+        var messages = _logs.Messages;
+
+        Assert.NotEmpty(messages);
         foreach (var secret in new[] { Pat, Password })
         {
-            Assert.DoesNotContain(_logs.Messages, message => message.Contains(secret, StringComparison.Ordinal));
+            Assert.DoesNotContain(messages, message => message.Contains(secret, StringComparison.Ordinal));
             Assert.DoesNotContain(bodies, body => body.Contains(secret, StringComparison.Ordinal));
         }
     }

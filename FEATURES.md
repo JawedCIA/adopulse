@@ -836,12 +836,53 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Dependency Microsoft.AspNetCore.Authentication.Negotiate 10.0.15 (MIT; brings System.DirectoryServices.Protocols and Microsoft.AspNetCore.Connections.Abstractions, MIT). The API ships 14 third-party packages: 10 MIT, 4 Apache-2.0. Tests run on the in-memory TestServer, which lacks the per-connection item store Negotiate needs; the test factory supplies one (test-only). Real Kestrel was checked by hand: 401 with WWW-Authenticate: Negotiate, all headers, healthy probes. Health probes answer GET and HEAD only. Security review: no high or medium findings; low notes (case-sensitive rate-limit partitions, forwarded headers and HTTPS-only NTLM for F-064). appsettings.Development.json uses DevelopmentLocal (developer, Admin) and MigrateOnStartup.
 
 ## F-026: Live updates over SignalR
-- Status: planned
+- Status: done
 - Phase: 2
 - Acceptance:
-  - [ ] Hub pushes agent, queue, and run deltas after each collector cycle
-  - [ ] Client reconnects with backoff and falls back to polling; UI shows connection state
+  - [x] A hub at `/hubs/live` with the Viewer policy that passes the endpoint tests (an explicit policy on every endpoint, the antiforgery header on state-changing ones; the client sends `X-AdoPulse-Request` on the negotiate request). The browser joins a group for the connection chosen in the header with `Join(connectionId)`; only connections that exist can be joined (unknown ids are refused); `Leave` leaves it
+  - [x] After each collector run finishes, the server sends `dataChanged { connectionId, collection, job, finishedAt }` to that connection's group, carrying no data. A `LiveChangeWatcher` hosted service reads CollectorRuns finished since the last one it saw every `Live:IntervalSeconds` (default 3, validated), so it works whether the collector runs in-process or standalone; it starts one interval after startup and never during build-time OpenAPI generation
+  - [x] The client reconnects with backoff 0, 2, 10, 30 s, then every 30 s; polling stays on all the time as the fallback (refetch intervals unchanged). On `dataChanged` it invalidates only the TanStack queries that job feeds
+  - [x] A header status indicator with an icon and words: "Live", "Reconnecting…", or "Updates every 30 s"; animated only under motion-safe
+  - [x] Tests: hub authorization (anonymous refused, Viewer accepted) and joins (unknown connection refused); the watcher sends exactly one message per finished run to the right group and never repeats (a fake IHubContext, no new test package); client state changes, the job-to-query mapping, and the indicator (the SignalR client module mocked); an end-to-end check in tests/devenv/dev-stack-check.sh that the hub negotiate works through the dev proxy (the Vite dev proxy forwards WebSockets for `/hubs`). docs/ARCHITECTURE.md (hub, message, setting) and docs/SECURITY.md (hub authorization, messages carry no data) updated
 - Evidence:
+  - manual: the user reviewed the live indicator and pages updating as collector runs finish on the large scenario, accepted the extra packages and the allowlisted documentation links, and approved closing it on 2026-11-24
+  - test: tests/AdoPulse.Api.Tests/Live/LiveHubTests.cs::Anonymous_negotiation_is_refused
+  - test: tests/AdoPulse.Api.Tests/Live/LiveHubTests.cs::A_signed_in_user_without_a_role_is_refused
+  - test: tests/AdoPulse.Api.Tests/Live/LiveHubTests.cs::A_viewer_can_negotiate
+  - test: tests/AdoPulse.Api.Tests/Live/LiveHubTests.cs::Negotiation_without_the_antiforgery_header_is_refused
+  - test: tests/AdoPulse.Api.Tests/Live/LiveHubTests.cs::A_connection_without_a_negotiated_id_is_refused
+  - test: tests/AdoPulse.Api.Tests/Live/LiveHubTests.cs::A_viewer_joins_and_leaves_an_existing_connection
+  - test: tests/AdoPulse.Api.Tests/Live/LiveHubTests.cs::Joining_an_unknown_connection_is_refused
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_endpoint_has_an_explicit_policy_and_only_health_probes_and_sign_in_are_anonymous
+  - test: tests/AdoPulse.Api.Tests/Security/HealthAndEndpointTests.cs::Every_state_changing_endpoint_requires_the_antiforgery_header
+  - test: tests/AdoPulse.Api.Tests/Live/LiveChangeWatcherTests.cs::Each_finished_run_is_sent_once_to_its_connections_group
+  - test: tests/AdoPulse.Api.Tests/Live/LiveChangeWatcherTests.cs::A_run_is_never_sent_twice_and_a_run_finishing_later_is_sent_then
+  - test: tests/AdoPulse.Api.Tests/Live/LiveChangeWatcherTests.cs::A_run_saved_after_a_later_one_was_sent_is_still_sent
+  - test: tests/AdoPulse.Api.Tests/Live/LiveChangeWatcherTests.cs::Runs_that_finished_before_the_watcher_started_are_not_sent
+  - test: tests/AdoPulse.Api.Tests/Live/LiveChangeWatcherTests.cs::The_message_carries_no_data_only_what_changed
+  - test: tests/AdoPulse.Api.Tests/Live/LiveChangeWatcherTests.cs::An_interval_outside_1_to_60_seconds_fails_startup
+  - test: web/src/features/live/live-updates.test.ts::connects to /hubs/live and sends the antiforgery header on negotiation
+  - test: web/src/features/live/live-updates.test.ts::does not connect until a connection is chosen
+  - test: web/src/features/live/live-updates.test.ts::starts, joins the chosen connection, and is live
+  - test: web/src/features/live/live-updates.test.ts::leaves the old connection and joins the new one when the choice changes
+  - test: web/src/features/live/live-updates.test.ts::falls back to polling when the join is refused
+  - test: web/src/features/live/live-updates.test.ts::retries a failed start after 0, 2, 10, and 30 seconds, then every 30 seconds
+  - test: web/src/features/live/live-updates.test.ts::uses the same backoff when an established connection drops
+  - test: web/src/features/live/live-updates.test.ts::shows reconnecting while retrying quickly, polling once retries are 30 seconds apart
+  - test: web/src/features/live/live-updates.test.ts::rejoins after reconnecting and is live again
+  - test: web/src/features/live/live-updates.test.ts::starts again with the backoff if the connection closes for good
+  - test: web/src/features/live/live-updates.test.ts::passes on changes for the followed connection only, and ignores malformed ones
+  - test: web/src/features/live/live-updates.test.ts::stops the connection and its retries when disposed
+  - test: web/src/features/live/live-queries.test.ts::a finished %s run refetches only what it feeds
+  - test: web/src/features/live/live-queries.test.ts::an unknown job refetches only the overview and collector status
+  - test: web/src/features/live/live-queries.test.ts::never touches another connection, alerts, settings, or tiers
+  - test: web/src/features/live/live-status.test.tsx::shows %s as an icon and words
+  - test: web/src/features/live/live-status.test.tsx::is hidden, and connects nowhere, while no connection exists
+  - test: web/src/features/live/live-status.test.tsx::joins the chosen connection and shows Live, then Reconnecting… when the connection drops
+  - test: web/src/features/live/live-status.test.tsx::refetches the queries a finished run fed when a change arrives
+  - test: web/src/features/live/live-status.test.tsx::sits in the app header
+  - test: tests/devenv/dev-stack-check.sh::test_the_live_hub_works_through_the_proxy
+- Notes: Criteria refined and approved with the user on 2026-11-24, including one dependency: @microsoft/signalr (MIT). The server side is built into ASP.NET Core. Version 10.0.11 (published 2026-08-04, the newest 10.0.x); it brings 16 packages the browser build does not use (ws, node-fetch, eventsource, fetch-cookie, abort-controller, and their own dependencies), which are its Node.js transports. The hub's antiforgery check allows a GET that names a negotiated connection (`?id=`) without the header, because browsers cannot add headers to a WebSocket or EventSource request; a GET without an id is refused. Refetch intervals are unchanged (no api.ts was edited). tests/devenv/dev-stack-check.sh passed on 2026-11-24, including a real dataChanged message received over a WebSocket through the Vite proxy. Decided with the user on 2026-11-24: the 16 Node-only packages that come with @microsoft/signalr 10.0.11 in the lock file (ws, node-fetch, eventsource, fetch-cookie, abort-controller, and their dependencies) are accepted; the three documentation links in the bundle check's allowlist are text in SignalR's error messages, never fetched, and the content security policy (connect-src 'self') blocks any off-server connection anyway. The closing full gate failed once on ConnectionTestTests.Secrets_never_reach_logs_or_responses_while_testing (the agent had seen it once too); it passed 15 runs alone and 8 full suites, so the error text was never captured, but the test log capture had a real race: writes were locked and reads enumerated the live list unlocked while the host could still be logging. CapturingLogger.Messages now returns a snapshot taken under the same lock, used by its three readers; no check was changed.
 
 ## F-027: Local accounts with username and password
 - Status: done
@@ -1248,12 +1289,12 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Status: planned
 - Phase: 3
 - Acceptance:
-  - [ ] Every Ops widget shows its data's "as of" time ("updated 12 s ago", ticking each second without refetching) and turns to a warning state when the collector for its data is late or failing (from the collector status, F-023)
-  - [ ] The header shows one status for the chosen connection: a dot plus a word, "Live" (all jobs ok), "Late" (any late), "Failing" (any failing), or "Not collected yet"; never color alone; hovering or focusing it lists each job and collection with its state and last collection time
-  - [ ] The header shows the current time and date next to the breadcrumb, in the viewer's time zone, updated each minute
-  - [ ] States, each with a test: no connection, loading, error (status unknown, shown as such, never as Live), and each of the four statuses; axe-clean in both themes
+  - [ ] Agents, Queue, Pipelines, Failures, Platform, and the Overview's stages each show their data's "as of" time ("updated 12 s ago", ticking each second without refetching) and turn to a warning state when the collector job for their data is late or failing (from the collector status, F-023)
+  - [ ] The header shows one status for the chosen connection, replacing F-026's indicator: "Live" only when every collector job is ok and the live connection (F-026) is up; otherwise the most important problem: "Failing" (any job failing), "Late" (any late), "Reconnecting…" (the live connection is down; updates continue by polling), or "Not collected yet"; an icon and a word, never color alone; hovering or focusing it lists each job and collection with its state and last collection time
+  - [ ] The header shows the current date and time at its left (AdoPulse has no breadcrumb), in the viewer's time zone, updated each minute
+  - [ ] States, each with a test: no connection, loading, error (status unknown, shown as such, never as Live), and each status above; axe-clean in both themes; the user reviews it as the UI checkpoint
 - Evidence:
-- Notes: Refined and approved 2026-11-17 from the Ref/UIRef screenshots (the "Live" pill and clock in the header). When F-026 lands, "Live" also requires the live connection to be up.
+- Notes: Refined and approved 2026-11-17 from the Ref/UIRef screenshots (the "Live" pill and clock in the header). When F-026 lands, "Live" also requires the live connection to be up. Tightened with the user on 2026-11-24: one header status combining collector state and the live connection, the pages named, and the clock at the header's left.
 
 ## F-035: Collapsible icon-rail sidebar with count badges
 - Status: done
@@ -2241,6 +2282,17 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] The user reviews the tips' wording and placement as the UI checkpoint
 - Evidence:
 - Notes: Proposed 2026-11-24 by the user at the F-070 review ("add tooltips so that end users can get an overview of what it means"). A plain title attribute is not enough: keyboard and touch users never see it. Overview first, then the other pages.
+
+## F-073: Local lab server and seeding
+- Status: planned
+- Phase: 6
+- Depends on: F-064
+- Acceptance:
+  - [ ] Refine at start (ADR 0006): an install note for Azure DevOps Server 2022 Express on the user's machine (what to install, a self-hosted agent registered to it, a PAT with the scopes AdoPulse needs); an idempotent seeding tool outside the app (several collections, projects, Git repositories and pull requests, work items, test runs, YAML pipelines that run on the lab's agent, environments, a classic release pipeline, and some failures), reading the lab address from configuration and the PAT from an environment variable
+  - [ ] Refine at start: `./verify.sh --lab` runs the contract tests and the end-to-end checks against the lab, comparing its responses with the Learn fixtures; skipped with a clear message when no lab is configured; the normal gate stays mock-only; nothing targets any host but the configured lab; the PAT never reaches a log, a file, or a commit
+  - [ ] Refine at start: a validation checklist of every page, walked through by the user against the lab; each difference found becomes a mock fix with its fixture or an open question in docs/MOCK-ADO.md; a masked project-collections response captured for F-029
+- Evidence:
+- Notes: Proposed 2026-11-24 by the user to validate AdoPulse end to end against a real Azure DevOps Server 2022; ADR 0006 allows a local, disposable lab with synthetic data, used by hand and by an opt-in automated suite (the user asked for both). After F-064, so the lab also validates the IIS install.
 
 ## F-062: Azure DevOps Services support
 - Status: planned
