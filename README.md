@@ -59,7 +59,7 @@ Runs on Windows or Linux in any of these ways:
 
 | Option | Notes |
 |---|---|
-| **IIS** | Self-contained publish with web.config and Windows Integrated authentication |
+| **IIS** | Self-contained package with web.config and Windows Integrated authentication; see [docs/INSTALL-IIS.md](docs/INSTALL-IIS.md) |
 | **Container** | Non-root Linux image with a read-only filesystem, configured through environment variables |
 | **Reverse proxy** | Behind nginx or Apache |
 

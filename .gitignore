@@ -51,3 +51,6 @@ Ref/
 
 # Local API data in development (SQLite file, Data Protection keys)
 src/AdoPulse.Api/data/
+
+# Packages built by deploy/iis/package.sh (F-064)
+artifacts/

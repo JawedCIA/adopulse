@@ -12,7 +12,9 @@ namespace AdoPulse.Api.Tests.Security;
 public sealed class HealthAndEndpointTests : IDisposable
 {
     private static readonly string[] _stateChangingMethods = ["POST", "PUT", "PATCH", "DELETE"];
-    private static readonly string[] _anonymousRoutes = [HealthEndpoints.LivePath, HealthEndpoints.ReadyPath];
+    // The web app's fallback (F-064) serves only index.html, GET and HEAD, and is mapped only when the app is built.
+    private static readonly string[] _anonymousRoutes =
+        [HealthEndpoints.LivePath, HealthEndpoints.ReadyPath, AdoPulse.Api.Hosting.WebAppHosting.FallbackRoute];
 
     private readonly TestApi _api = new(testSignIn: false);
 

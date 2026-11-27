@@ -35,6 +35,8 @@ public static class DataProtectionRegistration
         }
 
         services.AddSingleton<SecretProtector>();
+        // First among this module's hosted services: stop at startup if the keys cannot protect (F-064).
+        services.AddHostedService<DataProtectionStartupCheck>();
         return services;
     }
 

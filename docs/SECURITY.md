@@ -29,6 +29,7 @@ AdoPulse holds credentials to Azure DevOps and shows data about pipelines, peopl
 - **Cloud and container:** OpenID Connect (Entra ID or any OIDC provider), later phase.
 - **Development only:** a local mode with a fixed dev user. The app refuses to start in this mode when the environment is not Development.
 - **Local accounts:** username and password with a session cookie (F-027), for installs outside a Windows domain.
+- The web app's files (F-064: scripts, styles, fonts, icons, and `index.html`, served from `wwwroot`) are served without sign-in: they hold no data, and the LocalAccounts sign-in page could not load otherwise. Only GET and HEAD reach them; every API call and hub still requires sign-in. Under IIS with anonymous authentication off, IIS asks for Windows sign-in before serving them anyway. Decision: docs/adr/0007-web-app-files-without-sign-in.md.
 - Health probes (`/health/live`, `/health/ready`) are anonymous. They answer GET and HEAD only, return just the status word, and are not rate-limited. In LocalAccounts mode `POST /api/auth/sign-in` is the one other anonymous endpoint; it is not mapped in other modes.
 
 How F-025 implements this (`src/AdoPulse.Api/Auth`):
@@ -75,6 +76,7 @@ Roles map from AD or OIDC groups in configuration. Every endpoint and hub method
 ### Secrets
 
 - Stored encrypted with ASP.NET Data Protection. Keys are persisted to the database or a protected folder and encrypted at rest (DPAPI on Windows, a certificate on Linux).
+  - F-064: at startup the app encrypts and decrypts a random value and stops if that fails (on IIS, usually an app pool without Load User Profile, which DPAPI needs). DPAPI keys are readable only by the identity that wrote them: a changed app pool identity means saved secrets must be re-entered, unless a certificate protects the keys (docs/INSTALL-IIS.md).
   - F-020: application name `AdoPulse`; keys in `DataProtection:KeysPath` (default `data/keys`). With `DataProtection:CertificatePath` (a PFX; optional `DataProtection:CertificatePassword` from an environment variable) the keys are encrypted with that certificate; otherwise DPAPI on Windows. Outside Development on other platforms, a missing certificate fails startup. Restrict the keys folder and the PFX to the app identity.
 - Write-only through the API: responses return `"hasSecret": true`, never the value.
 - Never logged. The Azure DevOps client (F-021) writes no logs and does not use IHttpClientFactory, so no HTTP logging sees its headers; its error messages are written by the client and never contain a secret, a header, or a response body. Log-capture tests (F-020, F-021, F-027) run sentinel tokens and passwords through every path and prove they never reach a log, a response, or the audit log.

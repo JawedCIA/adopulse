@@ -7,6 +7,7 @@ using AdoPulse.Api.Database;
 using AdoPulse.Api.Documentation;
 using AdoPulse.Api.Endpoints;
 using AdoPulse.Api.Health;
+using AdoPulse.Api.Hosting;
 using AdoPulse.Api.Insights;
 using AdoPulse.Api.Live;
 using AdoPulse.Api.Ops;
@@ -56,6 +57,7 @@ public static class ApiHost
             new AdoPulse.Api.Alerting.WebhookChannel(provider.GetRequiredService<AdoPulse.Api.Alerting.IAlertSecrets>(), TimeSpan.FromSeconds(10)));
         services.AddHostedService<AdoPulse.Api.Alerting.AlertingBackgroundService>();
         services.AddAdoPulseLive();
+        services.AddAdoPulseWebApp();
         services.AddScoped<PipelineQueries>();
         services.AddScoped<FailureQueries>();
         services.AddScoped<AdoPulse.Api.Insights.WorkItemQueries>();
@@ -106,6 +108,8 @@ public static class ApiHost
         app.UseSecurityHeaders(app.Environment);
         app.UseExceptionHandler();
         app.UseStatusCodePages();
+        // The web app's files (F-064): before authentication, as they hold no data and the sign-in page needs them.
+        app.UseAdoPulseWebApp();
         app.UseAuthentication();
         app.UseRateLimiter();
         app.UseAuthorization();
@@ -142,5 +146,7 @@ public static class ApiHost
             app.MapLocalAccountAuthEndpoints();
             app.MapUserEndpoints();
         }
+        // Last: app routes the endpoints above do not answer fall back to the web app (F-064).
+        app.MapAdoPulseWebApp();
     }
 }

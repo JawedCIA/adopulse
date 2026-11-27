@@ -89,7 +89,7 @@ docker compose up        full local stack against the mock (after F-003)
 - TLS certificate validation is never disabled. Internal CAs are trusted through configuration, not by bypassing validation.
 - Outbound HTTP goes only to hosts in a configured connection profile.
 - All SQL is parameterized. WIQL and OData queries are built with escaping helpers, never string concatenation of user input.
-- Every endpoint requires authentication and an explicit authorization policy. No anonymous endpoints except health probes and, in LocalAccounts mode only, `POST /api/auth/sign-in` (F-027).
+- Every endpoint requires authentication and an explicit authorization policy. No anonymous endpoints except health probes, the web app's files and its `index.html` fallback (no data, GET and HEAD only; ADR 0007), and, in LocalAccounts mode only, `POST /api/auth/sign-in` (F-027).
 - The frontend never stores tokens, never uses `dangerouslySetInnerHTML`, `eval`, or inline scripts.
 - Errors returned to clients are ProblemDetails without stack traces or internal details outside Development.
 

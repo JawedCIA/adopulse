@@ -2363,10 +2363,41 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
 - Notes: Deferred from F-022 on 2026-11-14 (user decision, option C).
 
-## F-064: Packaging for IIS, container, and reverse proxy
-- Status: planned
+## F-064: Packaging for IIS
+- Status: in-progress
 - Phase: 6
 - Acceptance:
-  - [ ] Refine at start: self-contained publish, IIS web.config, Docker images, nginx and Apache examples, install guide
-  - [ ] On a Windows host without DataProtection:CertificatePath, Data Protection keys are encrypted with DPAPI (moved from F-020), stay readable across restarts under the IIS app-pool identity, and the install guide says what happens when that identity changes
+  - [x] One site serves everything: the API serves the built web app from wwwroot, hashed assets cached long and index.html never cached; app routes (such as /agents) fall back to index.html, while /api, /hubs, /health, and /openapi never do; the static files (scripts, styles, icons; no data) are served without sign-in so the LocalAccounts sign-in page can load, every API call still requires it, and SECURITY.md says so
+  - [x] deploy/iis/package.sh, run in the dev container, builds artifacts/AdoPulse-iis-win-x64.zip: a self-contained win-x64 publish (no .NET install needed), the built web app, web.config, and a sample appsettings.Production.json without secrets; the full gate builds it and checks its contents (index.html and web.config present, no Development settings, no secrets)
+  - [x] web.config: the ASP.NET Core Module in process, WebSockets on (live updates), WebDAV removed (it blocks PUT and DELETE), stdout logging off by default with a documented switch; a test checks it
+  - [x] On a Windows host without DataProtection:CertificatePath, Data Protection keys are encrypted with DPAPI (moved from F-020) and stay readable across restarts under the IIS app-pool identity; at startup the app round-trips a test value through Data Protection and stops with a clear message if it fails (for example, the app pool does not load its user profile); the install guide says what happens when that identity changes (saved secrets must be re-entered unless a certificate is used)
+  - [x] docs/INSTALL-IIS.md, for an offline server: prerequisites (IIS with WebSocket Protocol and Windows Authentication, the ASP.NET Core 10 Hosting Bundle carried in); app pool (No Managed Code, AlwaysRunning, idle timeout 0, Load User Profile, preload); folder permissions for data; the https binding and certificate; Windows authentication on and anonymous off; role groups; `AdoPulse.Api.exe migrate`; the first connection with several collections; upgrade and rollback; backup (database and keys together); troubleshooting (500.30, 502.5, the stdout log)
+  - [ ] The user installs the package on their Windows Server 2022 over https with the guide and walks through the pages (manual evidence; the gate runs on Linux, so DPAPI under a real app pool is proven there)
 - Evidence:
+  - test: tests/AdoPulse.Api.Tests/Hosting/WebAppHostingTests.cs::App_routes_get_index_html_without_sign_in_and_never_cached
+  - test: tests/AdoPulse.Api.Tests/Hosting/WebAppHostingTests.cs::Hashed_assets_are_cached_for_a_year_and_other_files_are_revalidated
+  - test: tests/AdoPulse.Api.Tests/Hosting/WebAppHostingTests.cs::Reserved_paths_and_missing_files_never_fall_back_to_the_app
+  - test: tests/AdoPulse.Api.Tests/Hosting/WebAppHostingTests.cs::Api_calls_still_require_sign_in
+  - test: tests/AdoPulse.Api.Tests/Hosting/WebAppHostingTests.cs::The_app_answers_only_get_and_head
+  - test: tests/AdoPulse.Api.Tests/Hosting/WebAppHostingTests.cs::The_app_fallback_is_the_only_anonymous_endpoint_besides_the_health_probes
+  - test: tests/AdoPulse.Api.Tests/Hosting/WebAppHostingTests.cs::Without_a_built_app_nothing_is_served_or_mapped
+  - test: tests/AdoPulse.Architecture.Tests/IisPackageTests.cs::The_package_script_builds_with_the_shipped_files_and_checks_the_result
+  - test: tests/AdoPulse.Architecture.Tests/IisPackageTests.cs::Sample_production_settings_use_windows_sign_in_and_hold_no_secrets
+  - test: tests/AdoPulse.Architecture.Tests/IisPackageTests.cs::Web_config_runs_the_self_contained_app_in_process_with_stdout_logging_off
+  - test: tests/AdoPulse.Architecture.Tests/IisPackageTests.cs::Web_config_turns_websockets_on_and_removes_webdav
+  - test: tests/AdoPulse.Architecture.Tests/IisPackageTests.cs::Web_config_leaves_authentication_to_the_site
+  - test: tests/AdoPulse.Api.Tests/Connections/DataProtectionStartupCheckTests.cs::Startup_stops_with_a_clear_message_when_the_keys_cannot_protect
+  - test: tests/AdoPulse.Api.Tests/Connections/DataProtectionStartupCheckTests.cs::Startup_stops_when_a_value_does_not_come_back_unchanged
+  - test: tests/AdoPulse.Api.Tests/Connections/DataProtectionStartupCheckTests.cs::Working_keys_pass_the_check
+  - gate: verify.sh (full) step "IIS package" builds artifacts/AdoPulse-iis-win-x64.zip with deploy/iis/package.sh, checks it with deploy/iis/package-tool.cs (required files present; no Development settings, symbols, database, keys, or certificates), and scans it with gitleaks; passed 2026-11-24 (52 MB, 376 files)
+  - doc: docs/INSTALL-IIS.md, shipped in the package (the check requires it)
+- Notes: Refined and approved with the user on 2026-11-24, focused on IIS for their trial; the container image, nginx and Apache examples, forwarded headers, and the standalone collector as a Windows service moved to F-075. Earlier notes for this feature: recommend Kerberos over NTLM (F-021); an absolute database path and folder permissions for the SQLite file under IIS (F-019). No new packages. Built 2026-11-24. The static-files decision is ADR 0007 (AGENTS.md and the gate's anonymous rule name the fallback). The win-x64 restore added Windows sections to the NuGet lock files (SQLite's Windows native library, a Windows variant of System.DirectoryServices.Protocols), committed so the shipped packages are pinned. The package build turns off build-time OpenAPI generation (a win-x64 build cannot run on Linux; the document is generated by the normal build). DPAPI under a real app pool and the minimum PAT scopes are confirmed only on the user's server (criterion 6); the guide says so.
+
+## F-075: Packaging for containers and reverse proxies
+- Status: planned
+- Phase: 6
+- Depends on: F-064
+- Acceptance:
+  - [ ] Refine at start: a Linux image on the chiseled ASP.NET runtime (non-root, read-only filesystem, config through environment variables), nginx and Apache examples with WebSocket upgrade headers, ForwardedHeaders with explicit known proxies (so rate limiting sees the real client IP), the standalone collector as a Windows service (Microsoft.Extensions.Hosting.WindowsServices, needs approval) and a systemd unit, and an install guide for each
+- Evidence:
+- Notes: Split from F-064 on 2026-11-24 with the user, who needed IIS first for their trial.

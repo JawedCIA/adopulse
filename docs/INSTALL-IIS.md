@@ -1,0 +1,176 @@
+# Installing AdoPulse on IIS
+
+This guide installs AdoPulse as an IIS website on Windows Server 2022 (2019 and 2016 work the same way), with users signing in with their Windows accounts over https. It assumes the server has **no internet access**: everything it needs is carried in.
+
+The package is `AdoPulse-iis-win-x64.zip`. It is self-contained: the .NET runtime is inside, so the server needs no .NET install, only the IIS module that hosts it.
+
+## 1. What to carry in
+
+| Item | Where it comes from |
+|---|---|
+| `AdoPulse-iis-win-x64.zip` | Built with `deploy/iis/package.sh` (see the repository README), or from a release |
+| ASP.NET Core 10.0 Windows Hosting Bundle | Microsoft's .NET download page, "ASP.NET Core Runtime 10.0", "Hosting Bundle" (an `.exe`) |
+| A TLS certificate for the site's name | Your internal certificate authority, as a `.pfx` |
+
+Check the hash of each file against its source before you carry it in.
+
+## 2. Prepare the server
+
+Run in an elevated PowerShell:
+
+```powershell
+# IIS with the features AdoPulse needs: WebSockets (live updates) and Windows Authentication (sign-in).
+Install-WindowsFeature Web-Server, Web-WebSockets, Web-Windows-Auth, Web-Mgmt-Console
+
+# The hosting module. AdoPulse brings its own runtime, so the shared runtime can be left out.
+.\dotnet-hosting-10.0.x-win.exe /quiet OPT_NO_RUNTIME=1 OPT_NO_SHAREDFX=1
+net stop was /y
+net start w3svc
+```
+
+Install the Hosting Bundle **after** IIS. If IIS was added later, run the bundle again with `/repair`.
+
+**WebDAV:** if the WebDAV Publishing feature is installed, AdoPulse's `web.config` removes it for this site; WebDAV answers PUT and DELETE itself and would break saving settings.
+
+## 3. Unpack the site
+
+```powershell
+$site = 'C:\inetpub\AdoPulse'
+Expand-Archive .\AdoPulse-iis-win-x64.zip -DestinationPath $site
+```
+
+The folder holds `AdoPulse.Api.exe`, `web.config`, `appsettings.json`, `appsettings.Production.json`, the web app in `wwwroot`, and two empty folders: `data` (the database and the encryption keys) and `logs`.
+
+## 4. The app pool
+
+```powershell
+Import-Module WebAdministration
+New-WebAppPool -Name 'AdoPulse'
+$pool = 'IIS:\AppPools\AdoPulse'
+Set-ItemProperty $pool -Name managedRuntimeVersion -Value ''            # No Managed Code
+Set-ItemProperty $pool -Name startMode -Value 'AlwaysRunning'            # the collector runs in the site
+Set-ItemProperty $pool -Name processModel.idleTimeout -Value '00:00:00'  # never stop when idle
+Set-ItemProperty $pool -Name processModel.loadUserProfile -Value $true   # DPAPI needs the profile (section 7)
+Set-ItemProperty $pool -Name recycling.periodicRestart.time -Value '00:00:00'
+```
+
+Why these settings: the collector runs inside the website, so an idle or stopped app pool would stop collection. **Load User Profile must be on**: the keys that encrypt saved tokens are protected with DPAPI under the app pool's identity, which needs its profile. If it is off, AdoPulse stops at startup with a message saying so.
+
+The app pool runs as `IIS AppPool\AdoPulse` (a virtual account). To read Azure DevOps with the app's own Windows identity (`Integrated` connections), use a domain account or a gMSA instead and register its SPN; with a PAT or a Windows username and password, the virtual account is enough.
+
+## 5. Folder permissions
+
+The app pool identity reads the site and writes only `data` and `logs`:
+
+```powershell
+icacls $site /grant 'IIS AppPool\AdoPulse:(OI)(CI)RX'
+icacls "$site\data" /grant 'IIS AppPool\AdoPulse:(OI)(CI)M'
+icacls "$site\logs" /grant 'IIS AppPool\AdoPulse:(OI)(CI)M'
+# The keys and the database are secrets at rest: keep everyone else out of data.
+icacls "$site\data" /inheritance:r /grant:r 'IIS AppPool\AdoPulse:(OI)(CI)M' 'BUILTIN\Administrators:(OI)(CI)F' 'NT AUTHORITY\SYSTEM:(OI)(CI)F'
+```
+
+## 6. The website, https, and sign-in
+
+```powershell
+# The certificate for the site's name (for example adopulse.contoso.local).
+$cert = Import-PfxCertificate -FilePath .\adopulse.pfx -CertStoreLocation Cert:\LocalMachine\My -Password (Read-Host -AsSecureString 'PFX password')
+
+New-Website -Name 'AdoPulse' -PhysicalPath $site -ApplicationPool 'AdoPulse' -Port 443 -Ssl -HostHeader 'adopulse.contoso.local'
+(Get-WebBinding -Name 'AdoPulse' -Protocol https).AddSslCertificate($cert.Thumbprint, 'My')
+Set-ItemProperty 'IIS:\Sites\AdoPulse' -Name applicationDefaults.preloadEnabled -Value $true
+
+# Windows sign-in on, anonymous off.
+Set-WebConfigurationProperty -PSPath 'IIS:\' -Location 'AdoPulse' -Filter 'system.webServer/security/authentication/windowsAuthentication' -Name enabled -Value $true
+Set-WebConfigurationProperty -PSPath 'IIS:\' -Location 'AdoPulse' -Filter 'system.webServer/security/authentication/anonymousAuthentication' -Name enabled -Value $false
+```
+
+Serve AdoPulse over https only: do not add an http binding. AdoPulse sends HSTS over https.
+
+**Kerberos rather than NTLM:** browsers use Kerberos when the site's name has an SPN for the app pool's account (`setspn -S HTTP/adopulse.contoso.local <account>`) and the site is in the browser's Local intranet zone; otherwise they fall back to NTLM. Prefer Kerberos.
+
+The health probes (`/health/live`, `/health/ready`) sit behind Windows sign-in too with this setup; a load balancer that cannot sign in can probe the server's IIS instead.
+
+## 7. Settings
+
+Edit `appsettings.Production.json` in the site folder:
+
+```json
+{
+  "Auth": {
+    "Mode": "Negotiate",
+    "Roles": {
+      "Viewer": [ "CONTOSO\\AdoPulse-Viewers" ],
+      "Operator": [ "CONTOSO\\AdoPulse-Operators" ],
+      "Admin": [ "CONTOSO\\AdoPulse-Admins" ]
+    }
+  },
+  "ConnectionStrings": { "AdoPulse": "Data Source=data/adopulse.db" },
+  "DataProtection": { "KeysPath": "data/keys" }
+}
+```
+
+- **Roles** map Windows groups (as `DOMAIN\Group`, or SIDs) to AdoPulse's roles: Viewer sees the dashboards, Operator also acknowledges alerts, Admin also manages connections and settings. Someone in no mapped group gets no access. Escape the backslash in JSON (`\\`).
+- **Never put a token or password in this file.** Azure DevOps tokens are entered in the app and saved encrypted.
+- **Keys and DPAPI:** without `DataProtection:CertificatePath`, the encryption keys in `data\keys` are protected with DPAPI under the app pool's identity. Only that identity can read them. **If the identity changes** (a new app pool name, another account, a rebuilt server), the keys cannot be read: AdoPulse starts, but saved tokens cannot be decrypted, and each connection's token must be entered again. To move keys between identities or servers, protect them with a certificate instead (`DataProtection:CertificatePath` pointing to a `.pfx` readable only by the app pool, with its password in the `DataProtection__CertificatePassword` environment variable on the app pool, never in this file).
+
+## 8. Create the database
+
+Run from the site folder, so the database lands in `data`:
+
+```powershell
+cd $site
+$env:ASPNETCORE_ENVIRONMENT = 'Production'
+.\AdoPulse.Api.exe migrate
+icacls "$site\data" /grant 'IIS AppPool\AdoPulse:(OI)(CI)M' /T   # the new file belongs to the app pool too
+```
+
+`migrate` prints how many migrations it applied and exits. AdoPulse refuses to start while migrations are pending, saying so in the log.
+
+## 9. Start and check
+
+```powershell
+Start-WebAppPool 'AdoPulse'
+Start-Website 'AdoPulse'
+```
+
+Browse to `https://adopulse.contoso.local`. You sign in with your Windows account; the header shows your name.
+
+1. **Settings → Add connection** (Admins): the Azure DevOps Server URL without a collection (for example `https://tfs.contoso.local` or `https://tfs.contoso.local/tfs`), the collections separated by commas (`DefaultCollection, Projects2019, Archive`), API version 7.0, and a PAT or a Windows account. The PAT needs read access to the areas AdoPulse shows: Agent Pools, Analytics, Build, Code, Environment, Project and Team, Release, Test Management, and Work Items. The exact minimum set is still to be confirmed on a real server; a page whose data is not permitted says so, and adding that area's read scope fixes it.
+2. If the server's certificate comes from an internal CA, give the connection that CA's bundle; TLS validation is never turned off.
+3. **Test connection**, then save. Collection starts within a minute; the header's status turns to Live when every job is on time, and the Overview fills within a few minutes (its charts fill over the first hour).
+
+## 10. Upgrade and roll back
+
+```powershell
+# 1. Take the site offline: IIS serves this page and releases the files.
+Set-Content "$site\app_offline.htm" '<p>AdoPulse is being upgraded.</p>'
+# 2. Back up (section 11).
+# 3. Copy the new version over the site, keeping data, logs, and your settings.
+Expand-Archive .\AdoPulse-iis-win-x64-new.zip -DestinationPath C:\Temp\adopulse-new
+robocopy C:\Temp\adopulse-new $site /E /XD data logs /XF appsettings.Production.json
+# 4. Apply new migrations.
+cd $site; $env:ASPNETCORE_ENVIRONMENT = 'Production'; .\AdoPulse.Api.exe migrate
+# 5. Back online.
+Remove-Item "$site\app_offline.htm"
+```
+
+**Roll back** by restoring the backup of the whole site folder, `data` included: a newer database may not work with an older version.
+
+## 11. Back up
+
+Back up the `data` folder **as a whole**, with the app pool stopped or the site offline: `adopulse.db` and the `keys` folder belong together. Saved tokens in the database can only be read with those keys, under the same app pool identity (or the same certificate). Also keep `appsettings.Production.json`.
+
+## 12. Troubleshooting
+
+| What you see | What to check |
+|---|---|
+| **HTTP Error 500.30**, the app failed to start | The log (below). Common causes: pending migrations (run section 8); "Data Protection cannot encrypt" (Load User Profile off, or no Modify right on `data\keys`); an invalid setting, named in the message. |
+| **HTTP Error 502.5** or **500.0 ANCM** | The Hosting Bundle is missing or was installed before IIS: run it again with `/repair`, then `iisreset`. |
+| **HTTP Error 500.19** | A locked section in `web.config`: use the package's file unchanged; authentication is set on the site (section 6), not in `web.config`. |
+| **401** for everyone | Windows Authentication is off on the site, or the browser is not sending credentials (add the site to the Local intranet zone). |
+| **403** after sign-in | The user is in none of the groups in `Auth:Roles`. |
+| Saving a setting fails with 405 | WebDAV is answering PUT and DELETE: check that `web.config` is the package's. |
+| Live status never says Live | The WebSocket Protocol feature is missing (section 2); pages still refresh on their timers. |
+
+**Where the log is:** AdoPulse writes to the Windows Application event log (source `IIS AspNetCore Module V2` and the app's own entries). For a start failure, set `stdoutLogEnabled="true"` in `web.config`, recycle the app pool, read `logs\stdout_*.log`, then set it back to `false`: that log is not rotated.

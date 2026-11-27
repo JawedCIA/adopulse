@@ -178,11 +178,11 @@ How F-024 implements this:
 
 | Mode | How |
 |---|---|
-| IIS | Self-contained publish, ASP.NET Core Module in-process, WebSocket feature enabled, Windows auth on the site, AlwaysRunning settings above |
-| Container | Linux image on the chiseled ASP.NET runtime, non-root, read-only filesystem, config through environment variables |
-| nginx / Apache | Kestrel as a service, reverse proxy with WebSocket upgrade headers, ForwardedHeaders configured with explicit known proxies |
+| IIS | `deploy/iis/package.sh` builds `artifacts/AdoPulse-iis-win-x64.zip` (F-064): a self-contained win-x64 publish with the web app, `web.config` (ASP.NET Core Module in process, WebSockets on, WebDAV removed), and a sample `appsettings.Production.json`. Windows auth on the site, AlwaysRunning settings above. Install guide: [INSTALL-IIS.md](INSTALL-IIS.md). |
+| Container | Linux image on the chiseled ASP.NET runtime, non-root, read-only filesystem, config through environment variables (F-075) |
+| nginx / Apache | Kestrel as a service, reverse proxy with WebSocket upgrade headers, ForwardedHeaders configured with explicit known proxies (F-075) |
 
-In every mode the API serves the built SPA from `wwwroot`, so there is one artifact to deploy.
+In every mode the API serves the built SPA from `wwwroot`, so there is one artifact to deploy (`Hosting/WebAppHosting.cs`, F-064): hashed files under `/assets/` are cached for a year, everything else (index.html included) is revalidated; GET and HEAD on app routes fall back to `index.html`, while `/api`, `/hubs`, `/health`, `/openapi`, and paths naming a file never do. Without a built app (development, where Vite serves it) nothing is served or mapped. At startup the app round-trips a random value through Data Protection and stops with a clear message if the keys cannot protect (`Connections/DataProtectionStartupCheck.cs`).
 
 ## Azure DevOps endpoints used (Server 2022, api-version 7.0)
 

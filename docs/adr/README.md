@@ -10,3 +10,4 @@ One file per decision: `NNNN-short-title.md` with Status, Date, Context, Decisio
 | 0004 | License exceptions for the Inter font and build-time tools |
 | 0005 | SQLite only for now; SQL Server deferred pending a licensing review |
 | 0006 | A local lab Azure DevOps Server for validation, by hand and opt-in automated (amends 0002) |
+| 0007 | The web app's files are served without sign-in (no data; GET and HEAD only) |
