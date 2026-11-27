@@ -13,4 +13,9 @@
          so tests get the repository root from here instead of walking up from their binaries. -->
     <RepositoryRoot>$(MSBuildThisFileDirectory)</RepositoryRoot>
   </PropertyGroup>
+  <!-- The app ships as a self-contained win-x64 package (F-064), so the server projects declare that runtime: their
+       lock files then pin the Windows-specific packages, and a locked restore agrees with them on every machine. -->
+  <PropertyGroup Condition="$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\', '/').StartsWith('src/'))">
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+  </PropertyGroup>
 </Project>
