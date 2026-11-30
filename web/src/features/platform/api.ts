@@ -57,12 +57,16 @@ export type PlatformPoint = z.infer<typeof platformPointSchema>;
 export type PlatformHealth = z.infer<typeof platformHealthSchema>;
 
 /** Platform health (GET /api/platform/health) for the window. */
-export function usePlatformHealth(connectionId: string | undefined, window: PlatformWindow) {
+export function usePlatformHealth(connectionId: string | undefined, window: PlatformWindow, collection = '') {
   return useQuery({
-    queryKey: ['platform', 'health', connectionId, window],
+    queryKey: ['platform', 'health', connectionId, window, collection],
     queryFn: ({ signal }) =>
       apiRequest(
-        `/api/platform/health?${new URLSearchParams({ connectionId: connectionId ?? '', window }).toString()}`,
+        `/api/platform/health?${new URLSearchParams({
+          connectionId: connectionId ?? '',
+          window,
+          ...(collection === '' ? {} : { collection }),
+        }).toString()}`,
         { schema: platformHealthSchema, signal },
       ),
     enabled: connectionId !== undefined,

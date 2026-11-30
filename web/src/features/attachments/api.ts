@@ -64,7 +64,11 @@ export type AttachmentFilters = {
 };
 
 /** Recently attached files (GET /api/insights/attachments) for the window and filters. */
-export function useAttachments(connectionId: string | undefined, filters: AttachmentFilters) {
+export function useAttachments(
+  connectionId: string | undefined,
+  filters: AttachmentFilters,
+  collection = '',
+) {
   return useQuery({
     queryKey: [
       'insights',
@@ -74,9 +78,13 @@ export function useAttachments(connectionId: string | undefined, filters: Attach
       filters.project,
       filters.testCases,
       filters.mismatches,
+      collection,
     ],
     queryFn: ({ signal }) => {
       const search = new URLSearchParams({ connectionId: connectionId ?? '', window: filters.window });
+      if (collection !== '') {
+        search.set('collection', collection);
+      }
       if (filters.project !== '') {
         search.set('project', filters.project);
       }

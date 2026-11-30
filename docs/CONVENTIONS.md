@@ -108,6 +108,13 @@ A component test covers each of these states.
 - Tables: sortable, filterable, virtualized past a few hundred rows, sticky headers.
 - Deep links: filters and selected ranges live in the URL so a view can be shared.
 
+### Collection filter (F-077)
+
+- A page whose data is per collection puts `<CollectionFilter filter={useCollectionFilter()} />` in its `PageHeader` `actions`; its hooks take the choice as a trailing `collection` argument ('' for every collection), sent as `collection=` and appended to the query key (so the live refresh, which matches key prefixes, still finds it).
+- The choice belongs to its page and its address (`?collection=`); it is never shared between pages. The Overview has no filter: it is the whole-server view.
+- Pass `resets` with the address values that belong to one collection (project, definition, repository), so a new collection starts without them. A page that needs exactly one collection (Access) uses `allowAll={false}`.
+- Tables whose rows carry a collection add a `collection` column and hide it with `useShowCollectionColumn()`; the empty state before the first collection is `NotCollected`, which names the chosen collection.
+
 ### Help tips (F-071)
 
 - Explain a figure, chart, or check whose meaning is not obvious with `HelpTip` (`src/components/help-tip.tsx`) beside its title: an "i" button named "About <name>" that opens on hover, focus, and tap.

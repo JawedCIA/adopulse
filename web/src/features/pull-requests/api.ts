@@ -68,7 +68,11 @@ export type PullRequestsResponse = z.infer<typeof pullRequestsResponseSchema>;
 export type PullRequestFilters = { window: PullRequestWindow; project: string; repository: string };
 
 /** Pull request health (GET /api/insights/pull-requests) for the window and filters. */
-export function usePullRequests(connectionId: string | undefined, filters: PullRequestFilters) {
+export function usePullRequests(
+  connectionId: string | undefined,
+  filters: PullRequestFilters,
+  collection = '',
+) {
   return useQuery({
     queryKey: [
       'insights',
@@ -77,9 +81,13 @@ export function usePullRequests(connectionId: string | undefined, filters: PullR
       filters.window,
       filters.project,
       filters.repository,
+      collection,
     ],
     queryFn: ({ signal }) => {
       const search = new URLSearchParams({ connectionId: connectionId ?? '', window: filters.window });
+      if (collection !== '') {
+        search.set('collection', collection);
+      }
       if (filters.project !== '') {
         search.set('project', filters.project);
       }

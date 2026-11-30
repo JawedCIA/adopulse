@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -43,6 +44,7 @@ export function UsagePage() {
   const user = useCurrentUser();
   const admin = isAdmin(user.data);
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [windowValue, setWindow] = useSearchValue('window');
   const [project, setProject] = useSearchValue('project');
   // Only values the endpoint accepts reach it: anything else in the address falls back to the default.
@@ -50,11 +52,15 @@ export function UsagePage() {
     ? (windowValue as UsageWindow)
     : '7d';
   const filters = { window, project };
-  const usage = useUsage(current?.id, filters);
+  const usage = useUsage(current?.id, filters, collectionFilter.collection);
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project']} />}
+      />
       {render()}
     </div>
   );
@@ -126,9 +132,9 @@ function Board({ data, connectionId, filters, admin, onWindow, onProject }: Boar
     <div className="flex min-w-0 flex-col gap-6">
       <StaleBanner freshness={data.freshness} />
       {neverCollected ? (
-        <EmptyState icon={Users} title="Not collected yet">
+        <NotCollected icon={Users}>
           <p>The collector reads who was active every 15 minutes. Usage appears here after its first run.</p>
-        </EmptyState>
+        </NotCollected>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-4">
@@ -366,7 +372,8 @@ function KindsCard({ data }: { data: UsageResponse }) {
 }
 
 function PeopleCard({ connectionId, filters }: { connectionId: string; filters: UsageFilters }) {
-  const people = useUsagePeople(connectionId, filters);
+  const { collection } = useCollectionFilter();
+  const people = useUsagePeople(connectionId, filters, collection);
   return (
     <GlassCard className="min-w-0">
       <section aria-labelledby="people" className="flex min-w-0 flex-col gap-4 p-6">

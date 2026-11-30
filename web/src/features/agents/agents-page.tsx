@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
@@ -26,11 +27,12 @@ const summary = 'Agent health across every pool.';
 export function AgentsPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
-  const pools = usePools(current?.id);
+  const collectionFilter = useCollectionFilter();
+  const pools = usePools(current?.id, collectionFilter.collection || undefined);
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader title={title} summary={summary} actions={<CollectionFilter filter={collectionFilter} />} />
       {render()}
     </div>
   );
@@ -79,12 +81,12 @@ function Board({ connectionId, data }: { connectionId: string; data: PoolsRespon
       <StaleBanner freshness={data.freshness} />
       {data.pools.length === 0 ? (
         neverCollected ? (
-          <EmptyState icon={Server} title="Not collected yet">
+          <NotCollected icon={Server}>
             <p>
               The collector gathers this connection&apos;s agents every 30 seconds. They appear here after its
               first run.
             </p>
-          </EmptyState>
+          </NotCollected>
         ) : (
           <EmptyState icon={Server} title="No agent pools">
             <p>This connection has no agent pools.</p>
@@ -100,7 +102,8 @@ function Board({ connectionId, data }: { connectionId: string; data: PoolsRespon
 /** Pool chips, the chosen pools' capacity, and their agents (F-036). */
 function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsResponse }) {
   const { selected, pool, missing, choose } = usePoolChoice(data.pools);
-  const all = useAllAgents(connectionId);
+  const { collection } = useCollectionFilter();
+  const all = useAllAgents(connectionId, collection);
   const baselines = useMemo(
     () => Object.fromEntries(data.pools.map((candidate) => [poolKey(candidate), candidate.baselineVersion])),
     [data.pools],

@@ -12,6 +12,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -53,17 +54,22 @@ export function TrendsPage() {
   const user = useCurrentUser();
   const admin = isAdmin(user.data);
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [windowValue, setWindow] = useSearchValue('window');
   const [project, setProject] = useSearchValue('project');
   const window: DoraWindow = (doraWindows as readonly string[]).includes(windowValue)
     ? (windowValue as DoraWindow)
     : '30d';
-  const dora = useDora(current?.id, window, project);
-  const trends = useTrends(current?.id, project);
+  const dora = useDora(current?.id, window, project, collectionFilter.collection);
+  const trends = useTrends(current?.id, project, collectionFilter.collection);
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project']} />}
+      />
       {render()}
     </div>
   );
@@ -106,11 +112,11 @@ export function TrendsPage() {
       <div className="flex min-w-0 flex-col gap-6">
         <StaleBanner freshness={data.freshness} />
         {data.freshness.every((freshness) => freshness.asOf === null) ? (
-          <EmptyState icon={TrendingUp} title="Not collected yet">
+          <NotCollected icon={TrendingUp}>
             <p>
               The collector reads finished pipeline runs every minute. Trends appear here after its first run.
             </p>
-          </EmptyState>
+          </NotCollected>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-4">

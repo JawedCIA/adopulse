@@ -4472,7 +4472,8 @@
       "ConnectionSummary": {
         "required": [
           "id",
-          "name"
+          "name",
+          "collections"
         ],
         "type": "object",
         "properties": {
@@ -4482,6 +4483,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

@@ -70,11 +70,22 @@ export type TestsResponse = z.infer<typeof testsResponseSchema>;
 export type TestFilters = { window: TestWindow; project: string; definition: string };
 
 /** Test pass rates and flaky tests (GET /api/insights/tests) for the window and filters. */
-export function useTests(connectionId: string | undefined, filters: TestFilters) {
+export function useTests(connectionId: string | undefined, filters: TestFilters, collection = '') {
   return useQuery({
-    queryKey: ['insights', 'tests', connectionId, filters.window, filters.project, filters.definition],
+    queryKey: [
+      'insights',
+      'tests',
+      connectionId,
+      filters.window,
+      filters.project,
+      filters.definition,
+      collection,
+    ],
     queryFn: ({ signal }) => {
       const search = new URLSearchParams({ connectionId: connectionId ?? '', window: filters.window });
+      if (collection !== '') {
+        search.set('collection', collection);
+      }
       if (filters.project !== '') {
         search.set('project', filters.project);
       }

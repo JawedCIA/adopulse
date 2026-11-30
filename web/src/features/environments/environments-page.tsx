@@ -5,6 +5,7 @@ import { ApiError } from '@/lib/api-client';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -52,7 +53,8 @@ export function EnvironmentsPage() {
   const [windowValue, setWindow] = useSearchValue('window');
   const [project, setProject] = useSearchValue('project');
   const [environment, setEnvironment] = useSearchValue('environment');
-  const [collection, setCollection] = useSearchValue('collection');
+  const collectionFilter = useCollectionFilter();
+  const { collection } = collectionFilter;
   const [kindValue, setKind] = useSearchValue('kind');
   const [tierValue, setTier] = useSearchValue('tier');
   const [viewValue, setView] = useSearchValue('view');
@@ -68,7 +70,11 @@ export function EnvironmentsPage() {
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project']} />}
+      />
       {render()}
     </div>
   );
@@ -122,12 +128,12 @@ export function EnvironmentsPage() {
               </p>
             </EmptyState>
           ) : (
-            <EmptyState icon={Layers} title="Not collected yet">
+            <NotCollected icon={Layers}>
               <p>
                 The collector reads environments and their deployments every 15 minutes. They appear here
                 after its first run.
               </p>
-            </EmptyState>
+            </NotCollected>
           )}
         </div>
       );
@@ -193,18 +199,6 @@ export function EnvironmentsPage() {
               </button>
             ))}
           </div>
-          {data.collections.length > 1 ? (
-            <Filter
-              label="Collection"
-              value={collection}
-              all="All collections"
-              options={data.collections}
-              onChange={(value) => {
-                // Projects belong to a collection: a new collection starts without a project.
-                setCollection(value, { project: '' });
-              }}
-            />
-          ) : null}
           <Filter
             label="Project"
             value={project}

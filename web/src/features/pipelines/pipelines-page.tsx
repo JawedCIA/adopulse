@@ -3,6 +3,7 @@ import { useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
@@ -30,12 +31,17 @@ const summary = 'Pipeline runs in progress.';
 export function PipelinesPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [project, setProject] = useSearchValue('project');
-  const runs = useRunningPipelines(current?.id, project);
+  const runs = useRunningPipelines(current?.id, project, collectionFilter.collection);
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project']} />}
+      />
       {render()}
     </div>
   );
@@ -103,12 +109,12 @@ function Board({
       <FreshnessNote freshness={data.freshness} />
       <StaleBanner freshness={data.freshness} />
       {neverCollected ? (
-        <EmptyState icon={Workflow} title="Not collected yet">
+        <NotCollected icon={Workflow}>
           <p>
             The collector reads this connection&apos;s builds every minute. Running pipelines appear here
             after its first run.
           </p>
-        </EmptyState>
+        </NotCollected>
       ) : (
         <>
           <label className="flex items-center gap-2 self-start text-sm">

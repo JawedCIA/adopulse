@@ -13,6 +13,12 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import {
+  CollectionFilter,
+  NotCollected,
+  useCollectionFilter,
+  useShowCollectionColumn,
+} from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -57,6 +63,7 @@ const formatDays = (days: number | null) =>
 export function PullRequestsPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [windowValue, setWindow] = useSearchValue('window');
   const [project, setProject] = useSearchValue('project');
   const [repository, setRepository] = useSearchValue('repository');
@@ -64,11 +71,19 @@ export function PullRequestsPage() {
   const window: PullRequestWindow = (pullRequestWindows as readonly string[]).includes(windowValue)
     ? (windowValue as PullRequestWindow)
     : '7d';
-  const pullRequests = usePullRequests(current?.id, { window, project, repository });
+  const pullRequests = usePullRequests(
+    current?.id,
+    { window, project, repository },
+    collectionFilter.collection,
+  );
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project', 'repository']} />}
+      />
       {render()}
     </div>
   );
@@ -156,12 +171,12 @@ function Board({ data, window, project, repository, onWindow, onProject, onRepos
     <div className="flex min-w-0 flex-col gap-6">
       <StaleBanner freshness={data.freshness} />
       {neverCollected ? (
-        <EmptyState icon={GitPullRequest} title="Not collected yet">
+        <NotCollected icon={GitPullRequest}>
           <p>
             The collector reads this connection&apos;s pull requests every 5 minutes. They appear here after
             its first run.
           </p>
-        </EmptyState>
+        </NotCollected>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-4">
@@ -493,6 +508,7 @@ const oldestColumns: ColumnDef<OpenPullRequest>[] = [
     ),
   },
   { id: 'review', header: 'Review', cell: ({ row }) => <ReviewState pr={row.original} /> },
+  { id: 'collection', accessorKey: 'collection', header: 'Collection' },
 ];
 
 function OldestCard({ pullRequests }: { pullRequests: OpenPullRequest[] }) {
@@ -539,6 +555,7 @@ const repositoryColumns: ColumnDef<RepositoryPullRequests>[] = [
     header: 'Median time to complete',
     cell: ({ row }) => formatHours(row.original.medianHoursToComplete),
   },
+  { id: 'collection', accessorKey: 'collection', header: 'Collection' },
 ];
 
 function RepositoriesCard({ repositories }: { repositories: RepositoryPullRequests[] }) {
@@ -570,9 +587,17 @@ function DataTable<T>({
   caption: string;
   rowId: (row: T) => string;
 }) {
+  // The Collection column only when the page shows several collections (F-077).
+  const showCollection = useShowCollectionColumn();
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel(), getRowId: rowId });
+  const table = useReactTable({
+    data: rows,
+    columns,
+    state: { columnVisibility: { collection: showCollection } },
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: rowId,
+  });
   return (
     <div className="min-w-0 overflow-x-auto">
       <table className="w-full text-left text-sm">

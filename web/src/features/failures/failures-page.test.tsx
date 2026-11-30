@@ -328,6 +328,27 @@ describe('failures page', () => {
     expect(note).toHaveAttribute('data-freshness', 'late');
   });
 
+  it('adds a Collection column while it shows several collections, and drops it for one (F-077)', async () => {
+    failures(response({ runs: [run(41), run(40, { collection: 'Archive' })] }));
+    server.use(
+      http.get('*/api/connections', () =>
+        HttpResponse.json([
+          { id: connectionId, name: 'Prod ADO', collections: ['DefaultCollection', 'Archive'] },
+        ]),
+      ),
+    );
+    const all = renderApp('/failures');
+
+    const table = await screen.findByRole('table', { name: 'Failed runs, newest first' });
+    expect(within(table).getByRole('columnheader', { name: 'Collection' })).toBeInTheDocument();
+    expect(within(table).getByRole('cell', { name: 'Archive' })).toBeInTheDocument();
+    all.unmount();
+
+    renderApp('/failures?collection=Archive');
+    const one = await screen.findByRole('table', { name: 'Failed runs, newest first' });
+    expect(within(one).queryByRole('columnheader', { name: 'Collection' })).toBeNull();
+  });
+
   it('warns when the data is stale and still shows it', async () => {
     failures(response({ freshness: [fresh('late', minutesAgo(40))] }));
     renderApp('/failures');

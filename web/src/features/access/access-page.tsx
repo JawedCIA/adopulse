@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -53,7 +54,9 @@ export function AccessPage() {
   const admin = isAdmin(user.data);
   const { connections, current } = useSelectedConnection();
   const [tab, setTab] = useSearchValue('tab');
-  const [collectionValue, setCollection] = useSearchValue('collection');
+  // Permissions exist per collection, so Access looks at exactly one: the chosen one, or the connection's first.
+  const collectionFilter = useCollectionFilter();
+  const collectionValue = collectionFilter.collection;
   const pickers = useAccessProjects(admin ? current?.id : undefined, collectionValue);
   // Nothing else is asked until the collection is known: from the list, or, if the list failed, the address
   // (empty means the connection's first collection).
@@ -61,7 +64,20 @@ export function AccessPage() {
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={
+          admin ? (
+            // A new collection starts afresh: its own projects and people.
+            <CollectionFilter
+              filter={collectionFilter}
+              allowAll={false}
+              resets={['project', 'search', 'id']}
+            />
+          ) : undefined
+        }
+      />
       {render()}
     </div>
   );
@@ -97,23 +113,6 @@ export function AccessPage() {
     const person = tab === 'person';
     return (
       <div className="flex min-w-0 flex-col gap-6">
-        <label className="flex w-fit flex-col gap-1 text-sm">
-          <span>Collection</span>
-          <select
-            value={collection ?? ''}
-            onChange={(event) => {
-              // A new collection starts afresh: its own projects and people.
-              setCollection(event.target.value, { project: '', search: '', id: '' });
-            }}
-            className="h-9 min-w-64 rounded-md border border-control-border bg-surface px-2 text-sm"
-          >
-            {(pickers.data?.collections ?? (collection ? [collection] : [])).map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
         <div
           role="tablist"
           aria-label="Look at access"

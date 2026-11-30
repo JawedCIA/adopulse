@@ -105,11 +105,14 @@ export function usePools(connectionId: string | undefined, collection?: string) 
 }
 
 /** Every agent with its pool (GET /api/ops/agents, F-036): one request however many pools there are. */
-export function useAllAgents(connectionId: string | undefined) {
+export function useAllAgents(connectionId: string | undefined, collection = '') {
   return useQuery({
-    queryKey: ['ops', 'all-agents', connectionId],
+    queryKey: ['ops', 'all-agents', connectionId, collection],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/ops/agents?${query({ connectionId })}`, { schema: allAgentsResponseSchema, signal }),
+      apiRequest(`/api/ops/agents?${query({ connectionId, collection: collection || undefined })}`, {
+        schema: allAgentsResponseSchema,
+        signal,
+      }),
     enabled: connectionId !== undefined,
     refetchInterval: 15_000,
     staleTime: 10_000,

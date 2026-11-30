@@ -11,6 +11,7 @@ import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -40,12 +41,17 @@ const number = new Intl.NumberFormat();
 export function WorkItemsPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [project, setProject] = useSearchValue('project');
-  const counts = useWorkItems(current?.id, project);
+  const counts = useWorkItems(current?.id, project, collectionFilter.collection);
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project']} />}
+      />
       {render()}
     </div>
   );
@@ -107,12 +113,12 @@ function Board({
     <div className="flex min-w-0 flex-col gap-6">
       <StaleBanner freshness={data.freshness} />
       {neverCollected ? (
-        <EmptyState icon={ClipboardList} title="Not collected yet">
+        <NotCollected icon={ClipboardList}>
           <p>
             The collector counts this connection&apos;s work items every 15 minutes. They appear here after
             its first run.
           </p>
-        </EmptyState>
+        </NotCollected>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">

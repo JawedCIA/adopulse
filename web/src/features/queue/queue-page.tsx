@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -51,11 +52,12 @@ const sliceText: Record<number, string> = {
 export function QueuePage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
-  const queue = useQueue(current?.id);
+  const collectionFilter = useCollectionFilter();
+  const queue = useQueue(current?.id, collectionFilter.collection);
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader title={title} summary={summary} actions={<CollectionFilter filter={collectionFilter} />} />
       {render()}
     </div>
   );
@@ -100,7 +102,8 @@ function Board({ connectionId, data }: { connectionId: string; data: QueueRespon
   const several = data.freshness.length > 1;
   const { selected, pool, missing, choose } = usePoolChoice(data.pools);
   // Offline agents per pool, for the chips' warning marks; shared with the Agents page's query.
-  const agentPools = usePools(connectionId);
+  const { collection } = useCollectionFilter();
+  const agentPools = usePools(connectionId, collection || undefined);
   const offline = new Map(
     (agentPools.data?.pools ?? []).map((candidate) => [poolKey(candidate), candidate.offline]),
   );
@@ -111,12 +114,12 @@ function Board({ connectionId, data }: { connectionId: string; data: QueueRespon
       <StaleBanner freshness={data.freshness} />
       {data.pools.length === 0 ? (
         neverCollected ? (
-          <EmptyState icon={ListOrdered} title="Not collected yet">
+          <NotCollected icon={ListOrdered}>
             <p>
               The collector reads this connection&apos;s queue every 30 seconds. It appears here after its
               first run.
             </p>
-          </EmptyState>
+          </NotCollected>
         ) : (
           <EmptyState icon={ListOrdered} title="No agent pools">
             <p>This connection has no agent pools.</p>
@@ -197,7 +200,7 @@ function PoolCard({ pool, showCollection }: { pool: PoolQueue; showCollection: b
 function Waits({ connectionId, pool }: { connectionId: string; pool: PoolQueue | undefined }) {
   const [range, setRange] = useState<WaitRange>('24h');
   const [asTable, setAsTable] = useState(false);
-  const waits = useQueueWaits(connectionId, range, pool);
+  const waits = useQueueWaits(connectionId, range, pool, useCollectionFilter().collection);
 
   return (
     <GlassCard>

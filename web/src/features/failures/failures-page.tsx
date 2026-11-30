@@ -4,6 +4,12 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import {
+  CollectionFilter,
+  NotCollected,
+  useCollectionFilter,
+  useShowCollectionColumn,
+} from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -44,6 +50,7 @@ const LONG_MESSAGE = 140;
 export function FailuresPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [windowValue, setWindow] = useSearchValue('window');
   const [project, setProject] = useSearchValue('project');
   const [definitionValue, setDefinition] = useSearchValue('definition');
@@ -52,11 +59,15 @@ export function FailuresPage() {
     ? (windowValue as FailureWindow)
     : '24h';
   const definition = /^\d+$/.test(definitionValue) ? definitionValue : '';
-  const runs = useFailedRuns(current?.id, { window, project, definition });
+  const runs = useFailedRuns(current?.id, { window, project, definition }, collectionFilter.collection);
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project', 'definition']} />}
+      />
       {render()}
     </div>
   );
@@ -160,12 +171,12 @@ function Board({
       <FreshnessNote freshness={data.freshness} />
       <StaleBanner freshness={data.freshness} />
       {neverCollected ? (
-        <EmptyState icon={Workflow} title="Not collected yet">
+        <NotCollected icon={Workflow}>
           <p>
             The collector reads this connection&apos;s builds every minute. Failed runs appear here after its
             first run.
           </p>
-        </EmptyState>
+        </NotCollected>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-4">
@@ -436,14 +447,18 @@ const columns: ColumnDef<FailedRun>[] = [
   },
   { id: 'where', header: 'Failed at', cell: ({ row }) => <FailedAt run={row.original} /> },
   { id: 'error', header: 'Error', cell: ({ row }) => <ErrorMessage run={row.original} /> },
+  { id: 'collection', accessorKey: 'collection', header: 'Collection' },
 ];
 
 function FailedRunTable({ runs }: { runs: FailedRun[] }) {
+  // The Collection column only when the page shows several collections (F-077).
+  const showCollection = useShowCollectionColumn();
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: runs,
     columns,
+    state: { columnVisibility: { collection: showCollection } },
     getCoreRowModel: getCoreRowModel(),
     getRowId: (run) => `${run.collection}/${String(run.buildId)}`,
   });

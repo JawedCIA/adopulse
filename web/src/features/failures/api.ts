@@ -66,12 +66,23 @@ export type FailureFilters = { window: FailureWindow; project: string; definitio
  * Failed runs (GET /api/ops/runs/failed) for the window and filters, a page at a time: the first page carries
  * the summary and the filter choices, and "Load more" follows each page's cursor.
  */
-export function useFailedRuns(connectionId: string | undefined, filters: FailureFilters) {
+export function useFailedRuns(connectionId: string | undefined, filters: FailureFilters, collection = '') {
   return useInfiniteQuery({
-    queryKey: ['ops', 'failed-runs', connectionId, filters.window, filters.project, filters.definition],
+    queryKey: [
+      'ops',
+      'failed-runs',
+      connectionId,
+      filters.window,
+      filters.project,
+      filters.definition,
+      collection,
+    ],
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
       const search = new URLSearchParams({ connectionId: connectionId ?? '', window: filters.window });
+      if (collection !== '') {
+        search.set('collection', collection);
+      }
       if (filters.project !== '') {
         search.set('project', filters.project);
       }

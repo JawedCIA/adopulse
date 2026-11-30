@@ -47,11 +47,14 @@ export type ProjectWorkItems = z.infer<typeof projectWorkItemsSchema>;
 export type WorkItemsResponse = z.infer<typeof workItemsResponseSchema>;
 
 /** Work item counts (GET /api/insights/work-items), for all projects or one. */
-export function useWorkItems(connectionId: string | undefined, project: string) {
+export function useWorkItems(connectionId: string | undefined, project: string, collection = '') {
   return useQuery({
-    queryKey: ['insights', 'work-items', connectionId, project],
+    queryKey: ['insights', 'work-items', connectionId, project, collection],
     queryFn: ({ signal }) => {
       const search = new URLSearchParams({ connectionId: connectionId ?? '' });
+      if (collection !== '') {
+        search.set('collection', collection);
+      }
       if (project !== '') {
         search.set('project', project);
       }

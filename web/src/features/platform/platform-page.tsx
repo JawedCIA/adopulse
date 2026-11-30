@@ -13,6 +13,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -88,16 +89,17 @@ const probeLabel: Record<string, string> = {
 export function PlatformPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [windowValue, setWindow] = useSearchValue('window');
   // Only values the endpoint accepts reach it: anything else in the address falls back to the default.
   const window: PlatformWindow = (platformWindows as readonly string[]).includes(windowValue)
     ? (windowValue as PlatformWindow)
     : '24h';
-  const health = usePlatformHealth(current?.id, window);
+  const health = usePlatformHealth(current?.id, window, collectionFilter.collection);
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader title={title} summary={summary} actions={<CollectionFilter filter={collectionFilter} />} />
       {render()}
     </div>
   );
@@ -162,12 +164,12 @@ function Board({
       <FreshnessNote freshness={data.freshness} />
       <StaleBanner freshness={data.freshness} />
       {neverChecked ? (
-        <EmptyState icon={Activity} title="Not checked yet">
+        <NotCollected icon={Activity} verb="checked">
           <p>
             The collector checks this connection every minute once it has passed Test connection. Results
             appear here after its first check.
           </p>
-        </EmptyState>
+        </NotCollected>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-4">

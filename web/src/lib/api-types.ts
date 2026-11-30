@@ -1816,6 +1816,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            collections: string[];
         };
         ConnectionTestResponse: {
             succeeded: boolean;

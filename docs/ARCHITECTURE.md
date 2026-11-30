@@ -239,7 +239,7 @@ Before using any endpoint not in this table, add it here and to docs/MOCK-ADO.md
 | `GET /api/ops/queue?connectionId=&collection=` | Viewer; per pool, jobs queued and running from the latest queue snapshot, the oldest queued time and the longest wait at that snapshot, with freshness per collection (the queue job's state); ETag and compression | F-031 |
 | `GET /api/ops/queue/waits?connectionId=&collection=&range=&poolId=` | Viewer; job waits per time slice with the job count and p50 and p95 (nearest rank; null for an empty slice), plus totals over the range. `range` is `1h`, `6h`, `24h` (default), or `7d`, with 5-minute, 15-minute, 1-hour, or 6-hour slices aligned to the UTC clock; the window ends with the slice that holds now. Any other range is a 400 field error. `poolId` needs `collection` when the connection has several; ETag and compression | F-031 |
 | `GET /openapi/v1.json` | Development only, signed-in users | F-024 |
-| `GET /api/connections` (id and name) | Viewer | F-020 |
+| `GET /api/connections` (id, name, and collection names; never the URL, auth, or secrets) | Viewer | F-020, F-077 |
 | `GET /api/admin/connections`, `GET /api/admin/connections/{id}` | Admin | F-020 |
 | `POST /api/admin/connections`, `PUT /api/admin/connections/{id}`, `DELETE /api/admin/connections/{id}?version=` | Admin, antiforgery header; body at most 64 KB (413 beyond); updates and deletes need the loaded `version` (409 when stale) | F-020 |
 | `POST /api/admin/connections/{id}/test` | Admin, antiforgery header, own rate limit per user; runs the capability probe and saves the result; a failed probe is a 200 whose body says why | F-021 |

@@ -40,11 +40,14 @@ export type RunningPipeline = z.infer<typeof runningPipelineSchema>;
 export type RunningPipelinesResponse = z.infer<typeof runningPipelinesResponseSchema>;
 
 /** Pipeline runs in progress (GET /api/ops/runs/running), for all projects or one. */
-export function useRunningPipelines(connectionId: string | undefined, project: string) {
+export function useRunningPipelines(connectionId: string | undefined, project: string, collection = '') {
   return useQuery({
-    queryKey: ['ops', 'running-pipelines', connectionId, project],
+    queryKey: ['ops', 'running-pipelines', connectionId, project, collection],
     queryFn: ({ signal }) => {
       const search = new URLSearchParams({ connectionId: connectionId ?? '' });
+      if (collection !== '') {
+        search.set('collection', collection);
+      }
       if (project !== '') {
         search.set('project', project);
       }

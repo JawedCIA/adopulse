@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { Fragment, useId, useMemo, useState } from 'react';
 
+import { useShowCollectionColumn } from '@/components/collection-filter';
 import { Button } from '@/components/ui/button';
 import { formatWait } from '@/features/queue/format';
 import { inputClass } from '@/features/settings/form-field';
@@ -177,6 +178,7 @@ function columnsFor(elapsedOf: (run: RunningPipeline) => number | null, arrived:
         </a>
       ),
     }),
+    column.accessor('collection', { id: 'collection', header: 'Collection' }),
   ];
 }
 
@@ -204,12 +206,14 @@ export function RunTable({ runs, elapsedOf, arrived, grouped, onGrouped }: RunTa
   const columnFilters = useMemo(() => [{ id: 'pipeline', value: filter }], [filter]);
   const columns = useMemo(() => columnsFor(elapsedOf, arrived), [elapsedOf, arrived]);
 
+  // The Collection column only when the page shows several collections (F-077).
+  const showCollection = useShowCollectionColumn();
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: runs,
     columns,
-    state: { sorting, columnFilters, pagination },
+    state: { sorting, columnFilters, pagination, columnVisibility: { collection: showCollection } },
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),

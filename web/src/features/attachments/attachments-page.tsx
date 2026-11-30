@@ -12,6 +12,12 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import {
+  CollectionFilter,
+  NotCollected,
+  useCollectionFilter,
+  useShowCollectionColumn,
+} from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -51,6 +57,7 @@ const number = new Intl.NumberFormat();
 export function AttachmentsPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [windowValue, setWindow] = useSearchValue('window');
   const [project, setProject] = useSearchValue('project');
   const [testCasesValue, setTestCases] = useSearchValue('testCases');
@@ -61,11 +68,19 @@ export function AttachmentsPage() {
     : '7d';
   const testCases = testCasesValue === 'true';
   const mismatches = mismatchesValue === 'true';
-  const attachments = useAttachments(current?.id, { window, project, testCases, mismatches });
+  const attachments = useAttachments(
+    current?.id,
+    { window, project, testCases, mismatches },
+    collectionFilter.collection,
+  );
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project']} />}
+      />
       {render()}
     </div>
   );
@@ -157,12 +172,12 @@ function Board({
     <div className="flex min-w-0 flex-col gap-6">
       <StaleBanner freshness={data.freshness} />
       {neverCollected ? (
-        <EmptyState icon={Paperclip} title="Not collected yet">
+        <NotCollected icon={Paperclip}>
           <p>
             The collector reads this connection&apos;s attachments every 15 minutes. They appear here after
             its first run.
           </p>
-        </EmptyState>
+        </NotCollected>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-4">
@@ -479,6 +494,7 @@ const recentColumns: ColumnDef<RecentAttachments>[] = [
       </time>
     ),
   },
+  { id: 'collection', accessorKey: 'collection', header: 'Collection' },
 ];
 
 /** A file name (as text), its real type, and, when the name does not fit the content, a warning with the reason. */
@@ -517,11 +533,14 @@ function FileLine({ file }: { file: AttachedFile }) {
 }
 
 function RecentCard({ items }: { items: RecentAttachments[] }) {
+  // The Collection column only when the page shows several collections (F-077).
+  const showCollection = useShowCollectionColumn();
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: items,
     columns: recentColumns,
+    state: { columnVisibility: { collection: showCollection } },
     getCoreRowModel: getCoreRowModel(),
     getRowId: (item) => `${item.collection}/${String(item.workItemId)}`,
   });

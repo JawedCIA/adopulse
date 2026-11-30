@@ -48,8 +48,11 @@ export type UsagePeople = z.infer<typeof usagePeopleSchema>;
 
 export type UsageFilters = { window: UsageWindow; project: string };
 
-function search(connectionId: string | undefined, filters: UsageFilters) {
+function search(connectionId: string | undefined, filters: UsageFilters, collection: string) {
   const query = new URLSearchParams({ connectionId: connectionId ?? '', window: filters.window });
+  if (collection !== '') {
+    query.set('collection', collection);
+  }
   if (filters.project !== '') {
     query.set('project', filters.project);
   }
@@ -57,11 +60,11 @@ function search(connectionId: string | undefined, filters: UsageFilters) {
 }
 
 /** Active people (GET /api/usage): counts only. */
-export function useUsage(connectionId: string | undefined, filters: UsageFilters) {
+export function useUsage(connectionId: string | undefined, filters: UsageFilters, collection = '') {
   return useQuery({
-    queryKey: ['usage', connectionId, filters.window, filters.project],
+    queryKey: ['usage', connectionId, filters.window, filters.project, collection],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/usage?${search(connectionId, filters)}`, { schema: usageSchema, signal }),
+      apiRequest(`/api/usage?${search(connectionId, filters, collection)}`, { schema: usageSchema, signal }),
     enabled: connectionId !== undefined,
     // The usage collector runs every 15 minutes; the page refreshes every minute.
     refetchInterval: 60_000,
@@ -71,11 +74,11 @@ export function useUsage(connectionId: string | undefined, filters: UsageFilters
 }
 
 /** Each active person (GET /api/admin/usage/people): Admins only; the page asks for it only in the Admins' People card. */
-export function useUsagePeople(connectionId: string | undefined, filters: UsageFilters) {
+export function useUsagePeople(connectionId: string | undefined, filters: UsageFilters, collection = '') {
   return useQuery({
-    queryKey: ['usage', 'people', connectionId, filters.window, filters.project],
+    queryKey: ['usage', 'people', connectionId, filters.window, filters.project, collection],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/admin/usage/people?${search(connectionId, filters)}`, {
+      apiRequest(`/api/admin/usage/people?${search(connectionId, filters, collection)}`, {
         schema: usagePeopleSchema,
         signal,
       }),

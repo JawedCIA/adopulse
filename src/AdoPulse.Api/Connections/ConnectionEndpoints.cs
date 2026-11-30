@@ -24,9 +24,9 @@ public static class ConnectionEndpoints
     {
         app.MapGet("/api/connections", async (AdoPulseDbContext db, CancellationToken cancellationToken) =>
             {
-                var profiles = await db.ConnectionProfiles.AsNoTracking()
-                    .Select(profile => new ConnectionSummary(profile.Id, profile.Name))
-                    .ToListAsync(cancellationToken);
+                var profiles = (await db.ConnectionProfiles.AsNoTracking().ToListAsync(cancellationToken))
+                    .Select(profile => new ConnectionSummary(profile.Id, profile.Name, profile.Collections))
+                    .ToList();
                 return TypedResults.Ok(profiles.OrderBy(profile => profile.Name, StringComparer.OrdinalIgnoreCase).ToList());
             })
             .RequireAuthorization(AppPolicies.Viewer)

@@ -2402,3 +2402,58 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] Refine at start: a Linux image on the chiseled ASP.NET runtime (non-root, read-only filesystem, config through environment variables), nginx and Apache examples with WebSocket upgrade headers, ForwardedHeaders with explicit known proxies (so rate limiting sees the real client IP), the standalone collector as a Windows service (Microsoft.Extensions.Hosting.WindowsServices, needs approval) and a systemd unit, and an install guide for each
 - Evidence:
 - Notes: Split from F-064 on 2026-11-24 with the user, who needed IIS first for their trial.
+
+## F-077: Collection filter on each page
+- Status: in-progress
+- Phase: 6
+- Acceptance:
+  - [x] A shared Collection filter (labelled "Collection"): "All collections" (the default) and each collection of the chosen connection; the choice belongs to its page only and is kept in that page's address (`?collection=`), never carried to other pages; an address naming a collection the connection does not have falls back to All collections and says so; keyboard and screen reader usable; a test for each behaviour
+  - [x] Agents, Queue, Pipelines, Failures, Work items, Tests, Pull requests, Attachments, Trends, Environments, Usage, Access, and Platform show the filter and pass the choice to their API calls, so every figure, chart, and table covers all collections or the chosen one; pages that already had a collection choice (Queue, Environments, Access) use the shared filter; the Overview has none and stays a whole-server view
+  - [x] Every API endpoint behind those pages takes an optional `collection` (most already do); one the connection does not have is a 400 field error; tests for each endpoint that gains it
+  - [x] Tables listing rows from several collections show a Collection column where they lack one; freshness notes and stale banners follow the chosen collection
+  - [ ] States with the filter set, each with a test: loading, nothing in the chosen collection ("Nothing collected for Fabrikam yet"), and error; axe-clean in both themes; the user reviews it as the UI checkpoint
+- Evidence:
+  - test: web/src/components/collection-filter.test.tsx::starts on all collections and lists each of the connection’s collections
+  - test: web/src/components/collection-filter.test.tsx::keeps the choice in this page’s address, and clears it for all collections
+  - test: web/src/components/collection-filter.test.tsx::reads a collection from the address, matching its name ignoring case
+  - test: web/src/components/collection-filter.test.tsx::falls back to all collections for a name the connection does not have, and says so
+  - test: web/src/components/collection-filter.test.tsx::shows nothing to choose when the connection has one collection
+  - test: web/src/components/collection-filter.test.tsx::offers no "All collections" where a page needs exactly one, starting on the first
+  - test: web/src/components/collection-filter.test.tsx::is usable from the keyboard and has no serious accessibility violations
+  - test: web/src/features/collection-filter-pages.test.tsx::%s shows the filter and asks its API for the chosen collection
+  - test: web/src/features/collection-filter-pages.test.tsx::%s asks for every collection by default
+  - test: web/src/features/collection-filter-pages.test.tsx::leaves the Overview a whole-server view, with no Collection filter
+  - test: web/src/features/collection-filter-pages.test.tsx::keeps the choice to its page: another page starts on all collections
+  - test: web/src/features/collection-filter-pages.test.tsx::names the chosen collection when nothing has been collected there yet
+  - test: web/src/features/collection-filter-pages.test.tsx::shows loading, then an error, with a collection chosen
+  - test: web/src/features/collection-filter-pages.test.tsx::has no serious accessibility violations with a collection chosen in the %s theme
+  - test: web/src/features/failures/failures-page.test.tsx::adds a Collection column while it shows several collections, and drops it for one (F-077)
+  - test: tests/AdoPulse.Api.Tests/Connections/CollectionFilterTests.cs::A_collection_the_connection_does_not_have_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Connections/CollectionFilterTests.cs::A_collection_the_connection_has_is_accepted_ignoring_case
+  - test: tests/AdoPulse.Api.Tests/Connections/ConnectionEndpointTests.cs::Viewers_list_names_for_the_selector_but_cannot_manage
+- Notes: Proposed 2026-11-27 from the user's IIS trial ("on some pages I was not able to choose collections"). The user chose a filter per page, defaulting to everything, over one header filter, to keep AdoPulse's whole-server (360°) view. Built 2026-11-27: every page endpoint already took `collection` through one shared resolver, so the API change was the collection names in GET /api/connections (Viewer; still never the URL, auth, or secrets). The filter sits in each page header (a new PageHeader actions slot), hides itself for a one-collection connection, and clears project, definition, and repository with a new collection; Access keeps exactly one collection (no All), shown to Admins only. Tables add a Collection column (last) only while several collections are shown. Existing tests whose connections served no collection names were given the collections their data uses. Waiting for the user's review in the preview (criterion 5).
+
+## F-076: Platform inventory on the Overview
+- Status: planned
+- Phase: 6
+- Depends on: F-077
+- Acceptance:
+  - [ ] A daily `inventory` collector job per collection reads, through the typed client: team projects (with paging), build and YAML pipeline definitions per project, classic release definitions per project, and Git repositories per project; for each repository, at most N commits since 6 months ago (`searchCriteria.fromDate`, `$top` N) so no history is paged through; and per project whether a pipeline run or a work item change happened in the last 6 months (at most one result each); shapes, fixtures, and mock routes from Microsoft Learn (api-version 7.0), including the large scenario; an area not permitted is skipped like other jobs; outbound calls only to the profile's host
+  - [ ] A team project is active when, in the last 6 months, it had at least N commits across its repositories, or a pipeline run, or a work item change; N defaults to 5 and Admins change it in Settings (an Inventory section, with a version, the 409 message, and an audit entry); the rule and N are shown in the figure's help tip
+  - [ ] `GET /api/ops/overview/inventory?connectionId=` (Viewer) returns, each with its "as of" time and status (ready, not collected, not permitted): collections (configured and answering), team projects (total and active), agents (total and online) and pools, pipelines (build and YAML definitions, classic release definitions), Git repositories, work items, test cases (the Test Case type), and for the last 30 days pipeline runs, pull requests merged, test runs with their pass rate, active users, and deployments; plus the same counts per collection; tests for each figure and status
+  - [ ] The Overview opens with an inventory band: a tile per figure with a big number that counts up when it loads (motion-safe; the final number at once under reduced motion and for screen readers), each linking to its page and with a help tip (words in help-text.ts); under it a "By collection" table, collapsible; each state with a test; axe-clean in both themes
+  - [ ] docs/ARCHITECTURE.md (job, endpoint, the Admin setting), docs/MOCK-ADO.md (routes, values the mock chooses, open questions), and docs/SECURITY.md where needed are updated; tests/devenv/dev-stack-check.sh sees the inventory collected from the mock; the user reviews the band as the UI checkpoint
+- Evidence:
+- Notes: Proposed 2026-11-27 from the user's IIS trial: show the whole server's statistics on the Overview to grab attention. The user added test runs, active users, and deployments (30 days) and a by-collection table, and suggested commits for the active-project rule with a threshold (default 5, accepted). Work items and test cases come from the existing work item counts by type; agents, runs, pull requests, test runs, users, and deployments from data already collected.
+
+## F-078: Environment tiers in Settings, with UAT
+- Status: planned
+- Phase: 6
+- Depends on: F-068
+- Acceptance:
+  - [ ] The tiers become Development, Test, UAT, Staging, Production, and Other, in that order; names default by name ignoring case as in F-068, except that uat and useracceptance now default to UAT (no longer Staging); an Admin's saved changes keep applying; tests for the defaults and for a saved change surviving
+  - [ ] Admins map environment names to tiers in Settings, in an "Environment tiers" section (the list, the filter, Save, "Saved.", and the 409 message from F-068), moved from the bottom of the Environments page, which links to it for Admins; Viewers still see each environment's tier but no mapping
+  - [ ] The Environments page (tiles, chart, Tier filter), the Overview's production deployments, and alert rules that use tiers all handle UAT; the API's tier values and the generated types include it; tests for each
+  - [ ] docs/ARCHITECTURE.md is updated; each state of the Settings section has a test; axe-clean; the user reviews it as the UI checkpoint
+- Evidence:
+- Notes: Proposed 2026-11-27 from the user's IIS trial: as an Admin they could not find where to map stages and environments to dev, test, UAT, staging, and production. The mapping existed (F-068) at the bottom of the Environments page with no UAT tier. The user chose a fixed list with UAT over Admin-defined tiers.

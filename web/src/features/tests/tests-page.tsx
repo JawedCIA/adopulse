@@ -4,6 +4,12 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import {
+  CollectionFilter,
+  NotCollected,
+  useCollectionFilter,
+  useShowCollectionColumn,
+} from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
@@ -53,6 +59,7 @@ const formatRate = (rate: number | null) => (rate === null ? '—' : percent.for
 export function TestsPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
+  const collectionFilter = useCollectionFilter();
   const [windowValue, setWindow] = useSearchValue('window');
   const [project, setProject] = useSearchValue('project');
   const [definitionValue, setDefinition] = useSearchValue('definition');
@@ -61,11 +68,15 @@ export function TestsPage() {
     ? (windowValue as TestWindow)
     : '7d';
   const definition = /^\d+$/.test(definitionValue) ? definitionValue : '';
-  const tests = useTests(current?.id, { window, project, definition });
+  const tests = useTests(current?.id, { window, project, definition }, collectionFilter.collection);
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={<CollectionFilter filter={collectionFilter} resets={['project', 'definition']} />}
+      />
       {render()}
     </div>
   );
@@ -143,12 +154,12 @@ function Board({ data, window, project, definition, onWindow, onProject, onDefin
     <div className="flex min-w-0 flex-col gap-6">
       <StaleBanner freshness={data.freshness} />
       {neverCollected ? (
-        <EmptyState icon={FlaskConical} title="Not collected yet">
+        <NotCollected icon={FlaskConical}>
           <p>
             The collector reads this connection&apos;s test runs every 5 minutes. Test results appear here
             after its first run.
           </p>
-        </EmptyState>
+        </NotCollected>
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-4">
@@ -422,6 +433,7 @@ const pipelineColumns: ColumnDef<PipelineTests>[] = [
       </span>
     ),
   },
+  { id: 'collection', accessorKey: 'collection', header: 'Collection' },
 ];
 
 function PipelinesCard({ pipelines }: { pipelines: PipelineTests[] }) {
@@ -475,6 +487,7 @@ const flakyColumns: ColumnDef<FlakyTest>[] = [
       <span className="tabular-nums">{`${percent.format(row.original.flakiness)} of runs`}</span>
     ),
   },
+  { id: 'collection', accessorKey: 'collection', header: 'Collection' },
 ];
 
 function FlakyCard({ data, window }: { data: TestsResponse; window: TestWindow }) {
@@ -531,9 +544,17 @@ function DataTable<T>({
   caption: string;
   rowId: (row: T) => string;
 }) {
+  // The Collection column only when the page shows several collections (F-077).
+  const showCollection = useShowCollectionColumn();
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
-  const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel(), getRowId: rowId });
+  const table = useReactTable({
+    data: rows,
+    columns,
+    state: { columnVisibility: { collection: showCollection } },
+    getCoreRowModel: getCoreRowModel(),
+    getRowId: rowId,
+  });
   return (
     <div className="min-w-0 overflow-x-auto">
       <table className="w-full text-left text-sm">

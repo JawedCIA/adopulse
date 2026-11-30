@@ -68,7 +68,10 @@ public sealed class ConnectionEndpointTests : IDisposable
         using var manage = await viewer.GetAsync(ConnectionApi.Admin, TestContext.Current.CancellationToken);
 
         Assert.Equal(["Alpha", "Zeta"], summaries.EnumerateArray().Select(item => item.GetProperty("name").GetString()));
-        Assert.All(summaries.EnumerateArray(), item => Assert.Equal(["id", "name"], item.EnumerateObject().Select(p => p.Name)));
+        // Exactly these fields: the collection names (F-077, for each page's Collection filter), never the URL, auth, or secrets.
+        Assert.All(summaries.EnumerateArray(), item => Assert.Equal(["id", "name", "collections"], item.EnumerateObject().Select(p => p.Name)));
+        Assert.All(summaries.EnumerateArray(), item =>
+            Assert.Equal(["DefaultCollection"], item.GetProperty("collections").EnumerateArray().Select(c => c.GetString())));
         Assert.Equal(HttpStatusCode.Forbidden, manage.StatusCode);
     }
 

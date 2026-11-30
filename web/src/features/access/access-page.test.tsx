@@ -106,7 +106,11 @@ function serve(project: () => Response | Promise<Response> = () => HttpResponse.
   const projectRequests: URL[] = [];
   const personRequests: URL[] = [];
   server.use(
-    http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
+    http.get('*/api/connections', () =>
+      HttpResponse.json([
+        { id: connectionId, name: 'Prod ADO', collections: ['DefaultCollection', 'Archive'] },
+      ]),
+    ),
     http.get('*/api/admin/access/projects', ({ request }) => {
       const collection = new URL(request.url).searchParams.get('collection') ?? 'DefaultCollection';
       return HttpResponse.json({

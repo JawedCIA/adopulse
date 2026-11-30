@@ -62,11 +62,14 @@ function query(params: Record<string, string | undefined>): string {
 }
 
 /** Jobs queued and running per pool (GET /api/ops/queue). */
-export function useQueue(connectionId: string | undefined) {
+export function useQueue(connectionId: string | undefined, collection = '') {
   return useQuery({
-    queryKey: ['ops', 'queue', connectionId],
+    queryKey: ['ops', 'queue', connectionId, collection],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/ops/queue?${query({ connectionId })}`, { schema: queueResponseSchema, signal }),
+      apiRequest(`/api/ops/queue?${query({ connectionId, collection: collection || undefined })}`, {
+        schema: queueResponseSchema,
+        signal,
+      }),
     enabled: connectionId !== undefined,
     // Live push arrives with F-026; until then the board refreshes every 15 seconds.
     refetchInterval: 15_000,
@@ -79,15 +82,17 @@ export function useQueueWaits(
   connectionId: string | undefined,
   range: WaitRange,
   pool?: { collection: string; poolId: number },
+  collection = '',
 ) {
   return useQuery({
-    queryKey: ['ops', 'queue-waits', connectionId, range, pool?.collection, pool?.poolId],
+    queryKey: ['ops', 'queue-waits', connectionId, range, pool?.collection ?? collection, pool?.poolId],
     queryFn: ({ signal }) =>
       apiRequest(
         `/api/ops/queue/waits?${query({
           connectionId,
           range,
-          collection: pool?.collection,
+          // A chosen pool names its collection; otherwise the page's Collection filter (F-077), if any.
+          collection: pool?.collection ?? (collection || undefined),
           poolId: pool === undefined ? undefined : String(pool.poolId),
         })}`,
         { schema: waitsResponseSchema, signal },

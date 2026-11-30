@@ -148,7 +148,11 @@ function serve(body: EnvironmentsResponse = withFlows(environments())) {
       saves.push(await request.json());
       return HttpResponse.json(tierList);
     }),
-    http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
+    http.get('*/api/connections', () =>
+      HttpResponse.json([
+        { id: connectionId, name: 'Prod ADO', collections: ['DefaultCollection', 'Archive'] },
+      ]),
+    ),
     http.get('*/api/insights/environments', ({ request }) => {
       requests.push(new URL(request.url).searchParams);
       return HttpResponse.json(body);
@@ -305,6 +309,11 @@ describe('environments page', () => {
 
   it('offers no collection choice when the connection has one collection', async () => {
     serve();
+    server.use(
+      http.get('*/api/connections', () =>
+        HttpResponse.json([{ id: connectionId, name: 'Prod ADO', collections: ['DefaultCollection'] }]),
+      ),
+    );
     renderApp('/environments');
 
     await screen.findByRole('region', { name: 'Environments by tier' });

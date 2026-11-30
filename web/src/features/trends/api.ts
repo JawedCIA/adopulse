@@ -80,11 +80,16 @@ function query(connectionId: string | undefined, values: Record<string, string>)
 }
 
 /** DORA metrics (GET /api/insights/dora). */
-export function useDora(connectionId: string | undefined, window: DoraWindow, project: string) {
+export function useDora(
+  connectionId: string | undefined,
+  window: DoraWindow,
+  project: string,
+  collection = '',
+) {
   return useQuery({
-    queryKey: ['trends', 'dora', connectionId, window, project],
+    queryKey: ['trends', 'dora', connectionId, window, project, collection],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/insights/dora?${query(connectionId, { window, project })}`, {
+      apiRequest(`/api/insights/dora?${query(connectionId, { window, project, collection })}`, {
         schema: doraSchema,
         signal,
       }),
@@ -96,11 +101,11 @@ export function useDora(connectionId: string | undefined, window: DoraWindow, pr
 }
 
 /** Weekly trends (GET /api/insights/trends), 13 weeks. */
-export function useTrends(connectionId: string | undefined, project: string) {
+export function useTrends(connectionId: string | undefined, project: string, collection = '') {
   return useQuery({
-    queryKey: ['trends', 'weekly', connectionId, project],
+    queryKey: ['trends', 'weekly', connectionId, project, collection],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/insights/trends?${query(connectionId, { weeks: '13', project })}`, {
+      apiRequest(`/api/insights/trends?${query(connectionId, { weeks: '13', project, collection })}`, {
         schema: trendsSchema,
         signal,
       }),

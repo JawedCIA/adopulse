@@ -3,7 +3,15 @@ import { z } from 'zod';
 
 import { apiRequest } from '@/lib/api-client';
 
-export const connectionSummarySchema = z.object({ id: z.uuid(), name: z.string() });
+/**
+ * A connection as every signed-in user sees it: its id, name, and collection names (F-077, for each page's
+ * Collection filter). An answer without collections is read as none known, which hides the filter.
+ */
+export const connectionSummarySchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  collections: z.array(z.string()).default([]),
+});
 
 const probeAreaSchema = z.object({
   area: z.string(),
