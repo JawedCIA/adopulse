@@ -64,6 +64,13 @@ public sealed class CollectorJobsOptions
 
     /// <summary>Collector:Jobs:Platform: availability checks, request totals, and pending projects (F-051).</summary>
     public JobSettings Platform { get; set; } = new() { IntervalSeconds = 60 };
+
+    /// <summary>
+    /// Collector:Jobs:Inventory: the platform inventory (F-076). It ticks every 15 minutes, so a new connection's first
+    /// pass starts soon after its Test connection, and reads every project at most once a day (a full pass), resuming
+    /// where a run stopped; a tick between passes sends no request.
+    /// </summary>
+    public InventoryJobSettings Inventory { get; set; } = new() { IntervalSeconds = 900 };
 }
 
 public class JobSettings
@@ -109,6 +116,13 @@ public sealed class AttachmentsJobSettings : JobSettings
 }
 
 /// <summary>Collector:Jobs:Environments: the environments job (F-067), with how many records one run may store.</summary>
+/// <summary>Collector:Jobs:Inventory (F-076).</summary>
+public sealed class InventoryJobSettings : JobSettings
+{
+    /// <summary>Hours between full passes over a collection's projects (default 24, at least 1).</summary>
+    public int FullPassHours { get; set; } = 24;
+}
+
 public sealed class EnvironmentsJobSettings : JobSettings
 {
     public const int MinimumRecordsPerRun = 200;
@@ -175,7 +189,7 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments), ("Platform", options.Jobs.Platform), ("Usage", (JobSettings)options.Jobs.Usage), ("Environments", (JobSettings)options.Jobs.Environments) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments), ("Platform", options.Jobs.Platform), ("Usage", (JobSettings)options.Jobs.Usage), ("Environments", (JobSettings)options.Jobs.Environments), ("Inventory", (JobSettings)options.Jobs.Inventory) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {
@@ -193,6 +207,10 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         if (options.Jobs.Attachments.MaxInspectionsPerRun < AttachmentsJobSettings.MinimumInspectionsPerRun)
         {
             errors.Add($"Collector:Jobs:Attachments:MaxInspectionsPerRun must be at least {AttachmentsJobSettings.MinimumInspectionsPerRun}.");
+        }
+        if (options.Jobs.Inventory.FullPassHours < 1)
+        {
+            errors.Add("Collector:Jobs:Inventory:FullPassHours must be at least 1.");
         }
         if (options.Jobs.Environments.MaxRecordsPerRun < EnvironmentsJobSettings.MinimumRecordsPerRun)
         {

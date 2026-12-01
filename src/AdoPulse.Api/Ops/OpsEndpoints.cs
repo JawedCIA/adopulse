@@ -34,6 +34,24 @@ public static class OpsEndpoints
             .WithSummary("The Overview: queue, agents, running pipelines, and results with their times; health checks; and the System layer figures.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        ops.MapGet("/overview/inventory", async Task<Results<Ok<InventoryResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, AdoPulseDbContext db, InventoryQueries queries, CancellationToken cancellationToken) =>
+            {
+                var target = await ResolveAsync(db, connectionId, null, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.GetAsync(target.Profile!, cancellationToken));
+            })
+            .WithName("GetInventory")
+            .WithSummary("The platform inventory for the Overview (F-076): the whole server's figures, each with its status and as-of time, and the counts per collection.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         ops.MapGet("/overview/timeline", async Task<Results<Ok<TimelineResponse>, ValidationProblem, ProblemHttpResult>> (
                 string? connectionId, string? collection, int? minutes, AdoPulseDbContext db, TimelineQueries queries, CancellationToken cancellationToken) =>
             {

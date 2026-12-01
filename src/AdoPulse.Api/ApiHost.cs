@@ -46,6 +46,7 @@ public static class ApiHost
         services.AddScoped<ConnectionTester>();
         services.AddScoped<OpsQueries>();
         services.AddScoped<OverviewQueries>();
+        services.AddScoped<InventoryQueries>();
         services.AddScoped<TimelineQueries>();
         services.AddOptions<AdoPulse.Api.Alerting.AlertingOptions>().BindConfiguration(AdoPulse.Api.Alerting.AlertingOptions.SectionName).ValidateOnStart();
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<AdoPulse.Api.Alerting.AlertingOptions>, AdoPulse.Api.Alerting.AlertingOptionsValidator>();
@@ -135,6 +136,7 @@ public static class ApiHost
         AdoPulse.Api.Environments.EnvironmentsEndpoints.MapEnvironmentsEndpoints(app);
         AdoPulse.Api.Environments.TierEndpoints.MapTierEndpoints(app);
         AdoPulse.Api.Alerting.AlertEndpoints.MapAlertEndpoints(app);
+        app.MapInventorySettingsEndpoints();
         app.MapLiveHub();
         if (app.Environment.IsDevelopment())
         {

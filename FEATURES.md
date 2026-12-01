@@ -170,7 +170,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/devenv/smoke.sh::test_image_contains_no_repo_files
   - test: tests/devenv/smoke.sh::test_dockerfile_has_no_copy_or_add
   - test: tests/devenv/smoke.sh::test_docs_describe_container_workflow
-- Notes: Dev-only. The product stack (mock-ado, db, api, web) stays in F-003, in a separate compose.yaml, after the mock exists. Approved dependencies (all MIT): mcr.microsoft.com/dotnet/sdk:10.0.404-noble, Node.js 26.13.1 (Active LTS), gitleaks 8.30.1; tarballs are SHA256-pinned in deploy/dev/Dockerfile. Run tests/devenv/smoke.sh on the host; it is not part of verify.sh because it needs Docker on the host.
+- Notes: Dev-only. The product stack (mock-ado, db, api, web) stays in F-003, in a separate compose.yaml, after the mock exists. Approved dependencies (all MIT): mcr.microsoft.com/dotnet/sdk:10.0.404-noble, Node.js 26.13.1 (Active LTS), gitleaks 8.30.1; tarballs are SHA256-pinned in deploy/dev/Dockerfile. Run tests/devenv/smoke.sh on the host; it is not part of verify.sh because it needs Docker on the host. Added 2026-12-01 at the user's request, after the end-to-end check was twice run on the host by mistake: compose.dev.yaml marks the container with ADOPULSE_DEV_CONTAINER=1, and verify.sh and tests/devenv/dev-stack-check.sh stop at once without it (exit 2), printing the container command; smoke test test_container_only_scripts_refuse_the_host proves it.
 
 ## F-005: Premium dark glass UI refinement (high priority)
 - Status: done
@@ -2435,17 +2435,56 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Proposed 2026-11-27 from the user's IIS trial ("on some pages I was not able to choose collections"). The user chose a filter per page, defaulting to everything, over one header filter, to keep AdoPulse's whole-server (360°) view. Built 2026-11-27: every page endpoint already took `collection` through one shared resolver, so the API change was the collection names in GET /api/connections (Viewer; still never the URL, auth, or secrets). The filter sits in each page header (a new PageHeader actions slot), hides itself for a one-collection connection, and clears project, definition, and repository with a new collection; Access keeps exactly one collection (no All), shown to Admins only. Tables add a Collection column (last) only while several collections are shown. Existing tests whose connections served no collection names were given the collections their data uses. Reviewed with the `multi` mock scenario (large plus an Archive collection), added for it.
 
 ## F-076: Platform inventory on the Overview
-- Status: planned
+- Status: done
 - Phase: 6
 - Depends on: F-077
 - Acceptance:
-  - [ ] A daily `inventory` collector job per collection reads, through the typed client: team projects (with paging), build and YAML pipeline definitions per project, classic release definitions per project, and Git repositories per project; for each repository, at most N commits since 6 months ago (`searchCriteria.fromDate`, `$top` N) so no history is paged through; and per project whether a pipeline run or a work item change happened in the last 6 months (at most one result each); shapes, fixtures, and mock routes from Microsoft Learn (api-version 7.0), including the large scenario; an area not permitted is skipped like other jobs; outbound calls only to the profile's host
-  - [ ] A team project is active when, in the last 6 months, it had at least N commits across its repositories, or a pipeline run, or a work item change; N defaults to 5 and Admins change it in Settings (an Inventory section, with a version, the 409 message, and an audit entry); the rule and N are shown in the figure's help tip
-  - [ ] `GET /api/ops/overview/inventory?connectionId=` (Viewer) returns, each with its "as of" time and status (ready, not collected, not permitted): collections (configured and answering), team projects (total and active), agents (total and online) and pools, pipelines (build and YAML definitions, classic release definitions), Git repositories, work items, test cases (the Test Case type), and for the last 30 days pipeline runs, pull requests merged, test runs with their pass rate, active users, and deployments; plus the same counts per collection; tests for each figure and status
-  - [ ] The Overview opens with an inventory band: a tile per figure with a big number that counts up when it loads (motion-safe; the final number at once under reduced motion and for screen readers), each linking to its page and with a help tip (words in help-text.ts); under it a "By collection" table, collapsible; each state with a test; axe-clean in both themes
-  - [ ] docs/ARCHITECTURE.md (job, endpoint, the Admin setting), docs/MOCK-ADO.md (routes, values the mock chooses, open questions), and docs/SECURITY.md where needed are updated; tests/devenv/dev-stack-check.sh sees the inventory collected from the mock; the user reviews the band as the UI checkpoint
+  - [x] A daily `inventory` collector job per collection reads, through the typed client: team projects (with paging), build and YAML pipeline definitions per project, classic release definitions per project, and Git repositories per project; for each repository, at most N commits since 6 months ago (`searchCriteria.fromDate`, `$top` N) so no history is paged through; and per project whether a pipeline run or a work item change happened in the last 6 months (at most one result each); shapes, fixtures, and mock routes from Microsoft Learn (api-version 7.0), including the large scenario; an area not permitted is skipped like other jobs; outbound calls only to the profile's host
+  - [x] A team project is active when, in the last 6 months, it had at least N commits across its repositories, or a pipeline run, or a work item change; N defaults to 5 and Admins change it in Settings (an Inventory section, with a version, the 409 message, and an audit entry); the rule and N are shown in the figure's help tip
+  - [x] `GET /api/ops/overview/inventory?connectionId=` (Viewer) returns, each with its "as of" time and status (ready, not collected, not permitted): collections (configured and answering), team projects (total and active), agents (total and online) and pools, pipelines (build and YAML definitions, classic release definitions), Git repositories, work items, test cases (the Test Case type), and for the last 30 days pipeline runs, pull requests merged, test runs with their pass rate, active users, and deployments; plus the same counts per collection; tests for each figure and status
+  - [x] The Overview shows an inventory band right after its key figures (changed from "opens with" at the user's request, 2026-12-01): a tile per figure with a big number that counts up when it loads (motion-safe; the final number at once under reduced motion and for screen readers), each linking to its page and with a help tip (words in help-text.ts); under it a "By collection" table, collapsible; each state with a test; axe-clean in both themes
+  - [x] docs/ARCHITECTURE.md (job, endpoint, the Admin setting), docs/MOCK-ADO.md (routes, values the mock chooses, open questions), and docs/SECURITY.md where needed are updated; tests/devenv/dev-stack-check.sh sees the inventory collected from the mock; the user reviews the band as the UI checkpoint
 - Evidence:
-- Notes: Proposed 2026-11-27 from the user's IIS trial: show the whole server's statistics on the Overview to grab attention. The user added test runs, active users, and deployments (30 days) and a by-collection table, and suggested commits for the active-project rule with a threshold (default 5, accepted). Work items and test cases come from the existing work item counts by type; agents, runs, pull requests, test runs, users, and deployments from data already collected.
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/CommitsTests.cs::Commits_come_newest_first_one_per_push_by_the_pushing_user
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/CommitsTests.cs::Commits_filter_after_from_date_and_stop_at_top_with_or_without_the_prefix
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/CommitsTests.cs::A_bad_repository_or_parameter_is_an_ado_error
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/CommitsTests.cs::Responses_match_the_learn_definitions_and_fields_left_out_are_open_questions
+  - test: tests/AdoPulse.AzureDevOps.Tests/InventoryClientTests.cs::Commits_are_asked_for_at_most_n_after_a_time
+  - test: tests/AdoPulse.AzureDevOps.Tests/InventoryClientTests.cs::The_mock_gives_a_projects_definitions_and_a_repositorys_recent_commits
+  - test: tests/AdoPulse.Collector.Tests/InventoryJobTests.cs::A_pass_stores_each_projects_counts_and_the_facts_behind_active
+  - test: tests/AdoPulse.Collector.Tests/InventoryJobTests.cs::Commits_are_read_only_when_needed_and_never_beyond_n
+  - test: tests/AdoPulse.Collector.Tests/InventoryJobTests.cs::Areas_the_account_may_not_read_are_left_unknown_and_never_asked
+  - test: tests/AdoPulse.Collector.Tests/InventoryJobTests.cs::A_full_pass_runs_at_most_once_a_day_and_then_drops_projects_gone_from_the_server
+  - test: tests/AdoPulse.Collector.Tests/InventoryJobTests.cs::A_pass_stopped_by_its_time_budget_resumes_where_it_stopped_and_drops_nothing_meanwhile
+  - test: tests/AdoPulse.Api.Tests/Ops/InventorySettingsEndpointTests.cs::Admins_read_the_default_and_save_a_new_threshold_with_an_audit_entry
+  - test: tests/AdoPulse.Api.Tests/Ops/InventorySettingsEndpointTests.cs::A_save_from_an_old_version_is_refused_with_409
+  - test: tests/AdoPulse.Api.Tests/Ops/InventorySettingsEndpointTests.cs::A_threshold_out_of_range_is_a_field_error
+  - test: tests/AdoPulse.Api.Tests/Ops/InventorySettingsEndpointTests.cs::Only_admins_may_read_or_change_it_and_changes_need_the_antiforgery_header
+  - test: tests/AdoPulse.Api.Tests/Ops/InventoryEndpointTests.cs::A_raised_threshold_applies_at_once_to_runs_and_changes_and_to_commits_from_the_next_pass
+  - test: tests/AdoPulse.Api.Tests/Ops/InventoryEndpointTests.cs::Before_anything_is_collected_every_figure_says_so
+  - test: tests/AdoPulse.Api.Tests/Ops/InventoryEndpointTests.cs::Figures_use_the_definitions_of_the_pages_they_link_to
+  - test: tests/AdoPulse.Api.Tests/Ops/InventoryEndpointTests.cs::The_inventory_jobs_figures_count_projects_active_ones_pipelines_repositories_and_test_cases
+  - test: tests/AdoPulse.Api.Tests/Ops/InventoryEndpointTests.cs::Each_collection_has_its_own_counts_without_the_server_wide_pools
+  - test: tests/AdoPulse.Api.Tests/Ops/InventoryEndpointTests.cs::A_window_not_yet_fully_collected_says_since_when
+  - test: tests/AdoPulse.Api.Tests/Ops/InventoryEndpointTests.cs::An_area_the_account_may_not_read_is_not_permitted
+  - test: tests/AdoPulse.Api.Tests/Ops/InventoryEndpointTests.cs::Viewers_may_read_it_and_a_bad_or_unknown_connection_is_refused
+  - test: web/src/features/overview/inventory-band.test.tsx::shows the whole server’s figures, each with its note, linking to its page
+  - test: web/src/features/overview/inventory-band.test.tsx::gives screen readers the final number while the visible one counts up
+  - test: web/src/features/overview/inventory-band.test.tsx::says when a figure is not collected yet or not permitted, never showing a number
+  - test: web/src/features/overview/inventory-band.test.tsx::says since when a 30-day figure has data, while collection started inside the window
+  - test: web/src/features/overview/inventory-band.test.tsx::explains every tile with a help tip, the active threshold included
+  - test: web/src/features/overview/inventory-band.test.tsx::folds the counts per collection away until asked for
+  - test: web/src/features/overview/inventory-band.test.tsx::shows placeholders while loading
+  - test: web/src/features/overview/inventory-band.test.tsx::says when the inventory could not be loaded
+  - test: web/src/features/overview/inventory-band.test.tsx::has no serious accessibility violations in the %s theme
+  - test: web/src/features/settings/inventory-settings.test.tsx::shows the threshold and saves a new one with the loaded version
+  - test: web/src/features/settings/inventory-settings.test.tsx::says when another administrator saved first
+  - test: web/src/features/settings/inventory-settings.test.tsx::shows the server’s field error on the field
+  - test: web/src/features/settings/inventory-settings.test.tsx::shows loading, then an error with a way to try again
+  - test: web/src/features/settings/inventory-settings.test.tsx::has no serious accessibility violations
+  - test: tests/devenv/dev-stack-check.sh::test_the_inventory_counts_projects_pipelines_and_repositories
+  - manual: the user reviewed the band on the multi scenario (13 projects across DefaultCollection and Archive, 200 pipelines and 5 releases, 25 repositories, 4,896 test cases), asked for it after the key figures and for a tidier System layer (both done), and approved closing on 2026-12-01
+- Notes: Proposed 2026-11-27 from the user's IIS trial: show the whole server's statistics on the Overview to grab attention. The user added test runs, active users, and deployments (30 days) and a by-collection table, and suggested commits for the active-project rule with a threshold (default 5, accepted). Work items and test cases come from the existing work item counts by type; agents, runs, pull requests, test runs, users, and deployments from data already collected. At the first review (2026-12-01) the user asked for the four key figures first and the inventory band after them; the band's criterion was changed to match, at their request. Found in the preview: an hourly tick left a new connection's inventory an hour late after its first run was skipped as not tested yet; the job now ticks every 15 minutes (a tick between passes sends no request). Every mock project has runs and work item changes, so in the preview active equals total; the commit-only, dormant, and cap cases are proven by InventoryJobTests. Agent totals count each pool and agent once by id; F-081 corrects the collection of server-wide pools.
 
 ## F-078: Environment tiers in Settings, with UAT
 - Status: planned
@@ -2486,3 +2525,15 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] One shared sortable heading used by every table, hand-written ones included; a test for each table that it sorts by one of its columns; axe-clean; the user reviews it as the UI checkpoint
 - Evidence:
 - Notes: Proposed 2026-11-30 from the user's live session (item 10). docs/CONVENTIONS.md already says tables are sortable; only the agents and running pipelines tables were. About 22 tables across the pages.
+
+## F-081: Count server-wide agent pools once
+- Status: planned
+- Phase: 6
+- Depends on: F-030, F-031
+- Acceptance:
+  - [ ] On Azure DevOps Server, agent pools belong to the server, not a collection (Learn: "In Azure DevOps Server, agent pools are scoped to the entire server, so you can share agent machines across projects and collections"); AdoPulse reads pools, agents, and job requests once per connection, not once per collection, so a pool seen through several collections counts once; a test proves it
+  - [ ] The Agents and Queue pages show pools without a collection and have no Collection filter; the Overview's agent and queue figures, the sidebar badges, and pool alert rules count each pool and agent once; tests for each
+  - [ ] History stored once per collection before this change is reduced to one copy per pool by a migration, tested on a database holding duplicates
+  - [ ] The mock serves the same pools, agents, and job requests from every collection of a scenario (multi included), as a real server does; docs/MOCK-ADO.md and docs/ARCHITECTURE.md say so; the dev-stack check and the user's review confirm the totals
+- Evidence:
+- Notes: Proposed 2026-12-01 after the user confirmed on their real Azure DevOps Server 2022 that the Agents page repeats the same pools under each collection, which multiplied agent and queue totals by the number of collections. Learn does not say what the collection-scoped Pools - List returns; the user's server returns the same pools from every collection. Before F-076's agent tile.

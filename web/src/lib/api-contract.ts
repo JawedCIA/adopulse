@@ -20,7 +20,8 @@ import type {
   alertTestResultSchema,
 } from '@/features/alerts/api';
 import type { environmentsSchema, environmentTiersSchema } from '@/features/environments/api';
-import type { overviewSchema, timelineSchema } from '@/features/overview/api';
+import type { inventorySchema, overviewSchema, timelineSchema } from '@/features/overview/api';
+import type { inventorySettingsSchema } from '@/features/settings/inventory-settings';
 import type { deploymentPipelinesSchema, doraSchema, trendsSchema } from '@/features/trends/api';
 import type { currentUserSchema } from '@/features/auth/current-user';
 import type { collectorJobStatusSchema } from '@/features/collector/api';
@@ -100,4 +101,6 @@ export type ApiContract = [
   Assert<Fits<z.infer<typeof alertTestResultSchema>, Schemas['AlertTestResult']>>,
   Assert<Fits<z.infer<typeof overviewSchema>, Schemas['OverviewResponse']>>,
   Assert<Fits<z.infer<typeof timelineSchema>, Schemas['TimelineResponse']>>,
+  Assert<Fits<z.infer<typeof inventorySchema>, Schemas['InventoryResponse']>>,
+  Assert<Fits<z.infer<typeof inventorySettingsSchema>, Schemas['InventorySettingsResponse']>>,
 ];

@@ -42,6 +42,8 @@ const jobQueries: Record<string, (connectionId: string) => QueryKey[]> = {
   ],
   platform: (id) => [['platform', 'health', id]],
   environments: (id) => [['environments', id]],
+  // The inventory (F-076) lives under the Overview's key, which every run refreshes already.
+  inventory: (id) => [['overview', id, 'inventory']],
 };
 
 /** The query key prefixes to refetch when a run of `job` finishes for `connectionId`. */

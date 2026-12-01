@@ -58,6 +58,12 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<PlatformMinute> PlatformMinutes => Set<PlatformMinute>();
 
+    public DbSet<InventoryProject> InventoryProjects => Set<InventoryProject>();
+
+    public DbSet<InventoryScan> InventoryScans => Set<InventoryScan>();
+
+    public DbSet<InventorySetting> InventorySettings => Set<InventorySetting>();
+
     public DbSet<PlatformCheck> PlatformChecks => Set<PlatformCheck>();
 
     public DbSet<PendingProject> PendingProjects => Set<PendingProject>();
@@ -314,6 +320,24 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             deployment.HasIndex(d => new { d.ProfileId, d.FinishTime });
             deployment.HasIndex(d => d.FinishTime);
         });
+
+        modelBuilder.Entity<InventoryProject>(project =>
+        {
+            project.Property(p => p.Collection).HasMaxLength(256);
+            project.Property(p => p.ProjectId).HasMaxLength(64);
+            project.Property(p => p.Name).HasMaxLength(256);
+            project.Property(p => p.TestCaseType).HasMaxLength(256);
+            project.HasIndex(p => new { p.ProfileId, p.Collection, p.ProjectId }).IsUnique();
+        });
+
+        modelBuilder.Entity<InventoryScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.LastProject).HasMaxLength(256);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection }).IsUnique();
+        });
+
+        modelBuilder.Entity<InventorySetting>(setting => setting.Property(s => s.Id).ValueGeneratedNever());
 
         modelBuilder.Entity<EnvironmentScan>(scan =>
         {

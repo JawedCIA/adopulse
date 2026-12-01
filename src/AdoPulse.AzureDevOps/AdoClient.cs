@@ -353,6 +353,24 @@ public sealed class AdoClient : IDisposable
             $"&{Uri.EscapeDataString("$skip")}={skip.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
             cancellationToken)).Value ?? [];
 
+    /// <summary>Every build and YAML pipeline definition of a project (Definitions - List, F-076), a page at a time.</summary>
+    public IAsyncEnumerable<BuildDefinitionReference> GetBuildDefinitionsAsync(
+        string collection, string project, int pageSize, CancellationToken cancellationToken) =>
+        GetPagedAsync<BuildDefinitionReference>($"{Escape(collection)}/{Escape(project)}/_apis/build/definitions", pageSize, cancellationToken);
+
+    /// <summary>
+    /// At most <paramref name="top"/> commits of a repository after <paramref name="from"/> (Commits - Get Commits,
+    /// F-076), so a busy repository is never read in full. Learn documents neither the date format nor the order, so
+    /// callers count only commits dated after the cutoff themselves.
+    /// </summary>
+    public async Task<IReadOnlyList<GitCommitRef>> GetCommitsAsync(
+        string collection, string project, Guid repositoryId, DateTimeOffset from, int top, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<GitCommitRef>>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/git/repositories/{repositoryId:D}/commits" +
+            $"?searchCriteria.fromDate={Uri.EscapeDataString(from.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture))}" +
+            $"&searchCriteria.{Uri.EscapeDataString("$top")}={top.ToString(System.Globalization.CultureInfo.InvariantCulture)}",
+            cancellationToken)).Value ?? [];
+
     /// <summary>One pull request by id (Get Pull Request By Id, F-043): how a pull request that left the open set ended.</summary>
     public Task<GitPullRequest> GetPullRequestAsync(string collection, string project, int pullRequestId, CancellationToken cancellationToken) =>
         GetAsync<GitPullRequest>(

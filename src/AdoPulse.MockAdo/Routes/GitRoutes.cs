@@ -32,6 +32,9 @@ public static class GitRoutes
         // Pushes - List (F-050; Learn: GET {collection}/{project}/_apis/git/repositories/{repositoryId}/pushes), newest first.
         projectApis.MapGet("/git/repositories/{repositoryId}/pushes", (string collection, string repositoryId, HttpContext context, SimulationEngine engine) =>
             Pushes(context, collection, repositoryId, engine));
+        // Commits - Get Commits (Learn: GET {collection}/{project}/_apis/git/repositories/{repositoryId}/commits, F-076).
+        projectApis.MapGet("/git/repositories/{repositoryId}/commits", (string collection, string repositoryId, HttpContext context, SimulationEngine engine) =>
+            Commits(context, collection, repositoryId, engine));
         // Get Pull Request By Id (Learn: GET {collection}/{project}/_apis/git/pullrequests/{pullRequestId}).
         projectApis.MapGet("/git/pullrequests/{pullRequestId}", (string collection, string pullRequestId, HttpContext context, SimulationEngine engine) =>
         {
@@ -71,6 +74,50 @@ public static class GitRoutes
             .ToList();
         return Results.Json(new ListEnvelope<GitPush>(pushes.Count, pushes));
     }
+
+    /// <summary>
+    /// The repository's commits, newest first: one commit per push (the mock's pushes carry one commit each), by the
+    /// pushing user. searchCriteria.fromDate and toDate filter on the commit date, and searchCriteria.$top and $skip
+    /// page (Learn: the parameters may also be sent without the prefix).
+    /// </summary>
+    private static IResult Commits(HttpContext context, string collection, string repositoryId, SimulationEngine engine)
+    {
+        var query = context.Request.Query;
+        string Value(string name) => query[$"searchCriteria.{name}"].ToString() is { Length: > 0 } prefixed ? prefixed : query[name].ToString();
+        if (!TryCount(Value("$top"), DefaultPushTop, out var top) || !TryCount(Value("$skip"), 0, out var skip))
+        {
+            return AdoErrors.InvalidParameter("searchCriteria.$top and searchCriteria.$skip must be whole numbers of at least 0.");
+        }
+        if (!TryDate(Value("fromDate"), out var from) || !TryDate(Value("toDate"), out var to))
+        {
+            return AdoErrors.InvalidParameter("searchCriteria.fromDate and searchCriteria.toDate must be dates.");
+        }
+        var (state, target, project, baseUrl) = Scope(context, collection, engine);
+        var repository = PullRequestCatalog.Repositories(project).FirstOrDefault(candidate =>
+            candidate.Id.ToString().Equals(repositoryId, StringComparison.OrdinalIgnoreCase) || candidate.Name.Equals(repositoryId, StringComparison.OrdinalIgnoreCase));
+        if (repository is null)
+        {
+            return AdoErrors.RepositoryNotFound(repositoryId);
+        }
+        var mapped = Repository(repository, baseUrl, collection);
+        var commits = PushCatalog.AsOf(state, target)
+            .Where(push => push.Repository.Id == repository.Id && (from is null || push.Date > from) && (to is null || push.Date < to))
+            .Skip(skip).Take(top)
+            .Select(push =>
+            {
+                var id = CommitId(push.Id);
+                var who = new GitUserDate(MockIdentity.DisplayName(push.User),
+                    string.Create(CultureInfo.InvariantCulture, $"user{push.User:00}@mock.example"), push.Date);
+                return new GitCommitRef(id, who, who, string.Create(CultureInfo.InvariantCulture, $"Change {push.Id}"), false,
+                    $"{mapped.Url}/commits/{id}", $"{mapped.RemoteUrl}/commit/{id}");
+            })
+            .ToList();
+        return Results.Json(new ListEnvelope<GitCommitRef>(commits.Count, commits));
+    }
+
+    /// <summary>A 40-character hex commit id derived from the push id, so the same push always gives the same commit.</summary>
+    private static string CommitId(int push) =>
+        Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(BitConverter.GetBytes(push)).AsSpan(0, 20));
 
     private static bool TryDate(string text, out DateTimeOffset? value)
     {

@@ -77,6 +77,68 @@ export function useOverview(connectionId: string | undefined) {
   });
 }
 
+// The platform inventory band (F-076).
+
+const inventoryFigure = z.object({
+  status: z.enum(['ready', 'notCollected', 'notPermitted', 'notAvailable']),
+  asOf: z.string().nullable(),
+  value: z.number().nullable(),
+  since: z.string().nullable(),
+});
+
+const collectionCounts = z.object({
+  teamProjects: inventoryFigure,
+  activeTeamProjects: inventoryFigure,
+  buildPipelines: inventoryFigure,
+  releasePipelines: inventoryFigure,
+  repositories: inventoryFigure,
+  workItems: inventoryFigure,
+  testCases: inventoryFigure,
+  pipelineRuns30d: inventoryFigure,
+  pullRequestsMerged30d: inventoryFigure,
+  testRuns30d: inventoryFigure,
+  testPassRate30d: z.number().nullable(),
+  activeUsers30d: inventoryFigure,
+  deployments30d: inventoryFigure,
+});
+
+export const inventorySchema = z.object({
+  connectionId: z.uuid(),
+  collections: z.number(),
+  collectionsAnswering: z.number(),
+  activeCommitThreshold: z.number(),
+  totals: collectionCounts.extend({
+    pools: inventoryFigure,
+    agents: inventoryFigure,
+    agentsOnline: inventoryFigure,
+  }),
+  byCollection: z.array(
+    z.object({ collection: z.string(), answering: z.boolean(), counts: collectionCounts }),
+  ),
+});
+
+export type InventoryResponse = z.infer<typeof inventorySchema>;
+export type InventoryFigure = z.infer<typeof inventoryFigure>;
+
+/**
+ * The platform inventory (GET /api/ops/overview/inventory), read again every minute. The key starts with the
+ * Overview's, so the live refresh after any collector run (F-026) reaches it.
+ */
+export function useInventory(connectionId: string | undefined) {
+  return useQuery({
+    queryKey: ['overview', connectionId, 'inventory'],
+    queryFn: ({ signal }) =>
+      apiRequest(
+        `/api/ops/overview/inventory?${new URLSearchParams({ connectionId: connectionId ?? '' }).toString()}`,
+        { schema: inventorySchema, signal },
+      ),
+    enabled: connectionId !== undefined,
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+    placeholderData: (previous) => previous,
+  });
+}
+
 // The Overview's live charts (F-070).
 
 const timelinePointSchema = z.object({

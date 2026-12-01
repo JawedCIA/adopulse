@@ -40,6 +40,7 @@ import {
   type TimelinePoint,
 } from './api';
 import { dotsFor } from './flow-dots';
+import { InventoryBand } from './inventory-band';
 import { HourTrend, LiveSection, useTimelineColors } from './live-section';
 
 const title = 'Overview';
@@ -119,6 +120,8 @@ export function OverviewPage() {
       <div className="flex min-w-0 flex-col gap-6">
         <StaleBanner freshness={data.freshness} />
         <KpiTiles data={data} points={timeline.data?.points ?? []} />
+        {/* The platform inventory (F-076), after the key figures by the user's choice. */}
+        <InventoryBand connectionId={data.connectionId} />
         <LiveSection timeline={timeline} />
         <Flow data={data} />
         <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-2">
@@ -561,22 +564,23 @@ function Chip({
   help: HelpEntry;
 }) {
   return (
-    // As in the flow, the tip sits beside the link, in the chip's corner.
-    <li className="relative">
+    // As in the flow, the tip sits beside the link, in the chip's top corner. Label, value, and time stack in one
+    // column so the time never squeezes the label; chips share a row's height, and a lone last chip spans the row.
+    <li className="relative sm:[&:last-child:nth-child(odd)]:col-span-2">
       <Link
         to={to}
-        className="flex items-center gap-3 rounded-lg border border-glass-border py-2 pr-9 pl-3 text-sm transition-colors hover:bg-glass"
+        className="flex h-full items-start gap-3 rounded-lg border border-glass-border py-2.5 pr-9 pl-3 text-sm transition-colors hover:bg-glass"
       >
-        {icon}
-        <span className="flex min-w-0 flex-1 flex-col">
+        <span className="mt-0.5 shrink-0">{icon}</span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="text-muted-foreground">{label}</span>
-          <span className="font-semibold">{value}</span>
-        </span>
-        <span className="text-xs text-muted-foreground">
-          {asOf === null ? '' : `${durationSince(asOf)} ago`}
+          <span className="text-base font-semibold tabular-nums">{value}</span>
+          {asOf === null ? null : (
+            <span className="text-xs text-muted-foreground">{`${durationSince(asOf)} ago`}</span>
+          )}
         </span>
       </Link>
-      <HelpTip name={help.name} className="absolute top-1/2 right-2 -translate-y-1/2">
+      <HelpTip name={help.name} className="absolute top-2.5 right-2.5">
         {help.text}
       </HelpTip>
     </li>

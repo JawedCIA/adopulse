@@ -1,0 +1,20 @@
+{
+  "definition": "GitCommitRef",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/git/commits/get-commits?view=azure-devops-server-rest-7.0#gitcommitref",
+  "properties": {
+    "_links": "object",
+    "author": "GitUserDate",
+    "changeCounts": "object",
+    "changes": "object[]",
+    "comment": "string",
+    "commentTruncated": "boolean",
+    "commitId": "string",
+    "committer": "GitUserDate",
+    "parents": "string[]",
+    "push": "object",
+    "remoteUrl": "string",
+    "statuses": "object[]",
+    "url": "string",
+    "workItems": "object[]"
+  }
+}

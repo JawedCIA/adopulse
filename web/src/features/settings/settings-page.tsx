@@ -11,6 +11,7 @@ import { useConnectionProfiles, type ConnectionProfile } from '@/features/connec
 
 import { ConnectionCard, type CollectionState } from './connection-card';
 import { ConnectionForm } from './connection-form';
+import { InventorySettings } from './inventory-settings';
 import { DeleteConfirmation } from './delete-confirmation';
 
 /** Settings: Admins manage Azure DevOps connections; everyone else sees why they cannot. */
@@ -58,6 +59,12 @@ export function SettingsPage() {
       {editing === 'new' ? <ConnectionForm key="new" className="mb-6" onDone={finishEditing} /> : null}
 
       {renderBody()}
+
+      {admin ? (
+        <div className="mt-8">
+          <InventorySettings />
+        </div>
+      ) : null}
     </div>
   );
 

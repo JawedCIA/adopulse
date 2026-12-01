@@ -7,6 +7,14 @@
 # Starts scripts/dev-stack.sh (passing the option on), then talks to the API only through the web
 # dev server's /api proxy, as the browser does. Exit 0 when every test passes.
 
+# Only in the dev container (F-004): it starts its own stack there, with the pinned Node. On the host nothing is
+# listening and every check fails for no reason in the code, as happened twice.
+if [[ "${ADOPULSE_DEV_CONTAINER:-}" != "1" ]]; then
+  echo "dev-stack-check.sh runs only inside the dev container (stop the preview first; it uses ports 5173 and 5080). Use:" >&2
+  echo "  docker compose -f compose.dev.yaml run --rm -T dev bash tests/devenv/dev-stack-check.sh $*" >&2
+  exit 2
+fi
+
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -29,6 +37,8 @@ export Collector__Jobs__Tests__IntervalSeconds=20
 export Collector__Jobs__Attachments__IntervalSeconds=20
 export Collector__Jobs__Platform__IntervalSeconds=10
 export Collector__Jobs__Usage__IntervalSeconds=20
+# F-076: the inventory's first run comes before Test connection and is skipped; a short interval runs it again in time.
+export Collector__Jobs__Inventory__IntervalSeconds=20
 # A known mock admin key lets checks move the simulated time on (F-032).
 export MOCK_ADMIN_KEY="local-admin-check-$(head -c 6 /dev/urandom | od -An -tx1 | tr -d ' 
 ')"
@@ -384,6 +394,23 @@ test_a_mapped_environment_name_moves_into_its_tier() {
     || { echo "     staging: ${staging:0:300}"; return 1; }
 }
 
+# F-076: the inventory job reads the mock's projects, pipelines, repositories, and test cases, and the Overview's
+# inventory counts them with the figures from data already collected.
+test_the_inventory_counts_projects_pipelines_and_repositories() {
+  [[ -n "${CONNECTION_ID:-}" ]] || return 1
+  local body=""
+  for _ in $(seq 1 180); do
+    body="$(api -fsS "$WEB/api/ops/overview/inventory?connectionId=$CONNECTION_ID")" || return 1
+    if echo "$body" | grep -q '"teamProjects":{"status":"ready","asOf":"[^"]*","value":[1-9]'       && echo "$body" | grep -q '"buildPipelines":{"status":"ready","asOf":"[^"]*","value":[1-9]'       && echo "$body" | grep -q '"repositories":{"status":"ready","asOf":"[^"]*","value":[1-9]'       && echo "$body" | grep -q '"agents":{"status":"ready","asOf":"[^"]*","value":[1-9]'; then
+      echo "$body" | grep -q '"activeTeamProjects":{"status":"ready"' || { echo "     no active projects: ${body:0:300}"; return 1; }
+      return 0
+    fi
+    sleep 1
+  done
+  echo "     inventory: ${body:0:400}"
+  return 1
+}
+
 # F-037: the Overview counts the mock's queue, agents, running pipelines, and results, with its four health checks.
 test_the_overview_shows_the_flow_and_health_checks() {
   [[ -n "${CONNECTION_ID:-}" ]] || return 1
@@ -502,6 +529,7 @@ check test_access_shows_a_projects_groups_and_a_persons_reach
 check test_dora_counts_runs_of_a_marked_pipeline
 check test_environments_count_deployments_per_environment
 check test_the_overview_shows_the_flow_and_health_checks
+check test_the_inventory_counts_projects_pipelines_and_repositories
 check test_a_mapped_environment_name_moves_into_its_tier
 check test_failed_runs_open_an_in_app_alert
 check test_the_overview_timeline_has_points_per_minute

@@ -96,6 +96,55 @@ export const overviewHelp = {
   },
 } satisfies Record<string, HelpEntry>;
 
+/** The platform inventory band on the Overview (F-076). */
+export const inventoryHelp = {
+  collections: {
+    name: 'Collections',
+    text: 'The project collections this connection reads, and how many answered AdoPulse’s latest platform check.',
+  },
+  teamProjects: {
+    name: 'Team projects',
+    text: 'Team projects across every collection. Active means, in the last 6 months, at least the set number of commits across its Git repositories, or a pipeline run, or a work item change. Admins set the number in Settings.',
+  },
+  agents: {
+    name: 'Agents',
+    text: 'Agents across every pool, and how many are online now. On Azure DevOps Server, pools belong to the whole server, so each pool and agent counts once however many collections show it.',
+  },
+  pipelines: {
+    name: 'Pipelines',
+    text: 'Build and YAML pipeline definitions, and classic release pipelines, across every project.',
+  },
+  repositories: { name: 'Repositories', text: 'Git repositories across every project.' },
+  workItems: {
+    name: 'Work items',
+    text: 'Work items of every type across every project, from the latest count.',
+  },
+  testCases: {
+    name: 'Test cases',
+    text: 'Work items of the Test Case type, recognised by its reference name, so a renamed type still counts.',
+  },
+  runs: {
+    name: 'Pipeline runs (30 days)',
+    text: 'Pipeline runs that finished in the last 30 days; canceled runs are left out. If AdoPulse started collecting less than 30 days ago, it says since when.',
+  },
+  pullRequests: {
+    name: 'Pull requests merged (30 days)',
+    text: 'Pull requests completed (merged) in the last 30 days.',
+  },
+  testRuns: {
+    name: 'Test runs (30 days)',
+    text: 'Automated test runs completed in the last 30 days, and the share of their tests that passed, not counting tests that do not apply.',
+  },
+  users: {
+    name: 'Active users (30 days)',
+    text: 'People who changed a work item, ran a pipeline, opened a pull request, or pushed code in the last 30 days, each counted once. Service accounts count as people.',
+  },
+  deployments: {
+    name: 'Deployments (30 days)',
+    text: 'Deployments to environments and classic release stages that finished in the last 30 days; canceled and skipped ones are left out.',
+  },
+} satisfies Record<string, HelpEntry>;
+
 /** The health check tips by the check's id from the API. */
 export const overviewCheckHelp: Partial<Record<string, HelpEntry>> = {
   idleAgents: overviewHelp.checkIdleAgents,

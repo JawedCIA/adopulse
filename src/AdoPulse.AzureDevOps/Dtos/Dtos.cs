@@ -217,6 +217,31 @@ public sealed class IdentityRef
 }
 
 /// <summary>GitPush (git/pushes/list, api-version 7.0): who pushed, and when (F-050).</summary>
+/// <summary>A build or YAML pipeline definition, as Definitions - List gives it (F-076): only what the inventory counts.</summary>
+public sealed class BuildDefinitionReference
+{
+    public int Id { get; init; }
+
+    public string? Name { get; init; }
+}
+
+/// <summary>A commit, as Commits - Get Commits gives it (F-076): its id and when it was committed.</summary>
+public sealed class GitCommitRef
+{
+    public string? CommitId { get; init; }
+
+    public GitUserDate? Committer { get; init; }
+
+    public GitUserDate? Author { get; init; }
+}
+
+public sealed class GitUserDate
+{
+    public string? Name { get; init; }
+
+    public DateTimeOffset? Date { get; init; }
+}
+
 public sealed class GitPush
 {
     public int PushId { get; init; }

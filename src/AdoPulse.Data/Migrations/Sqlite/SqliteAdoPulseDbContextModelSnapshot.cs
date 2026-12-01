@@ -1058,6 +1058,114 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.ToTable("FlakyTests");
                 });
 
+            modelBuilder.Entity("AdoPulse.Data.InventoryProject", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("BuildPipelines")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Collection")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CommitsCap")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HadRun")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HadWorkItemChange")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RecentCommits")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ReleasePipelines")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("Repositories")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ScannedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TestCaseType")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileId", "Collection", "ProjectId")
+                        .IsUnique();
+
+                    b.ToTable("InventoryProjects");
+                });
+
+            modelBuilder.Entity("AdoPulse.Data.InventoryScan", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Collection")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("CompletedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastProject")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("PassStartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProfileId", "Collection")
+                        .IsUnique();
+
+                    b.ToTable("InventoryScans");
+                });
+
+            modelBuilder.Entity("AdoPulse.Data.InventorySetting", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ActiveCommitThreshold")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("Version")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("InventorySettings");
+                });
+
             modelBuilder.Entity("AdoPulse.Data.JobWait", b =>
                 {
                     b.Property<long>("Id")

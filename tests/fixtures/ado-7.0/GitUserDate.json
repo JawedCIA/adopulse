@@ -1,0 +1,10 @@
+{
+  "definition": "GitUserDate",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/git/commits/get-commits?view=azure-devops-server-rest-7.0#gituserdate",
+  "properties": {
+    "date": "date-time",
+    "email": "string",
+    "imageUrl": "string",
+    "name": "string"
+  }
+}

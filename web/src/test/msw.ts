@@ -129,6 +129,14 @@ export const defaultHandlers = [
   http.post('*/api/admin/connections/:id/test', () => HttpResponse.json(testResult())),
   http.get('*/api/collector/status', () => HttpResponse.json([])),
   // The sidebar's badges (F-035): nothing collected unless a test says otherwise.
+  // Settings → Inventory (F-076): the default threshold.
+  http.get('*/api/admin/inventory/settings', () =>
+    HttpResponse.json({ activeCommitThreshold: 5, version: '00000000-0000-0000-0000-000000000000' }),
+  ),
+  // The Overview's inventory band (F-076): nothing collected unless a test says otherwise.
+  http.get('*/api/ops/overview/inventory', ({ request }) =>
+    HttpResponse.json(notCollectedInventory(new URL(request.url).searchParams.get('connectionId'))),
+  ),
   http.get('*/api/ops/overview', ({ request }) =>
     HttpResponse.json(notCollectedOverview(new URL(request.url).searchParams.get('connectionId'))),
   ),
@@ -176,5 +184,33 @@ export function notCollectedOverview(connectionId: string | null) {
     productionDeployments: { value: null, asOf: null },
     changeFailureRate: { setUp: false, rate: null, asOf: null },
     openPullRequests: { value: null, asOf: null },
+  };
+}
+
+/** An inventory with nothing collected yet (F-076). */
+export function notCollectedInventory(connectionId: string | null) {
+  const none = { status: 'notCollected', asOf: null, value: null, since: null };
+  const counts = {
+    teamProjects: none,
+    activeTeamProjects: none,
+    buildPipelines: none,
+    releasePipelines: none,
+    repositories: none,
+    workItems: none,
+    testCases: none,
+    pipelineRuns30d: none,
+    pullRequestsMerged30d: none,
+    testRuns30d: none,
+    testPassRate30d: null,
+    activeUsers30d: none,
+    deployments30d: none,
+  };
+  return {
+    connectionId,
+    collections: 1,
+    collectionsAnswering: 0,
+    activeCommitThreshold: 5,
+    totals: { ...counts, pools: none, agents: none, agentsOnline: none },
+    byCollection: [],
   };
 }
