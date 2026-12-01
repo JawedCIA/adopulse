@@ -45,7 +45,7 @@ The exact `typeKey` and message for each error case (missing api-version, unknow
 |---|---|
 | `MockAdo:Pat` | Required. The PAT clients send as the Basic auth password (username ignored). At least 16 characters. Never committed: set it with the `MockAdo__Pat` environment variable. The mock refuses to start without it. |
 | `MockAdo:AdminKey` | Required. Key for the `/_mock` control endpoints, sent in the `X-Mock-Admin-Key` header. At least 16 characters, never committed (`MockAdo__AdminKey`). A PAT never opens control endpoints, and the admin key never opens ADO routes. It must differ from the PAT, or the mock refuses to start. |
-| `MockAdo:Scenario` | Scenario loaded at startup, by name: `default` (the default), `large`, or `chaos`. |
+| `MockAdo:Scenario` | Scenario loaded at startup, by name: `default` (the default), `large`, `chaos`, or `multi`. |
 
 `GET /healthz` is the only anonymous route, for container health checks. Every other route needs the PAT.
 
@@ -212,7 +212,7 @@ A collection may list `pendingProjects` (F-051): projects stuck in `new`, `creat
 }
 ```
 
-Provide at least `default`, `large` (200 agents, 50,000 historical builds), and `chaos` (latency, 429, 503, drops).
+Provide at least `default`, `large` (200 agents, 50,000 historical builds), and `chaos` (latency, 429, 503, drops). `multi` (F-077) is `large` plus a second, smaller collection, `Archive` (projects Legacy, Archive Tools, and Reporting; Windows and Linux pools of 16 and 8 agents; a tenth of the history), for everything that differs with several collections, such as each page's Collection filter.
 
 ### Control endpoints (mock only)
 

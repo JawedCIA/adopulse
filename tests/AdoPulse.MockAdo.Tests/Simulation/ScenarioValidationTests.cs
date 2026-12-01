@@ -9,6 +9,7 @@ public sealed class ScenarioValidationTests
     [InlineData("default")]
     [InlineData("large")]
     [InlineData("chaos")]
+    [InlineData("multi")]
     public void Shipped_scenarios_load(string name)
     {
         Assert.True(ScenarioCatalog.TryLoad(name, out _));
@@ -19,7 +20,7 @@ public sealed class ScenarioValidationTests
     [Fact]
     public void Catalog_lists_exactly_the_shipped_scenarios()
     {
-        Assert.Equal(["chaos", "default", "large"], ScenarioCatalog.Names.Order(StringComparer.Ordinal));
+        Assert.Equal(["chaos", "default", "large", "multi"], ScenarioCatalog.Names.Order(StringComparer.Ordinal));
     }
 
     [Fact]

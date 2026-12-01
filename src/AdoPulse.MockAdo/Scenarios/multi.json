@@ -1,0 +1,144 @@
+{
+  "name": "multi",
+  "seed": 7,
+  "stepSeconds": 5,
+  "collections": [
+    {
+      "name": "DefaultCollection",
+      "projects": [
+        "Platform",
+        "Payments",
+        "Portal",
+        "Mobile",
+        "Data",
+        "Identity",
+        "Search",
+        "Billing",
+        "Support",
+        "Tooling"
+      ],
+      "pendingProjects": [
+        {
+          "name": "Migration Sandbox",
+          "state": "createPending",
+          "hoursAgo": 3
+        }
+      ],
+      "pools": [
+        {
+          "name": "Windows",
+          "agents": 120,
+          "versions": [
+            "3.248.0",
+            "3.246.0",
+            "3.240.1"
+          ],
+          "osDescription": "Microsoft Windows 10.0.20348"
+        },
+        {
+          "name": "Linux",
+          "agents": 60,
+          "versions": [
+            "3.248.0",
+            "3.246.0"
+          ],
+          "osDescription": "Linux 6.8.0-1017-azure"
+        },
+        {
+          "name": "macOS",
+          "agents": 20,
+          "versions": [
+            "3.248.0"
+          ],
+          "osDescription": "Darwin 23.6.0"
+        }
+      ],
+      "definitionsPerProject": 20,
+      "buildsPerHour": 400,
+      "pullRequestsPerHour": 12,
+      "historicalBuilds": 50000,
+      "outcomes": {
+        "succeeded": 0.78,
+        "partiallySucceeded": 0.06,
+        "failed": 0.13,
+        "canceled": 0.03
+      },
+      "agentOfflineChancePerHour": 0.03,
+      "workItems": {
+        "count": 70000,
+        "attachmentRate": 0.12,
+        "createdPerHour": 40,
+        "changesPerHour": 200,
+        "processes": {
+          "Support": "scrumCustom"
+        }
+      },
+      "jobMinutes": [
+        3,
+        15
+      ],
+      "agentDisableChancePerHour": 0.005
+    },
+    {
+      "name": "Archive",
+      "projects": [
+        "Legacy",
+        "Archive Tools",
+        "Reporting"
+      ],
+      "pendingProjects": [],
+      "pools": [
+        {
+          "name": "Windows",
+          "agents": 16,
+          "versions": [
+            "3.248.0",
+            "3.246.0",
+            "3.240.1"
+          ],
+          "osDescription": "Microsoft Windows 10.0.20348"
+        },
+        {
+          "name": "Linux",
+          "agents": 8,
+          "versions": [
+            "3.248.0",
+            "3.246.0"
+          ],
+          "osDescription": "Linux 6.8.0-1017-azure"
+        }
+      ],
+      "definitionsPerProject": 20,
+      "buildsPerHour": 80,
+      "pullRequestsPerHour": 2,
+      "historicalBuilds": 5000,
+      "outcomes": {
+        "succeeded": 0.78,
+        "partiallySucceeded": 0.06,
+        "failed": 0.13,
+        "canceled": 0.03
+      },
+      "agentOfflineChancePerHour": 0.03,
+      "workItems": {
+        "count": 7000,
+        "attachmentRate": 0.12,
+        "createdPerHour": 40,
+        "changesPerHour": 200
+      },
+      "jobMinutes": [
+        3,
+        15
+      ],
+      "agentDisableChancePerHour": 0.005
+    }
+  ],
+  "chaos": {
+    "latencyMs": [
+      0,
+      80
+    ],
+    "errorRate": 0,
+    "rateLimitRate": 0,
+    "dropRate": 0
+  }
+}
