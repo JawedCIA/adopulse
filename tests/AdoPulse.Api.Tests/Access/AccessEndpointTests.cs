@@ -26,6 +26,7 @@ public sealed class AccessEndpointTests : IAsyncLifetime
     private Uri _mockUrl = new("http://127.0.0.1/");
     private TestApi? _api;
     private readonly ToMock _ado = new();
+    private readonly CapturingLogger _logs = new();
     private HttpStatusCode? _identityStatus;
 
     private TestApi Api => _api!;
@@ -79,7 +80,11 @@ public sealed class AccessEndpointTests : IAsyncLifetime
         _ado.Target = () => _mockUrl;
         _ado.IdentityStatus = () => _identityStatus;
         _api = new TestApi(new Dictionary<string, string?> { ["RateLimiting:AccessPermitLimit"] = "5" },
-            testServices: services => services.AddSingleton<IAdoTransportProvider>(_ado));
+            testServices: services =>
+            {
+                services.AddSingleton<IAdoTransportProvider>(_ado);
+                services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider>(_logs);
+            });
     }
 
     public async ValueTask DisposeAsync()
@@ -243,6 +248,27 @@ public sealed class AccessEndpointTests : IAsyncLifetime
         await GetAsync($"/api/admin/access/project?connectionId={profile}&project=platform");
 
         Assert.Equal(before, _ado.Requests);
+    }
+
+    [Fact]
+    public async Task A_failed_read_is_logged_with_the_step_the_kind_and_the_status_never_the_servers_words()
+    {
+        var profile = await ProfileAsync();
+        _identityStatus = HttpStatusCode.InternalServerError;
+        using var admin = Api.AdminClient();
+
+        using var response = await admin.GetAsync($"/api/admin/access/person?connectionId={profile}&search=Mock", TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        // The cause is kept for whoever runs the server (F-052 follow-up from the user's live session), while the
+        // answer to the browser stays plain.
+        var logged = Assert.Single(_logs.Messages, message => message.Contains("Access could not read Azure DevOps", StringComparison.Ordinal));
+        Assert.Contains("searching people", logged, StringComparison.Ordinal);
+        Assert.Contains("Unavailable", logged, StringComparison.Ordinal);
+        Assert.Contains("500", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("refused", logged, StringComparison.Ordinal);
+        Assert.DoesNotContain(Pat, logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("refused", await TestApi.BodyAsync(response), StringComparison.Ordinal);
     }
 
     [Fact]
