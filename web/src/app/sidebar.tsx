@@ -1,5 +1,6 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { NavLink, useMatch } from 'react-router';
 
 import { useAlerts } from '@/features/alerts/api';
@@ -253,16 +254,21 @@ function SidebarLink({
           </span>
         )}
       </NavLink>
-      {tip.at === null ? null : (
-        <span
-          role="tooltip"
-          aria-hidden="true"
-          style={{ top: tip.at.top, left: tip.at.left }}
-          className="pointer-events-none fixed z-50 -translate-y-1/2 rounded-lg bg-foreground px-2.5 py-1 text-xs font-medium whitespace-nowrap text-background shadow-lg"
-        >
-          {badge === undefined ? title : `${title} · ${badge.words}`}
-        </span>
-      )}
+      {/* At the end of the body: inside the blurred panel, position: fixed would be measured from the panel, not the
+          window, and the scrolling nav could clip it. */}
+      {tip.at === null
+        ? null
+        : createPortal(
+            <span
+              role="tooltip"
+              aria-hidden="true"
+              style={{ top: tip.at.top, left: tip.at.left }}
+              className="pointer-events-none fixed z-50 -translate-y-1/2 rounded-lg bg-foreground px-2.5 py-1 text-xs font-medium whitespace-nowrap text-background shadow-lg"
+            >
+              {badge === undefined ? title : `${title} · ${badge.words}`}
+            </span>,
+            document.body,
+          )}
     </>
   );
 }

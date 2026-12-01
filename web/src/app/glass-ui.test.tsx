@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { areaRoutes, buildRoutes } from '@/app/routes';
+import { writeSidebarCollapsed } from '@/lib/preferences';
 import { renderApp } from '@/test/render-app';
 
 // F-005 structure: the visual design lives in CSS, but these hooks prove each surface uses
@@ -80,6 +81,28 @@ describe('ambient light', () => {
     expect(ambient).not.toBeNull();
     expect(ambient).toHaveAttribute('aria-hidden', 'true');
     expect(ambient?.getAttribute('class')).toMatch(/pointer-events-none/);
+  });
+});
+
+describe('layers', () => {
+  // jsdom cannot paint, so these pin the structure that keeps panels in front; the look is checked by eye.
+  it('lifts the header above the page, so its panels open in front of the cards', () => {
+    renderApp();
+
+    const header = screen.getByRole('combobox', { name: 'Connection' }).closest('header');
+    expect(header).toHaveClass('relative', 'z-20');
+  });
+
+  it('opens the rail tooltips outside the blurred sidebar panel', async () => {
+    writeSidebarCollapsed(true);
+    const { user } = renderApp();
+
+    await user.hover(
+      within(screen.getByRole('navigation', { name: 'Main' })).getByRole('link', { name: 'Agents' }),
+    );
+
+    const tip = screen.getByRole('tooltip', { hidden: true });
+    expect(tip.parentElement).toBe(document.body);
   });
 });
 
