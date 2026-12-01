@@ -4,6 +4,7 @@ import { delay, http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 
 import type { CollectionFreshness } from '@/features/ops/api';
+import { writeThemePreference, type ThemePreference } from '@/lib/preferences';
 import { minutesAgo, problem, server, viewerUser } from '@/test/msw';
 import { renderApp } from '@/test/render-app';
 
@@ -348,6 +349,126 @@ describe('failures page', () => {
     const one = await screen.findByRole('table', { name: 'Failed runs, newest first' });
     expect(within(one).queryByRole('columnheader', { name: 'Collection' })).toBeNull();
   });
+
+  it('filters the page to a pipeline picked in Most failing, with its project, and keeps it in the address (F-079)', async () => {
+    const requests = failures();
+    const { user, router } = renderApp('/failures');
+
+    const list = await screen.findByRole('list', { name: 'Most failing pipelines' });
+    const pick = within(list).getByRole('button', { name: 'Show only Platform CI' });
+    expect(pick).toHaveAttribute('aria-pressed', 'false');
+    await user.click(pick);
+
+    await waitFor(() => {
+      expect(new URLSearchParams(router.state.location.search).get('definition')).toBe('7');
+    });
+    expect(new URLSearchParams(router.state.location.search).get('project')).toBe('Platform');
+    await waitFor(() => {
+      expect(requests.at(-1)?.searchParams.get('definition')).toBe('7');
+    });
+    expect(requests.at(-1)?.searchParams.get('project')).toBe('Platform');
+    expect(screen.getByRole('combobox', { name: 'Pipeline' })).toHaveDisplayValue('Platform CI');
+  });
+
+  it('marks the chosen pipeline with more than color, and clears it with Show all or a second press (F-079)', async () => {
+    failures();
+    const { user, router } = renderApp('/failures?project=Platform&definition=7');
+
+    const list = await screen.findByRole('list', { name: 'Most failing pipelines' });
+    const chosen = within(list).getByRole('button', { name: 'Show only Platform CI' });
+    expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    expect(chosen).toHaveClass('font-semibold');
+    expect(chosen.querySelector('svg')).not.toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Show all pipelines' }));
+    await waitFor(() => {
+      expect(new URLSearchParams(router.state.location.search).get('definition')).toBeNull();
+    });
+    expect(screen.queryByRole('button', { name: 'Show all pipelines' })).toBeNull();
+
+    await user.click(within(list).getByRole('button', { name: 'Show only Platform CI' }));
+    await waitFor(() => {
+      expect(new URLSearchParams(router.state.location.search).get('definition')).toBe('7');
+    });
+    await user.click(
+      within(screen.getByRole('list', { name: 'Most failing pipelines' })).getByRole('button', {
+        name: 'Show only Platform CI',
+      }),
+    );
+    await waitFor(() => {
+      expect(new URLSearchParams(router.state.location.search).get('definition')).toBeNull();
+    });
+  });
+
+  it('picks the pipeline’s collection too while the page shows several (F-079)', async () => {
+    failures(
+      response({
+        summary: {
+          ...response().summary,
+          topPipelines: [
+            {
+              collection: 'DefaultCollection',
+              project: 'Platform',
+              definitionId: 7,
+              pipelineName: 'Platform CI',
+              failed: 2,
+              completed: 5,
+            },
+            {
+              collection: 'Archive',
+              project: 'Legacy',
+              definitionId: 7,
+              pipelineName: 'Legacy CI',
+              failed: 1,
+              completed: 4,
+            },
+          ],
+        },
+      }),
+    );
+    server.use(
+      http.get('*/api/connections', () =>
+        HttpResponse.json([
+          { id: connectionId, name: 'Prod ADO', collections: ['DefaultCollection', 'Archive'] },
+        ]),
+      ),
+    );
+    const { user, router } = renderApp('/failures');
+
+    const list = await screen.findByRole('list', { name: 'Most failing pipelines' });
+    await user.click(within(list).getByRole('button', { name: 'Show only Legacy CI' }));
+
+    await waitFor(() => {
+      expect(new URLSearchParams(router.state.location.search).get('collection')).toBe('Archive');
+    });
+    const search = new URLSearchParams(router.state.location.search);
+    expect([search.get('project'), search.get('definition')]).toEqual(['Legacy', '7']);
+  });
+
+  it('says when the chosen pipeline has no failures in the window, with a way back (F-079)', async () => {
+    failures(
+      response({
+        summary: { failed: 0, completed: 3, failureRate: 0, topPipelines: [], topTasks: [] },
+        runs: [],
+      }),
+    );
+    renderApp('/failures?project=Platform&definition=7');
+
+    expect(await screen.findByRole('button', { name: 'Show all pipelines' })).toBeInTheDocument();
+  });
+
+  it.each<ThemePreference>(['light', 'dark'])(
+    'has no serious accessibility violations with a pipeline chosen in the %s theme (F-079)',
+    async (theme) => {
+      writeThemePreference(theme);
+      failures();
+      renderApp('/failures?project=Platform&definition=7');
+      await screen.findByRole('button', { name: 'Show all pipelines' });
+
+      const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
+      expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    },
+  );
 
   it('warns when the data is stale and still shows it', async () => {
     failures(response({ freshness: [fresh('late', minutesAgo(40))] }));

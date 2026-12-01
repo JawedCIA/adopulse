@@ -1,5 +1,13 @@
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
-import { CircleCheck, ExternalLink, LoaderCircle, OctagonAlert, Percent, Workflow } from 'lucide-react';
+import {
+  Check,
+  CircleCheck,
+  ExternalLink,
+  LoaderCircle,
+  OctagonAlert,
+  Percent,
+  Workflow,
+} from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
@@ -123,6 +131,22 @@ export function FailuresPage() {
           setProject(next, { definition: '' });
         }}
         onDefinition={setDefinition}
+        onPick={(pipeline) => {
+          // Picking the chosen pipeline again clears it; another sets its project (and, while the page shows
+          // several collections, its collection) in the same navigation (F-079).
+          if (
+            String(pipeline.definitionId) === definition &&
+            (project === '' || project === pipeline.project)
+          ) {
+            setDefinition('');
+            return;
+          }
+          const several = collectionFilter.collection === '' && collectionFilter.collections.length > 1;
+          setProject(pipeline.project, {
+            definition: String(pipeline.definitionId),
+            ...(several ? { collection: pipeline.collection } : {}),
+          });
+        }}
         more={
           runs.hasNextPage
             ? { loading: runs.isFetchingNextPage, load: () => void runs.fetchNextPage() }
@@ -142,6 +166,7 @@ type BoardProps = {
   onWindow: (window: FailureWindow) => void;
   onProject: (project: string) => void;
   onDefinition: (definition: string) => void;
+  onPick: (pipeline: FailingPipeline) => void;
   more: { loading: boolean; load: () => void } | undefined;
 };
 
@@ -154,6 +179,7 @@ function Board({
   onWindow,
   onProject,
   onDefinition,
+  onPick,
   more,
 }: BoardProps) {
   const neverCollected = data.freshness.every((freshness) => freshness.asOf === null);
@@ -225,10 +251,29 @@ function Board({
           {data.summary.failed === 0 ? (
             <EmptyState icon={CircleCheck} title="No failed runs">
               <p>{`Nothing failed in the ${scope}.`}</p>
+              {definition === '' ? null : (
+                <Button
+                  variant="outline"
+                  className="mt-4"
+                  onClick={() => {
+                    onDefinition('');
+                  }}
+                >
+                  Show all pipelines
+                </Button>
+              )}
             </EmptyState>
           ) : (
             <>
-              <MostFailing pipelines={data.summary.topPipelines} tasks={data.summary.topTasks} />
+              <MostFailing
+                pipelines={data.summary.topPipelines}
+                tasks={data.summary.topTasks}
+                chosen={definition === '' ? null : { project, definitionId: Number(definition) }}
+                onPick={onPick}
+                onClear={() => {
+                  onDefinition('');
+                }}
+              />
               <GlassCard className="min-w-0">
                 <section aria-labelledby="failed-runs" className="flex min-w-0 flex-col gap-4 p-6">
                   <h2 id="failed-runs" className="text-lg font-semibold">
@@ -344,14 +389,41 @@ function Tile({
 }
 
 /** The pipelines with the most failed runs (with their own rate) and the tasks runs most often fail at. */
-function MostFailing({ pipelines, tasks }: { pipelines: FailingPipeline[]; tasks: FailingTask[] }) {
+/**
+ * The most failing pipelines and tasks. Each pipeline is a button that filters the page to it (F-079): the chosen
+ * one is marked with a check and bold text, and choosing it again, or Show all pipelines, clears it.
+ */
+function MostFailing({
+  pipelines,
+  tasks,
+  chosen,
+  onPick,
+  onClear,
+}: {
+  pipelines: FailingPipeline[];
+  tasks: FailingTask[];
+  chosen: { project: string; definitionId: number } | null;
+  onPick: (pipeline: FailingPipeline) => void;
+  onClear: () => void;
+}) {
+  const isChosen = (pipeline: FailingPipeline) =>
+    chosen !== null &&
+    pipeline.definitionId === chosen.definitionId &&
+    (chosen.project === '' || chosen.project === pipeline.project);
   const mostTask = Math.max(1, ...tasks.map((task) => task.failed));
   return (
     <GlassCard>
       <section aria-labelledby="most-failing" className="flex flex-col gap-4 p-6">
-        <h2 id="most-failing" className="text-lg font-semibold">
-          Most failing
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="most-failing" className="text-lg font-semibold">
+            Most failing
+          </h2>
+          {chosen === null ? null : (
+            <Button variant="outline" size="sm" onClick={onClear}>
+              Show all pipelines
+            </Button>
+          )}
+        </div>
         <div className="grid gap-6 md:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-2">
             <h3 className="text-sm font-medium text-muted-foreground">Pipelines</h3>
@@ -364,10 +436,26 @@ function MostFailing({ pipelines, tasks }: { pipelines: FailingPipeline[]; tasks
                     className="flex min-w-0 flex-col gap-1"
                   >
                     <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="min-w-0 truncate">
-                        <span className="font-medium">{pipeline.pipelineName}</span>{' '}
-                        <span className="text-muted-foreground">{pipeline.project}</span>
-                      </span>
+                      <button
+                        type="button"
+                        aria-pressed={isChosen(pipeline)}
+                        aria-label={`Show only ${pipeline.pipelineName}`}
+                        onClick={() => {
+                          onPick(pipeline);
+                        }}
+                        className={cn(
+                          'inline-flex min-w-0 items-center gap-1.5 truncate rounded-sm text-left underline-offset-4 hover:underline',
+                          isChosen(pipeline) && 'font-semibold',
+                        )}
+                      >
+                        {isChosen(pipeline) ? (
+                          <Check aria-hidden="true" className="size-3.5 shrink-0 text-accent" />
+                        ) : null}
+                        <span className="truncate">
+                          <span className="font-medium">{pipeline.pipelineName}</span>{' '}
+                          <span className="text-muted-foreground">{pipeline.project}</span>
+                        </span>
+                      </button>
                       <span className="shrink-0 tabular-nums">
                         {`${number.format(pipeline.failed)} of ${number.format(pipeline.completed)} (${percent.format(rate)})`}
                       </span>
