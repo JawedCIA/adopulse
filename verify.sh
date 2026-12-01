@@ -8,7 +8,15 @@
 #   ./verify.sh --offline  skip checks that need internet (vulnerability feeds)
 #   ./verify.sh --help
 #
-# Exit codes: 0 passed, 1 one or more checks failed, 2 bad usage.
+# Exit codes: 0 passed, 1 one or more checks failed, 2 bad usage (or not in the dev container).
+
+# Only in the dev container (F-004): it pins the SDK, Node, and gitleaks this gate expects. On the host the checks
+# would fail for reasons that have nothing to do with the code.
+if [[ "${ADOPULSE_DEV_CONTAINER:-}" != "1" ]]; then
+  echo "verify.sh runs only inside the dev container. Use:" >&2
+  echo "  docker compose -f compose.dev.yaml run --rm -T dev ./verify.sh $*" >&2
+  exit 2
+fi
 
 # No `set -e` on purpose: the gate collects every failure and reports them together.
 set -uo pipefail

@@ -28,6 +28,8 @@ services:
     environment:
       # Windows bind mounts don't deliver file-change events into Linux, so Vite polls instead.
       VITE_USE_POLLING: 'true'
+      # Marks the dev container: verify.sh and tests/devenv/dev-stack-check.sh refuse to run without it.
+      ADOPULSE_DEV_CONTAINER: '1'
     volumes:
       - .:/src
       - node_modules:/src/web/node_modules

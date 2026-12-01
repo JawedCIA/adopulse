@@ -520,6 +520,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/overview/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The platform inventory for the Overview (F-076): the whole server's figures, each with its status and as-of time, and the counts per collection.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/overview/timeline": {
         parameters: {
             query?: never;
@@ -1110,6 +1130,30 @@ export interface paths {
          * @description Requires the Admin role.
          */
         post: operations["TestAlertWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/inventory/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Admin only: how many commits in 6 months make a team project active (default 5), and the version to send back with a change.
+         * @description Requires the Admin role.
+         */
+        get: operations["GetInventorySettings"];
+        /**
+         * Admin only: sets how many commits in 6 months make a team project active (1 to 1000); refused with 409 when it changed since it was loaded.
+         * @description Requires the Admin role.
+         */
+        put: operations["PutInventorySettings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2056,6 +2100,77 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        InventoryCollectionCounts: {
+            teamProjects: components["schemas"]["InventoryFigure"];
+            activeTeamProjects: components["schemas"]["InventoryFigure"];
+            buildPipelines: components["schemas"]["InventoryFigure"];
+            releasePipelines: components["schemas"]["InventoryFigure"];
+            repositories: components["schemas"]["InventoryFigure"];
+            workItems: components["schemas"]["InventoryFigure"];
+            testCases: components["schemas"]["InventoryFigure"];
+            pipelineRuns30d: components["schemas"]["InventoryFigure"];
+            pullRequestsMerged30d: components["schemas"]["InventoryFigure"];
+            testRuns30d: components["schemas"]["InventoryFigure"];
+            /** Format: double */
+            testPassRate30d: null | number;
+            activeUsers30d: components["schemas"]["InventoryFigure"];
+            deployments30d: components["schemas"]["InventoryFigure"];
+        };
+        InventoryCollectionRow: {
+            collection: string;
+            answering: boolean;
+            counts: components["schemas"]["InventoryCollectionCounts"];
+        };
+        InventoryFigure: {
+            status: string;
+            /** Format: date-time */
+            asOf: null | string;
+            /** Format: int64 */
+            value: null | number;
+            /** Format: date-time */
+            since: null | string;
+        };
+        InventoryResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            /** Format: int32 */
+            collections: number;
+            /** Format: int32 */
+            collectionsAnswering: number;
+            /** Format: int32 */
+            activeCommitThreshold: number;
+            totals: components["schemas"]["InventoryTotals"];
+            byCollection: components["schemas"]["InventoryCollectionRow"][];
+        };
+        InventorySettingsRequest: {
+            version: null | string;
+            /** Format: int32 */
+            activeCommitThreshold: null | number;
+        };
+        InventorySettingsResponse: {
+            /** Format: int32 */
+            activeCommitThreshold: number;
+            version: string;
+        };
+        InventoryTotals: {
+            teamProjects: components["schemas"]["InventoryFigure"];
+            activeTeamProjects: components["schemas"]["InventoryFigure"];
+            pools: components["schemas"]["InventoryFigure"];
+            agents: components["schemas"]["InventoryFigure"];
+            agentsOnline: components["schemas"]["InventoryFigure"];
+            buildPipelines: components["schemas"]["InventoryFigure"];
+            releasePipelines: components["schemas"]["InventoryFigure"];
+            repositories: components["schemas"]["InventoryFigure"];
+            workItems: components["schemas"]["InventoryFigure"];
+            testCases: components["schemas"]["InventoryFigure"];
+            pipelineRuns30d: components["schemas"]["InventoryFigure"];
+            pullRequestsMerged30d: components["schemas"]["InventoryFigure"];
+            testRuns30d: components["schemas"]["InventoryFigure"];
+            /** Format: double */
+            testPassRate30d: null | number;
+            activeUsers30d: components["schemas"]["InventoryFigure"];
+            deployments30d: components["schemas"]["InventoryFigure"];
         };
         LastDeployment: {
             /** Format: date-time */
@@ -3016,6 +3131,60 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetInventory: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryResponse"];
                 };
             };
             /** @description Bad Request */
@@ -4839,6 +5008,96 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetInventorySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventorySettingsResponse"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PutInventorySettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InventorySettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventorySettingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

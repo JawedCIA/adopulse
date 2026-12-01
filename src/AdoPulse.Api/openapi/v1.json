@@ -600,6 +600,63 @@
         }
       }
     },
+    "/api/ops/overview/inventory": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "The platform inventory for the Overview (F-076): the whole server's figures, each with its status and as-of time, and the counts per collection.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetInventory",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/ops/overview/timeline": {
       "get": {
         "tags": [
@@ -2845,6 +2902,90 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AlertTestResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/admin/inventory/settings": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "Admin only: how many commits in 6 months make a team project active (default 5), and the version to send back with a change.",
+        "description": "Requires the Admin role.",
+        "operationId": "GetInventorySettings",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventorySettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "Admin only: sets how many commits in 6 months make a team project active (1 to 1000); refused with 409 when it changed since it was loaded.",
+        "description": "Requires the Admin role.",
+        "operationId": "PutInventorySettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InventorySettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InventorySettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -5467,6 +5608,274 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "InventoryCollectionCounts": {
+        "required": [
+          "teamProjects",
+          "activeTeamProjects",
+          "buildPipelines",
+          "releasePipelines",
+          "repositories",
+          "workItems",
+          "testCases",
+          "pipelineRuns30d",
+          "pullRequestsMerged30d",
+          "testRuns30d",
+          "testPassRate30d",
+          "activeUsers30d",
+          "deployments30d"
+        ],
+        "type": "object",
+        "properties": {
+          "teamProjects": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "activeTeamProjects": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "buildPipelines": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "releasePipelines": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "repositories": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "workItems": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "testCases": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "pipelineRuns30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "pullRequestsMerged30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "testRuns30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "testPassRate30d": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "activeUsers30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "deployments30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          }
+        }
+      },
+      "InventoryCollectionRow": {
+        "required": [
+          "collection",
+          "answering",
+          "counts"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "answering": {
+            "type": "boolean"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/InventoryCollectionCounts"
+          }
+        }
+      },
+      "InventoryFigure": {
+        "required": [
+          "status",
+          "asOf",
+          "value",
+          "since"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "value": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "since": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "InventoryResponse": {
+        "required": [
+          "connectionId",
+          "collections",
+          "collectionsAnswering",
+          "activeCommitThreshold",
+          "totals",
+          "byCollection"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "collections": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "collectionsAnswering": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "activeCommitThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/InventoryTotals"
+          },
+          "byCollection": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InventoryCollectionRow"
+            }
+          }
+        }
+      },
+      "InventorySettingsRequest": {
+        "required": [
+          "version",
+          "activeCommitThreshold"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "activeCommitThreshold": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "InventorySettingsResponse": {
+        "required": [
+          "activeCommitThreshold",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "activeCommitThreshold": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "InventoryTotals": {
+        "required": [
+          "teamProjects",
+          "activeTeamProjects",
+          "pools",
+          "agents",
+          "agentsOnline",
+          "buildPipelines",
+          "releasePipelines",
+          "repositories",
+          "workItems",
+          "testCases",
+          "pipelineRuns30d",
+          "pullRequestsMerged30d",
+          "testRuns30d",
+          "testPassRate30d",
+          "activeUsers30d",
+          "deployments30d"
+        ],
+        "type": "object",
+        "properties": {
+          "teamProjects": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "activeTeamProjects": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "pools": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "agents": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "agentsOnline": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "buildPipelines": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "releasePipelines": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "repositories": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "workItems": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "testCases": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "pipelineRuns30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "pullRequestsMerged30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "testRuns30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "testPassRate30d": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "activeUsers30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
+          },
+          "deployments30d": {
+            "$ref": "#/components/schemas/InventoryFigure"
           }
         }
       },

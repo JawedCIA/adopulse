@@ -136,6 +136,16 @@ test_docs_describe_container_workflow() {
     || fail "docs still tell contributors to install the toolchain on the host" || return 1
 }
 
+# The gate and the end-to-end check refuse to run on the host, where they would fail for no reason in the code.
+test_container_only_scripts_refuse_the_host() {
+  local script out rc
+  for script in ./verify.sh tests/devenv/dev-stack-check.sh; do
+    out="$(env -u ADOPULSE_DEV_CONTAINER bash "$script" 2>&1)"; rc=$?
+    [[ "$rc" == "2" ]] || fail "$script ran on the host (exit $rc)" || return 1
+    grep -q "runs only inside the dev container" <<< "$out" || fail "$script did not say why it stopped" || return 1
+  done
+}
+
 cleanup() {
   rm -rf "$TMP_REL"
   "${COMPOSE[@]}" run --rm -T dev bash -c 'rm -rf /home/app/artifacts/*/SmokeApp' >/dev/null 2>&1 || true
@@ -147,6 +157,7 @@ TESTS=(
   test_each_version_is_declared_once
   test_dockerfile_has_no_copy_or_add
   test_docs_describe_container_workflow
+  test_container_only_scripts_refuse_the_host
   test_tools_match_pinned_versions
   test_runs_as_non_root
   test_image_contains_no_repo_files
