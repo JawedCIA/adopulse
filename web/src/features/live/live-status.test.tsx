@@ -17,12 +17,14 @@ import { headerStateOf, LiveStatus, LiveStatusView, type HeaderState } from './l
 const id = '11111111-1111-4111-8111-111111111111';
 const otherId = '22222222-2222-4222-8222-222222222222';
 
+/** A server-wide job (agents, queue) has no collection, as the API sends it (F-081); others are DefaultCollection's. */
 function job(overrides: Partial<CollectorJobStatus> = {}): CollectorJobStatus {
+  const name = overrides.job ?? 'agents';
   return {
     profileId: id,
     profileName: 'Local mock',
-    collection: 'DefaultCollection',
-    job: 'agents',
+    collection: name === 'agents' || name === 'queue' ? null : 'DefaultCollection',
+    job: name,
     intervalSeconds: 30,
     lastStartedAt: new Date(Date.now() - 20_000).toISOString(),
     lastFinishedAt: new Date(Date.now() - 12_000).toISOString(),
@@ -131,7 +133,8 @@ describe('live status indicator (F-026)', () => {
     await act(async () => {
       hub().emit('dataChanged', {
         connectionId: id,
-        collection: 'DefaultCollection',
+        // A server-wide run names no collection (F-081).
+        collection: null,
         job: 'agents',
         finishedAt: '2026-11-24T09:00:00Z',
       });
@@ -225,7 +228,7 @@ describe('header status (F-034)', () => {
     serveJobs([
       job(),
       job({ job: 'builds', state: 'late' }),
-      job({ collection: 'Fabrikam', job: 'queue', state: 'failing' }),
+      job({ collection: 'Fabrikam', job: 'tests', state: 'failing' }),
     ]);
     renderStatus();
     await screen.findByText('Failing');
@@ -238,9 +241,9 @@ describe('header status (F-034)', () => {
       .getAllByRole('listitem')
       .map((row) => row.textContent);
     expect(rows).toEqual([
-      expect.stringMatching(/^DefaultCollection · AgentsOK · 1\d s ago$/),
+      expect.stringMatching(/^All collections · AgentsOK · 1\d s ago$/),
       expect.stringMatching(/^DefaultCollection · Pipeline runsLate · 1\d s ago$/),
-      expect.stringMatching(/^Fabrikam · QueueFailing · 1\d s ago$/),
+      expect.stringMatching(/^Fabrikam · TestsFailing · 1\d s ago$/),
     ]);
     await user.unhover(pill());
     expect(screen.queryByRole('tooltip')).toBeNull();
@@ -251,6 +254,30 @@ describe('header status (F-034)', () => {
     expect(screen.getByRole('tooltip')).toBeVisible();
     fireEvent.keyDown(pill(), { key: 'Escape' });
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('shows a server-wide job as All collections, first (F-081)', async () => {
+    serveJobs([
+      job({ job: 'builds', collection: 'Archive' }),
+      job({ job: 'builds' }),
+      job({ job: 'queue' }),
+      job(),
+    ]);
+    renderStatus();
+    await screen.findByText('Live');
+    const user = userEvent.setup();
+
+    await user.hover(pill());
+
+    const rows = within(screen.getByRole('tooltip'))
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(rows).toEqual([
+      expect.stringMatching(/^All collections · AgentsOK · /),
+      expect.stringMatching(/^All collections · QueueOK · /),
+      expect.stringMatching(/^Archive · Pipeline runsOK · /),
+      expect.stringMatching(/^DefaultCollection · Pipeline runsOK · /),
+    ]);
   });
 
   it.each<ThemePreference>(['light', 'dark'])(

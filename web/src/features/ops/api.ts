@@ -5,8 +5,9 @@ import { apiRequest } from '@/lib/api-client';
 
 // The Ops board's read endpoints (F-024). The board itself is built in F-030.
 
+// Agent pools belong to the server, not a collection (F-081): pools, their agents, and the queue carry no
+// collection, and their responses hold one freshness entry for the whole connection, with `collection: null`.
 export const poolSummarySchema = z.object({
-  collection: z.string(),
   poolId: z.number(),
   poolName: z.string(),
   total: z.number(),
@@ -19,8 +20,9 @@ export const poolSummarySchema = z.object({
   driftedAgents: z.number(),
 });
 
+/** How fresh one collection's data is; `collection` is null for server-wide data such as pools (F-081). */
 export const collectionFreshnessSchema = z.object({
-  collection: z.string(),
+  collection: z.string().nullable(),
   asOf: z.string().nullable(),
   collectorState: z.enum(['never', 'ok', 'late', 'failing', 'skipped']),
 });
@@ -50,7 +52,6 @@ export const agentSummarySchema = z.object({
 
 export const agentsResponseSchema = z.object({
   connectionId: z.uuid(),
-  collection: z.string(),
   poolId: z.number(),
   asOf: z.string().nullable(),
   baselineVersion: z.string().nullable(),
@@ -58,7 +59,6 @@ export const agentsResponseSchema = z.object({
 });
 
 export const pooledAgentSchema = agentSummarySchema.extend({
-  collection: z.string(),
   poolId: z.number(),
   poolName: z.string(),
 });
@@ -87,12 +87,12 @@ function query(params: Record<string, string | undefined>): string {
   return search.toString();
 }
 
-/** Agent counts per pool for a connection (GET /api/ops/pools). */
-export function usePools(connectionId: string | undefined, collection?: string) {
+/** Agent counts per pool for a connection, each server-wide pool once (GET /api/ops/pools, F-081). */
+export function usePools(connectionId: string | undefined) {
   return useQuery({
-    queryKey: ['ops', 'pools', connectionId, collection],
+    queryKey: ['ops', 'pools', connectionId],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/ops/pools?${query({ connectionId, collection })}`, {
+      apiRequest(`/api/ops/pools?${query({ connectionId })}`, {
         schema: poolsResponseSchema,
         signal,
       }),
@@ -105,11 +105,11 @@ export function usePools(connectionId: string | undefined, collection?: string) 
 }
 
 /** Every agent with its pool (GET /api/ops/agents, F-036): one request however many pools there are. */
-export function useAllAgents(connectionId: string | undefined, collection = '') {
+export function useAllAgents(connectionId: string | undefined) {
   return useQuery({
-    queryKey: ['ops', 'all-agents', connectionId, collection],
+    queryKey: ['ops', 'all-agents', connectionId],
     queryFn: ({ signal }) =>
-      apiRequest(`/api/ops/agents?${query({ connectionId, collection: collection || undefined })}`, {
+      apiRequest(`/api/ops/agents?${query({ connectionId })}`, {
         schema: allAgentsResponseSchema,
         signal,
       }),

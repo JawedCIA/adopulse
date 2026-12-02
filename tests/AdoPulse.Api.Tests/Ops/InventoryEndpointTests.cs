@@ -71,10 +71,9 @@ public sealed class InventoryEndpointTests : IDisposable
         Outcome = "succeeded",
     };
 
-    private static AgentSnapshot Agent(Guid profile, int pool, int agent, string collection, string status = "online") => new()
+    private static AgentSnapshot Agent(Guid profile, int pool, int agent, string status = "online") => new()
     {
         ProfileId = profile,
-        Collection = collection,
         PoolId = pool,
         PoolName = $"Pool {pool}",
         AgentId = agent,
@@ -204,7 +203,8 @@ public sealed class InventoryEndpointTests : IDisposable
     {
         var profile = await ProfileAsync();
         await StoreAsync(
-            Ran(profile, "agents", "DefaultCollection"), Ran(profile, "agents", "Archive"),
+            // The agents job is server-wide (F-081): one run for all collections.
+            Ran(profile, "agents", CollectorRun.AllCollections),
             Ran(profile, "builds", "DefaultCollection"), Ran(profile, "builds", "Archive"),
             Ran(profile, "pullRequests", "DefaultCollection"), Ran(profile, "pullRequests", "Archive"),
             Ran(profile, "tests", "DefaultCollection"), Ran(profile, "tests", "Archive"),
@@ -213,9 +213,8 @@ public sealed class InventoryEndpointTests : IDisposable
             Ran(profile, "workItems", "DefaultCollection"), Ran(profile, "workItems", "Archive"),
             Ran(profile, "platform", "DefaultCollection"),
             new PlatformCheck { ProfileId = profile, Collection = "DefaultCollection", CheckedAt = _now.AddMinutes(-1), Outcome = "success", DurationMilliseconds = 20 },
-            // Server-wide pools seen through both collections count once: 2 pools, 3 agents, 2 online.
-            Agent(profile, 1, 1, "DefaultCollection"), Agent(profile, 1, 2, "DefaultCollection", "offline"), Agent(profile, 2, 3, "DefaultCollection"),
-            Agent(profile, 1, 1, "Archive"), Agent(profile, 1, 2, "Archive", "offline"), Agent(profile, 2, 3, "Archive"),
+            // Server-wide pools are stored once per connection (F-081): 2 pools, 3 agents, 2 online.
+            Agent(profile, 1, 1), Agent(profile, 1, 2, "offline"), Agent(profile, 2, 3),
             // Runs: finished in 30 days, canceled left out; one older than the window.
             Build(profile, "DefaultCollection", 31), Build(profile, "DefaultCollection", 2), Build(profile, "DefaultCollection", 3, "failed"),
             Build(profile, "DefaultCollection", 4, "canceled"), Build(profile, "Archive", 5),

@@ -38,7 +38,8 @@ function ago(seconds: number): string {
 
 function describe(status: CollectorJobStatus, showCollection: boolean): string {
   const job = jobNames[status.job] ?? { label: status.job, items: 'items' };
-  const label = showCollection ? `${job.label} in ${status.collection}` : job.label;
+  // A server-wide job (agents, queue; F-081) runs once for all of the connection's collections.
+  const label = showCollection ? `${job.label} in ${status.collection ?? 'all collections'}` : job.label;
   switch (status.state) {
     case 'ok':
       return `${label}: collected ${ago(status.lagSeconds ?? 0)} (${String(status.itemCount ?? 0)} ${job.items})`;
@@ -224,11 +225,15 @@ function CollectionStatus({
     return null;
   }
   const showCollection = profile.collections.length > 1;
+  // Server-wide jobs first, then the rest in the order the server lists them.
+  const statuses = [...collection.statuses].sort(
+    (a, b) => Number(b.collection === null) - Number(a.collection === null),
+  );
   return (
     <ul className="flex flex-col gap-1 text-sm" aria-label={`Collection for ${profile.name}`}>
-      {collection.statuses.map((status) => (
+      {statuses.map((status) => (
         <li
-          key={`${status.collection}/${status.job}`}
+          key={`${status.collection ?? ''}/${status.job}`}
           className={cn(
             status.state === 'ok' && 'text-foreground',
             status.state === 'never' && 'text-muted-foreground',

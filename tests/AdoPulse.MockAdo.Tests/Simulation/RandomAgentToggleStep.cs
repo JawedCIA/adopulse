@@ -10,15 +10,12 @@ internal sealed class RandomAgentToggleStep : ISimulationStep
 {
     public SimulationState Apply(SimulationState state, SimulationRandom random) => state with
     {
-        Collections = [.. state.Collections.Select(collection => collection with
+        Pools = [.. state.Pools.Select(pool => pool with
         {
-            Pools = [.. collection.Pools.Select(pool => pool with
+            Agents = [.. pool.Agents.Select(agent => agent with
             {
-                Agents = [.. pool.Agents.Select(agent => agent with
-                {
-                    Enabled = random.Next(2) == 0 ? !agent.Enabled : agent.Enabled,
-                    StatusChangedOn = state.Now,
-                })],
+                Enabled = random.Next(2) == 0 ? !agent.Enabled : agent.Enabled,
+                StatusChangedOn = state.Now,
             })],
         })],
     };

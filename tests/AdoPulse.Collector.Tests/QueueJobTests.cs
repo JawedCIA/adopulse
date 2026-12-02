@@ -76,7 +76,7 @@ public sealed class QueueJobTests
         Assert.Equal(CollectorRun.Succeeded, run.Outcome);
         Assert.Equal(2, queues.Count);
         var linux = queues.Single(q => q.PoolName == "Linux");
-        Assert.Equal((profile.Id, "DefaultCollection", 1), (linux.ProfileId, linux.Collection, linux.PoolId));
+        Assert.Equal((profile.Id, 1), (linux.ProfileId, linux.PoolId));
         Assert.Equal((2, 1, _t.AddMinutes(-9)), (linux.Queued, linux.Running, linux.OldestQueuedAt));
         Assert.Equal(harness.Clock.GetUtcNow(), linux.CapturedAt);
         var windows = queues.Single(q => q.PoolName == "Windows");

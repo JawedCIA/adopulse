@@ -2,7 +2,12 @@ import { CircleDashed, CircleHelp, Clock, LoaderCircle, OctagonX, Radio } from '
 import { useId, useState, type ComponentType } from 'react';
 
 import { durationSince, humanize } from '@/features/agents/format';
-import { useCollectorStatus, type CollectorJobStatus } from '@/features/collector/api';
+import {
+  collectionLabel,
+  compareCollections,
+  useCollectorStatus,
+  type CollectorJobStatus,
+} from '@/features/collector/api';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { cn } from '@/lib/utils';
 
@@ -148,6 +153,7 @@ export function LiveStatus() {
 /**
  * The status pill: always an icon and a word, never color alone; it moves only when motion is allowed. Hovering,
  * focusing, or pressing it shows each job and collection with its state and last collection time; Escape hides it.
+ * A server-wide job (agents, queue; F-081) reads as "All collections" and comes first.
  * The details exist only while shown, so their words never double the pill's for search or assistive technology.
  * The pill sits in a live region, so a change of status is announced once.
  */
@@ -165,7 +171,7 @@ export function LiveStatusView({
   const view = views[state];
   const Icon = view.icon;
   const rows = [...jobs].sort(
-    (a, b) => a.collection.localeCompare(b.collection) || jobName(a.job).localeCompare(jobName(b.job)),
+    (a, b) => compareCollections(a.collection, b.collection) || jobName(a.job).localeCompare(jobName(b.job)),
   );
   const show = () => {
     setOpen(true);
@@ -219,8 +225,8 @@ export function LiveStatusView({
           {rows.length === 0 ? null : (
             <ul className="mt-2 flex flex-col gap-1 border-t border-glass-border pt-2">
               {rows.map((row) => (
-                <li key={`${row.collection}/${row.job}`} className="flex justify-between gap-3">
-                  <span className="min-w-0 truncate">{`${row.collection} · ${jobName(row.job)}`}</span>
+                <li key={`${row.collection ?? ''}/${row.job}`} className="flex justify-between gap-3">
+                  <span className="min-w-0 truncate">{`${collectionLabel(row.collection)} · ${jobName(row.job)}`}</span>
                   <span className={cn('shrink-0', rowTone(row.state))}>
                     {`${jobStateWords[row.state]}${row.lastFinishedAt === null ? '' : ` · ${durationSince(row.lastFinishedAt)} ago`}`}
                   </span>

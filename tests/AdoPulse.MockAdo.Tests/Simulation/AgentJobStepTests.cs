@@ -16,10 +16,10 @@ public sealed class AgentJobStepTests
     }
 
     private static IEnumerable<JobRequestState> Jobs(SimulationState state) =>
-        state.Collections.SelectMany(c => c.Pools).SelectMany(p => p.Jobs);
+        state.Pools.SelectMany(p => p.Jobs);
 
     private static IEnumerable<AgentState> Agents(SimulationState state) =>
-        state.Collections.SelectMany(c => c.Pools).SelectMany(p => p.Agents);
+        state.Pools.SelectMany(p => p.Agents);
 
     /// <summary>Applies one step directly, so a test can start from a hand-made state.</summary>
     private static SimulationState Tick(SimulationState state, SimulationRandom random) =>
@@ -28,16 +28,17 @@ public sealed class AgentJobStepTests
     [Fact]
     public void Generates_build_definitions_tied_to_pools()
     {
-        var collection = Engine().Current.Collections[0];
+        var state = Engine().Current;
+        var collection = state.Collections[0];
 
         Assert.Equal(2 * 3, collection.Definitions.Length);
         Assert.All(collection.Definitions, definition =>
         {
-            Assert.Contains(definition.PoolId, collection.Pools.Select(pool => pool.Id));
+            Assert.Contains(definition.PoolId, state.Pools.Select(pool => pool.Id));
             Assert.Contains(definition.ProjectId, collection.Projects.Select(project => project.Id));
         });
         Assert.Equal(collection.Definitions.Length, collection.Definitions.Select(d => d.Id).Distinct().Count());
-        Assert.All(collection.Pools, pool => Assert.Contains(collection.Definitions, definition => definition.PoolId == pool.Id));
+        Assert.All(state.Pools, pool => Assert.Contains(collection.Definitions, definition => definition.PoolId == pool.Id));
     }
 
     [Fact]
@@ -58,12 +59,12 @@ public sealed class AgentJobStepTests
         var engine = Engine(s =>
         {
             s["collections"]![0]!["buildsPerHour"] = 120;
-            s["collections"]![0]!["pools"]![0]!["agents"] = 1;
+            s["pools"]![0]!["agents"] = 1;
         });
 
         engine.Advance(TimeSpan.FromHours(3));
 
-        foreach (var pool in engine.Current.Collections[0].Pools)
+        foreach (var pool in engine.Current.Pools)
         {
             var started = pool.Jobs.Where(job => job.AssignTime is not null).OrderBy(job => job.AssignTime).ThenBy(job => job.RequestId).ToList();
             Assert.Equal(started.OrderBy(job => job.QueueTime).ThenBy(job => job.RequestId).Select(job => job.RequestId), started.Select(job => job.RequestId));
@@ -77,7 +78,7 @@ public sealed class AgentJobStepTests
         var engine = Engine(s => s["collections"]![0]!["buildsPerHour"] = 120);
         engine.Advance(TimeSpan.FromHours(2));
 
-        foreach (var pool in engine.Current.Collections[0].Pools)
+        foreach (var pool in engine.Current.Pools)
         {
             var running = pool.Jobs.Where(job => job.AssignTime is not null && job.FinishTime is null).ToList();
             Assert.All(running, job => Assert.Contains(job.AgentId, pool.Agents.Select(agent => (int?)agent.Id)));
@@ -113,7 +114,7 @@ public sealed class AgentJobStepTests
             {
                 outcomes[name] = name == outcome ? 1 : 0;
             }
-            s["collections"]![0]!["agentOfflineChancePerHour"] = 0;
+            s["agentOfflineChancePerHour"] = 0;
         });
 
         engine.Advance(TimeSpan.FromHours(4));
@@ -125,7 +126,7 @@ public sealed class AgentJobStepTests
     [Fact]
     public void Agents_go_offline_and_come_back()
     {
-        var engine = Engine(s => s["collections"]![0]!["agentOfflineChancePerHour"] = 0.5);
+        var engine = Engine(s => s["agentOfflineChancePerHour"] = 0.5);
         var wentOffline = new HashSet<int>();
         var cameBack = new HashSet<int>();
 
@@ -153,7 +154,7 @@ public sealed class AgentJobStepTests
     [Fact]
     public void Agents_get_disabled_and_re_enabled()
     {
-        var engine = Engine(s => s["collections"]![0]!["agentDisableChancePerHour"] = 0.5);
+        var engine = Engine(s => s["agentDisableChancePerHour"] = 0.5);
         var disabled = new HashSet<int>();
         var reEnabled = new HashSet<int>();
 
@@ -183,12 +184,12 @@ public sealed class AgentJobStepTests
         var engine = Engine(s =>
         {
             s["collections"]![0]!["buildsPerHour"] = 600;
-            s["collections"]![0]!["agentOfflineChancePerHour"] = 0;
-            s["collections"]![0]!["pools"] = JsonNode.Parse("""[{ "name": "Solo", "agents": 1, "versions": ["3.248.0"] }]""");
+            s["agentOfflineChancePerHour"] = 0;
+            s["pools"] = JsonNode.Parse("""[{ "name": "Solo", "agents": 1, "versions": ["3.248.0"] }]""");
         });
         engine.Advance(TimeSpan.FromMinutes(10));
         var state = engine.Current;
-        var agent = state.Collections[0].Pools[0].Agents[0];
+        var agent = state.Pools[0].Agents[0];
         Assert.NotNull(agent.AssignedRequestId);
         var runningJob = agent.AssignedRequestId!.Value;
         state = WithAgent(state, agent with { Enabled = false, DisabledUntil = state.Now.AddDays(1) });
@@ -199,7 +200,7 @@ public sealed class AgentJobStepTests
             state = Tick(state, random);
         }
 
-        var pool = state.Collections[0].Pools[0];
+        var pool = state.Pools[0];
         var finished = pool.Jobs.Single(job => job.RequestId == runningJob);
         Assert.NotNull(finished.FinishTime);
         Assert.NotEqual(JobOutcome.Abandoned, finished.Result);
@@ -215,14 +216,13 @@ public sealed class AgentJobStepTests
         var engine = Engine(s =>
         {
             s["collections"]![0]!["buildsPerHour"] = 600;
-            s["collections"]![0]!["agentOfflineChancePerHour"] = 0;
+            s["agentOfflineChancePerHour"] = 0;
             s["collections"]![0]!["jobMinutes"] = new JsonArray(600, 600);
         });
         engine.Advance(TimeSpan.FromMinutes(10));
         var busy = Agents(engine.Current).First(agent => agent.AssignedRequestId is not null);
         var requestId = busy.AssignedRequestId!.Value;
-        var settings = engine.Current.Collections[0].Settings with { AgentOfflineChancePerHour = 1 };
-        var state = engine.Current with { Collections = [engine.Current.Collections[0] with { Settings = settings }] };
+        var state = engine.Current with { AgentOfflineChancePerHour = 1 };
 
         var random = new SimulationRandom(3);
         while (Agents(state).Single(a => a.Id == busy.Id).Status == AgentStatus.Online)
@@ -245,7 +245,7 @@ public sealed class AgentJobStepTests
 
         engine.Advance(TimeSpan.FromHours(12));
 
-        Assert.All(engine.Current.Collections[0].Pools, pool =>
+        Assert.All(engine.Current.Pools, pool =>
             Assert.InRange(pool.Jobs.Count(job => job.FinishTime is not null), 1, AgentJobStep.FinishedJobsKeptPerPool));
     }
 
@@ -264,12 +264,9 @@ public sealed class AgentJobStepTests
 
     private static SimulationState WithAgent(SimulationState state, AgentState agent) => state with
     {
-        Collections = [.. state.Collections.Select(collection => collection with
+        Pools = [.. state.Pools.Select(pool => pool with
         {
-            Pools = [.. collection.Pools.Select(pool => pool with
-            {
-                Agents = [.. pool.Agents.Select(existing => existing.Id == agent.Id ? agent : existing)],
-            })],
+            Agents = [.. pool.Agents.Select(existing => existing.Id == agent.Id ? agent : existing)],
         })],
     };
 }

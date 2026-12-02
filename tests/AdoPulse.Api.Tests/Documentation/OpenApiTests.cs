@@ -33,7 +33,7 @@ public sealed class OpenApiTests
         Assert.True(pools.GetProperty("responses").TryGetProperty("400", out _));
         Assert.True(pools.GetProperty("responses").TryGetProperty("404", out _));
         Assert.Equal(
-            ["baselineVersion", "busy", "collection", "disabled", "driftedAgents", "idle", "offline", "online", "poolId", "poolName", "total"],
+            ["baselineVersion", "busy", "disabled", "driftedAgents", "idle", "offline", "online", "poolId", "poolName", "total"],
             schemas.GetProperty("PoolSummary").GetProperty("properties").EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
     }
 

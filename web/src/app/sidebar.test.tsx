@@ -191,6 +191,30 @@ describe('sidebar', () => {
     expect(await within(nav()).findByRole('link', { name: 'Alerts, 2 open' })).toBeInTheDocument();
   });
 
+  it('counts each pool and agent once for a two-collection connection, as the Overview gives them (F-081)', async () => {
+    serveCounts({ offline: 3, queued: 2 });
+    server.use(
+      http.get('*/api/connections', () =>
+        HttpResponse.json([
+          { id: connectionId, name: 'Prod ADO', collections: ['DefaultCollection', 'Archive'] },
+        ]),
+      ),
+      http.get('*/api/ops/overview', () =>
+        HttpResponse.json({
+          ...overviewWith({ offline: 3, queued: 2 }),
+          freshness: [
+            { collection: 'DefaultCollection', asOf: '2026-11-24T09:00:00Z', collectorState: 'ok' },
+            { collection: 'Archive', asOf: '2026-11-24T09:00:00Z', collectorState: 'ok' },
+          ],
+        }),
+      ),
+    );
+    renderApp('/settings');
+
+    expect(await within(nav()).findByRole('link', { name: 'Agents, 3 offline' })).toHaveTextContent('3');
+    expect(within(nav()).getByRole('link', { name: 'Queue, 2 queued' })).toHaveTextContent('2');
+  });
+
   it('shows no badge at zero, before the data is collected, while loading, or on an error', async () => {
     // Alerts loads beside the Overview: its badge shows both have answered before anything is checked.
     serveCounts({ offline: 0, queued: 0, failed: 0 }, 1);

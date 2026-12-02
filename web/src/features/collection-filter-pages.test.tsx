@@ -10,13 +10,12 @@ import { renderApp } from '@/test/render-app';
 
 /**
  * F-077: every page with collection-bound data shows a Collection filter and sends the choice to its API, the
- * Overview stays a whole-server view, and the states with a collection chosen.
+ * Overview stays a whole-server view, and the states with a collection chosen. Agents and Queue are not here:
+ * agent pools belong to the server, so those pages have no filter (F-081).
  */
 const connectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 const pages = [
-  ['/agents', '/api/ops/pools'],
-  ['/queue', '/api/ops/queue'],
   ['/pipelines', '/api/ops/runs/running'],
   ['/failures', '/api/ops/runs/failed'],
   ['/work-items', '/api/insights/work-items'],
@@ -111,6 +110,20 @@ describe('collection filter on the pages (F-077)', () => {
     });
     expect(screen.queryByRole('combobox', { name: 'Collection' })).toBeNull();
     expect(sent('/api/ops/overview').every((url) => !url.searchParams.has('collection'))).toBe(true);
+  });
+
+  it.each([
+    ['/agents', '/api/ops/pools'],
+    ['/queue', '/api/ops/queue'],
+  ])('%s has no Collection filter and never asks for one collection (F-081)', async (path, endpoint) => {
+    withCollections();
+    renderApp(`${path}?collection=Archive`);
+
+    await waitFor(() => {
+      expect(sent(endpoint).length).toBeGreaterThan(0);
+    });
+    expect(screen.queryByRole('combobox', { name: 'Collection' })).toBeNull();
+    expect(sent(endpoint).every((url) => !url.searchParams.has('collection'))).toBe(true);
   });
 
   it('keeps the choice to its page: another page starts on all collections', async () => {

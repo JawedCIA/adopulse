@@ -3,13 +3,18 @@ import { useMemo } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
-import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { useAllAgents, usePools, type PoolsResponse } from '@/features/ops/api';
-import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import {
+  ErrorPanel,
+  Loading,
+  NotCollectedYet,
+  ServerPoolsNote,
+  StaleBanner,
+} from '@/features/ops/board-states';
 import { FreshnessNote } from '@/features/ops/freshness';
 import { poolKey, usePoolChoice } from '@/features/ops/pool-choice';
 import { PoolChips } from '@/features/ops/pool-chips';
@@ -27,12 +32,11 @@ const summary = 'Agent health across every pool.';
 export function AgentsPage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
-  const collectionFilter = useCollectionFilter();
-  const pools = usePools(current?.id, collectionFilter.collection || undefined);
+  const pools = usePools(current?.id);
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title={title} summary={summary} actions={<CollectionFilter filter={collectionFilter} />} />
+      <PageHeader title={title} summary={summary} />
       {render()}
     </div>
   );
@@ -78,15 +82,16 @@ function Board({ connectionId, data }: { connectionId: string; data: PoolsRespon
   return (
     <div className="flex flex-col gap-6">
       <FreshnessNote freshness={data.freshness} />
+      <ServerPoolsNote />
       <StaleBanner freshness={data.freshness} />
       {data.pools.length === 0 ? (
         neverCollected ? (
-          <NotCollected icon={Server}>
+          <NotCollectedYet icon={Server}>
             <p>
               The collector gathers this connection&apos;s agents every 30 seconds. They appear here after its
               first run.
             </p>
-          </NotCollected>
+          </NotCollectedYet>
         ) : (
           <EmptyState icon={Server} title="No agent pools">
             <p>This connection has no agent pools.</p>
@@ -102,8 +107,7 @@ function Board({ connectionId, data }: { connectionId: string; data: PoolsRespon
 /** Pool chips, the chosen pools' capacity, and their agents (F-036). */
 function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsResponse }) {
   const { selected, pool, missing, choose } = usePoolChoice(data.pools);
-  const { collection } = useCollectionFilter();
-  const all = useAllAgents(connectionId, collection);
+  const all = useAllAgents(connectionId);
   const baselines = useMemo(
     () => Object.fromEntries(data.pools.map((candidate) => [poolKey(candidate), candidate.baselineVersion])),
     [data.pools],
@@ -113,16 +117,12 @@ function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsRe
     [all.data, pool],
   );
   const chosenPools = pool === undefined ? data.pools : [pool];
-  const freshness = data.freshness.filter((entry) =>
-    chosenPools.some((candidate) => candidate.collection === entry.collection),
-  );
   const scope = pool === undefined ? 'all pools' : pool.poolName;
 
   return (
     <>
       <PoolChips
         pools={data.pools.map((candidate) => ({
-          collection: candidate.collection,
           poolId: candidate.poolId,
           poolName: candidate.poolName,
           count: candidate.total,
@@ -148,7 +148,7 @@ function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsRe
           <CapacityPanel
             scope={scope}
             agents={agents}
-            freshness={freshness}
+            freshness={data.freshness}
             driftedAgents={chosenPools.reduce((total, candidate) => total + candidate.driftedAgents, 0)}
           />
           <GlassCard>

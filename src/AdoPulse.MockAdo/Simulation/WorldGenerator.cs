@@ -13,11 +13,9 @@ internal static class WorldGenerator
 
     public static SimulationState Generate(ScenarioDefinition scenario, DateTimeOffset start, SimulationRandom random)
     {
-        var nextPoolId = 1;
-        var nextAgentId = 1;
-        var nextDefinitionId = 1;
-        var collections = ImmutableArray.CreateBuilder<CollectionState>(scenario.Collections.Count);
-
+        // Draw order: every collection's projects, then the server's pools and agents, then every collection's
+        // definitions. With one collection that is the order the mock drew in before pools moved to the server (F-081).
+        var projectsByCollection = new List<ImmutableArray<ProjectState>>(scenario.Collections.Count);
         foreach (var collection in scenario.Collections)
         {
             var projects = ImmutableArray.CreateBuilder<ProjectState>(collection.Projects.Count);
@@ -25,44 +23,65 @@ internal static class WorldGenerator
             {
                 projects.Add(new ProjectState(random.NextGuid(), project, Past(start, random), Revision: 1 + random.Next(500)));
             }
-
-            var pools = ImmutableArray.CreateBuilder<PoolState>(collection.Pools.Count);
-            foreach (var pool in collection.Pools)
-            {
-                var poolId = nextPoolId++;
-                var scope = random.NextGuid();
-                var poolCreatedOn = Past(start, random);
-                var agents = ImmutableArray.CreateBuilder<AgentState>(pool.Agents);
-                for (var number = 1; number <= pool.Agents; number++)
-                {
-                    var createdOn = Past(start, random);
-                    var version = pool.Versions[random.Next(pool.Versions.Count)];
-                    agents.Add(new AgentState(nextAgentId++, AgentName(pool.Name, number), version, pool.OsDescription,
-                        Enabled: true, AgentStatus.Online, createdOn, StatusChangedOn: createdOn));
-                }
-                pools.Add(new PoolState(poolId, pool.Name, scope, poolCreatedOn, agents.MoveToImmutable(), []));
-            }
-
-            var definitions = ImmutableArray.CreateBuilder<DefinitionState>();
-            var builtPools = pools.ToImmutable();
-            foreach (var project in projects)
-            {
-                for (var index = 0; index < collection.DefinitionsPerProject; index++)
-                {
-                    // The first definitions cover every pool once, so no pool sits unused; the rest are weighted.
-                    var ordinal = definitions.Count;
-                    var poolId = ordinal < builtPools.Length ? builtPools[ordinal].Id : PickPool(builtPools, random);
-                    definitions.Add(new DefinitionState(nextDefinitionId++, DefinitionName(project.Name, index), project.Id, poolId));
-                }
-            }
-
-            collections.Add(new CollectionState(collection.Name, collection, projects.MoveToImmutable(), builtPools,
-                definitions.ToImmutable()));
+            projectsByCollection.Add(projects.MoveToImmutable());
         }
 
+        var pools = GeneratePools(scenario.Pools, start, random);
+
+        var nextDefinitionId = 1;
+        var collections = ImmutableArray.CreateBuilder<CollectionState>(scenario.Collections.Count);
+        for (var index = 0; index < scenario.Collections.Count; index++)
+        {
+            var collection = scenario.Collections[index];
+            var projects = projectsByCollection[index];
+            var definitions = ImmutableArray.CreateBuilder<DefinitionState>();
+            foreach (var project in projects)
+            {
+                for (var number = 0; number < collection.DefinitionsPerProject; number++)
+                {
+                    // A collection's first definitions cover every server pool once, so no pool sits unused; the rest are weighted.
+                    var ordinal = definitions.Count;
+                    var poolId = ordinal < pools.Length ? pools[ordinal].Id : PickPool(pools, random);
+                    definitions.Add(new DefinitionState(nextDefinitionId++, DefinitionName(project.Name, number), project.Id, poolId));
+                }
+            }
+
+            collections.Add(new CollectionState(collection.Name, collection, projects, definitions.ToImmutable()));
+        }
+
+        var state = new SimulationState(scenario.Name, scenario.Seed, start, start, Step: 0,
+            TimeSpan.FromSeconds(scenario.StepSeconds), collections.MoveToImmutable(), pools)
+        {
+            AgentOfflineChancePerHour = scenario.AgentOfflineChancePerHour,
+            AgentDisableChancePerHour = scenario.AgentDisableChancePerHour,
+        };
+
         // Work items draw from their own random stream (F-014), so seeding them shifts nothing above.
-        return WorkItemSeeder.Seed(BuildHistoryGenerator.AddHistory(new SimulationState(scenario.Name, scenario.Seed, start, start, Step: 0,
-            TimeSpan.FromSeconds(scenario.StepSeconds), collections.MoveToImmutable())));
+        return WorkItemSeeder.Seed(BuildHistoryGenerator.AddHistory(state));
+    }
+
+    /// <summary>The server's pools, with ids and agent ids unique across the server.</summary>
+    private static ImmutableArray<PoolState> GeneratePools(IReadOnlyList<PoolScenario> scenarioPools, DateTimeOffset start, SimulationRandom random)
+    {
+        var nextPoolId = 1;
+        var nextAgentId = 1;
+        var pools = ImmutableArray.CreateBuilder<PoolState>(scenarioPools.Count);
+        foreach (var pool in scenarioPools)
+        {
+            var poolId = nextPoolId++;
+            var scope = random.NextGuid();
+            var poolCreatedOn = Past(start, random);
+            var agents = ImmutableArray.CreateBuilder<AgentState>(pool.Agents);
+            for (var number = 1; number <= pool.Agents; number++)
+            {
+                var createdOn = Past(start, random);
+                var version = pool.Versions[random.Next(pool.Versions.Count)];
+                agents.Add(new AgentState(nextAgentId++, AgentName(pool.Name, number), version, pool.OsDescription,
+                    Enabled: true, AgentStatus.Online, createdOn, StatusChangedOn: createdOn));
+            }
+            pools.Add(new PoolState(poolId, pool.Name, scope, poolCreatedOn, agents.MoveToImmutable(), []));
+        }
+        return pools.MoveToImmutable();
     }
 
     // Between one minute and a year before the start.

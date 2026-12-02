@@ -12,7 +12,6 @@ public sealed class QueueStorageTests
     private static QueueSnapshot Queue(DateTimeOffset at, int queued = 2) => new()
     {
         ProfileId = _profile,
-        Collection = "DefaultCollection",
         PoolId = 1,
         PoolName = "Linux",
         Queued = queued,
@@ -24,7 +23,6 @@ public sealed class QueueStorageTests
     private static JobWait Wait(long requestId, DateTimeOffset assignedAt, int poolId = 1) => new()
     {
         ProfileId = _profile,
-        Collection = "DefaultCollection",
         PoolId = poolId,
         RequestId = requestId,
         QueuedAt = assignedAt.AddSeconds(-42),

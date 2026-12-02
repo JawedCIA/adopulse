@@ -78,10 +78,11 @@ public static class OpsEndpoints
             .WithSummary("The Overview timeline: per minute, queued jobs, agents busy, idle, and offline, pipelines running, runs succeeded and failed, and the p95 wait; minutes without a capture are gaps.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        // Pools belong to the server, not a collection (F-081): the pool endpoints take no collection.
         ops.MapGet("/pools", async Task<Results<Ok<PoolsResponse>, ValidationProblem, ProblemHttpResult>> (
-                string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
+                string? connectionId, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {
-                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                var target = await ResolveAsync(db, connectionId, null, requireOne: false, cancellationToken);
                 if (target.Invalid is { } invalid)
                 {
                     return invalid;
@@ -90,16 +91,16 @@ public static class OpsEndpoints
                 {
                     return missing;
                 }
-                return TypedResults.Ok(await queries.PoolsAsync(target.Profile!, target.Collections, cancellationToken));
+                return TypedResults.Ok(await queries.PoolsAsync(target.Profile!, cancellationToken));
             })
             .WithName("GetPools")
-            .WithSummary("Agent counts per pool from the latest snapshot, with freshness per collection.")
+            .WithSummary("Agent counts per pool from the latest snapshot, each pool once per connection, with its freshness.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         ops.MapGet("/pools/{poolId:int}/agents", async Task<Results<Ok<AgentsResponse>, ValidationProblem, ProblemHttpResult>> (
-                int poolId, string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
+                int poolId, string? connectionId, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {
-                var target = await ResolveAsync(db, connectionId, collection, requireOne: true, cancellationToken);
+                var target = await ResolveAsync(db, connectionId, null, requireOne: false, cancellationToken);
                 if (target.Invalid is { } invalid)
                 {
                     return invalid;
@@ -108,16 +109,16 @@ public static class OpsEndpoints
                 {
                     return missing;
                 }
-                return TypedResults.Ok(await queries.AgentsAsync(target.Profile!, target.Collections[0], poolId, cancellationToken));
+                return TypedResults.Ok(await queries.AgentsAsync(target.Profile!, poolId, cancellationToken));
             })
             .WithName("GetPoolAgents")
             .WithSummary("The agents of one pool from the latest snapshot.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         ops.MapGet("/agents", async Task<Results<Ok<AllAgentsResponse>, ValidationProblem, ProblemHttpResult>> (
-                string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
+                string? connectionId, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {
-                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                var target = await ResolveAsync(db, connectionId, null, requireOne: false, cancellationToken);
                 if (target.Invalid is { } invalid)
                 {
                     return invalid;
@@ -126,10 +127,10 @@ public static class OpsEndpoints
                 {
                     return missing;
                 }
-                return TypedResults.Ok(await queries.AllAgentsAsync(target.Profile!, target.Collections, cancellationToken));
+                return TypedResults.Ok(await queries.AllAgentsAsync(target.Profile!, cancellationToken));
             })
             .WithName("GetAllAgents")
-            .WithSummary("Every agent of the latest snapshot with its pool, sorted by pool and agent name, with freshness per collection.")
+            .WithSummary("Every agent of the latest snapshot with its pool, sorted by pool and agent name, each once per connection.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         ops.MapGet("/runs/running", async Task<Results<Ok<RunningPipelinesResponse>, ValidationProblem, ProblemHttpResult>> (
@@ -203,9 +204,9 @@ public static class OpsEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         ops.MapGet("/queue", async Task<Results<Ok<QueueResponse>, ValidationProblem, ProblemHttpResult>> (
-                string? connectionId, string? collection, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
+                string? connectionId, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {
-                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                var target = await ResolveAsync(db, connectionId, null, requireOne: false, cancellationToken);
                 if (target.Invalid is { } invalid)
                 {
                     return invalid;
@@ -214,14 +215,14 @@ public static class OpsEndpoints
                 {
                     return missing;
                 }
-                return TypedResults.Ok(await queries.QueueAsync(target.Profile!, target.Collections, cancellationToken));
+                return TypedResults.Ok(await queries.QueueAsync(target.Profile!, cancellationToken));
             })
             .WithName("GetQueue")
-            .WithSummary("Jobs queued and running per pool from the latest queue snapshot, with freshness per collection.")
+            .WithSummary("Jobs queued and running per pool from the latest queue snapshot, each pool once per connection.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         ops.MapGet("/queue/waits", async Task<Results<Ok<WaitsResponse>, ValidationProblem, ProblemHttpResult>> (
-                string? connectionId, string? collection, string? range, int? poolId,
+                string? connectionId, string? range, int? poolId,
                 AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {
                 if (!WaitSlices.TryGetRange(range ?? WaitSlices.DefaultRange, out var spec))
@@ -231,8 +232,7 @@ public static class OpsEndpoints
                         ["range"] = [$"Choose a range: {string.Join(", ", WaitSlices.RangeNames)}."],
                     });
                 }
-                // Pool ids are only unique within a collection.
-                var target = await ResolveAsync(db, connectionId, collection, requireOne: poolId is not null, cancellationToken);
+                var target = await ResolveAsync(db, connectionId, null, requireOne: false, cancellationToken);
                 if (target.Invalid is { } invalid)
                 {
                     return invalid;
@@ -241,7 +241,7 @@ public static class OpsEndpoints
                 {
                     return missing;
                 }
-                return TypedResults.Ok(await queries.WaitsAsync(target.Profile!, target.Collections, spec, poolId, cancellationToken));
+                return TypedResults.Ok(await queries.WaitsAsync(target.Profile!, spec, poolId, cancellationToken));
             })
             .WithName("GetQueueWaits")
             .WithSummary("Job wait times (p50 and p95) per time slice over a range: 1h, 6h, 24h (the default), or 7d.")

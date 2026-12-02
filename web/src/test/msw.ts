@@ -57,13 +57,20 @@ export function testResult(overrides: Partial<ConnectionTestResult> = {}): Conne
   };
 }
 
-/** One job's collection status for the default profile; never collected unless overridden. */
+/** The collector jobs that run once per connection, through all its collections (F-081). */
+const serverWideJobs = new Set(['agents', 'queue']);
+
+/**
+ * One job's collection status for the default profile; never collected unless overridden. A server-wide job
+ * (agents, queue) has no collection, as the API sends it (F-081); any other job is DefaultCollection's.
+ */
 export function collectorStatus(overrides: Partial<CollectorJobStatus> = {}): CollectorJobStatus {
+  const job = overrides.job ?? 'agents';
   return {
     profileId: '11111111-1111-4111-8111-111111111111',
     profileName: 'Local mock',
-    collection: 'DefaultCollection',
-    job: 'agents',
+    collection: serverWideJobs.has(job) ? null : 'DefaultCollection',
+    job,
     intervalSeconds: 30,
     lastStartedAt: null,
     lastFinishedAt: null,
@@ -83,10 +90,9 @@ export function minutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString();
 }
 
-/** A pool card's data; one online idle agent on 3.230.0 unless overridden. */
+/** A pool card's data; one online idle agent on 3.230.0 unless overridden. Pools carry no collection (F-081). */
 export function pool(overrides: Partial<PoolSummary> = {}): PoolSummary {
   return {
-    collection: 'DefaultCollection',
     poolId: 1,
     poolName: 'Linux',
     total: 1,

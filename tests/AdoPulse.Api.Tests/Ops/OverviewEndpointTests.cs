@@ -50,10 +50,9 @@ public sealed class OverviewEndpointTests : IDisposable
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
 
-    private AgentSnapshot Agent(Guid profile, int pool, string poolName, string status, bool busy, string collection = "DefaultCollection") => new()
+    private AgentSnapshot Agent(Guid profile, int pool, string poolName, string status, bool busy) => new()
     {
         ProfileId = profile,
-        Collection = collection,
         PoolId = pool,
         PoolName = poolName,
         AgentId = ++_next,
@@ -65,10 +64,9 @@ public sealed class OverviewEndpointTests : IDisposable
         CapturedAt = _now.AddMinutes(-1),
     };
 
-    private static QueueSnapshot Queue(Guid profile, int pool, string poolName, int queued, string collection = "DefaultCollection") => new()
+    private static QueueSnapshot Queue(Guid profile, int pool, string poolName, int queued) => new()
     {
         ProfileId = profile,
-        Collection = collection,
         PoolId = pool,
         PoolName = poolName,
         Queued = queued,
@@ -79,7 +77,6 @@ public sealed class OverviewEndpointTests : IDisposable
     private JobWait Wait(Guid profile, double minutesAgo, double seconds) => new()
     {
         ProfileId = profile,
-        Collection = "DefaultCollection",
         PoolId = 1,
         RequestId = ++_next,
         QueuedAt = _now.AddMinutes(-minutesAgo).AddSeconds(-seconds),
@@ -198,14 +195,16 @@ public sealed class OverviewEndpointTests : IDisposable
     public async Task Every_check_is_ok_on_a_healthy_platform()
     {
         var profile = await ProfileAsync();
-        string[] jobs;
+        ICollectorJob[] jobs;
         await using (var scope = _api.Factory.Services.CreateAsyncScope())
         {
-            jobs = [.. scope.ServiceProvider.GetServices<ICollectorJob>().Select(job => job.Name)];
+            jobs = [.. scope.ServiceProvider.GetServices<ICollectorJob>()];
         }
+        // Server-wide jobs (agents, queue) are recorded once for all collections (F-081).
         await StoreAsync([
             Agent(profile, 1, "Linux", "online", busy: false), Queue(profile, 1, "Linux", 0), Wait(profile, 10, 30), Capture(profile, 0),
-            Run(profile, 10, "succeeded"), .. jobs.Select(job => JobRun(profile, job, CollectorRun.Succeeded))]);
+            Run(profile, 10, "succeeded"),
+            .. jobs.Select(job => JobRun(profile, job.Name, CollectorRun.Succeeded, job.ServerWide ? CollectorRun.AllCollections : "DefaultCollection"))]);
         using var viewer = Viewer();
 
         var body = await GetAsync(viewer, $"/api/ops/overview?connectionId={profile}");
@@ -224,7 +223,8 @@ public sealed class OverviewEndpointTests : IDisposable
     {
         var profile = await ProfileAsync();
         await StoreAsync(Agent(profile, 1, "Linux", "online", busy: false),
-            JobRun(profile, "agents", CollectorRun.Failed), JobRun(profile, "builds", CollectorRun.Skipped), JobRun(profile, "queue", CollectorRun.Succeeded));
+            JobRun(profile, "agents", CollectorRun.Failed, CollectorRun.AllCollections), JobRun(profile, "builds", CollectorRun.Skipped),
+            JobRun(profile, "queue", CollectorRun.Succeeded, CollectorRun.AllCollections));
         using var viewer = Viewer();
 
         var body = await GetAsync(viewer, $"/api/ops/overview?connectionId={profile}");
@@ -320,11 +320,12 @@ public sealed class OverviewEndpointTests : IDisposable
     public async Task The_collection_filter_keeps_to_one_collection_and_freshness_follows_each_collection()
     {
         var profile = await ProfileAsync(_two);
+        // Agents are stored once per connection (F-081): both collections see the same two online agents.
         await StoreAsync(
-            Agent(profile, 1, "Linux", "online", busy: true), Agent(profile, 1, "Linux", "online", busy: false, collection: "Archive"),
+            Agent(profile, 1, "Linux", "online", busy: true), Agent(profile, 1, "Linux", "online", busy: false),
             Capture(profile, 2), Capture(profile, 5, "Archive"),
             Run(profile, 5, "failed"), Run(profile, 5, "succeeded", "Archive"),
-            JobRun(profile, "agents", CollectorRun.Failed));
+            JobRun(profile, "builds", CollectorRun.Failed));
         using var viewer = Viewer();
 
         var all = await GetAsync(viewer, $"/api/ops/overview?connectionId={profile}");
@@ -332,13 +333,38 @@ public sealed class OverviewEndpointTests : IDisposable
 
         Assert.Equal((7, 2, 1), (all.GetProperty("running").GetProperty("running").GetInt32(), all.GetProperty("agents").GetProperty("online").GetInt32(),
             all.GetProperty("results").GetProperty("failedLastHour").GetInt32()));
-        Assert.Equal((5, 1, 0), (archive.GetProperty("running").GetProperty("running").GetInt32(), archive.GetProperty("agents").GetProperty("online").GetInt32(),
+        Assert.Equal((5, 2, 0), (archive.GetProperty("running").GetProperty("running").GetInt32(), archive.GetProperty("agents").GetProperty("online").GetInt32(),
             archive.GetProperty("results").GetProperty("failedLastHour").GetInt32()));
         Assert.Equal(["DefaultCollection", "Archive"], all.GetProperty("freshness").EnumerateArray().Select(entry => entry.GetProperty("collection").GetString()));
         // The failing job is DefaultCollection's: Archive's collector check does not warn about it.
         Assert.Equal("warning", Check(all, "collector").GetProperty("status").GetString());
         Assert.NotEqual("warning", Check(archive, "collector").GetProperty("status").GetString());
         Assert.Equal(["Archive"], archive.GetProperty("freshness").EnumerateArray().Select(entry => entry.GetProperty("collection").GetString()));
+    }
+
+    [Fact]
+    public async Task With_two_collections_the_agent_and_queue_figures_count_each_pool_and_agent_once_whatever_the_filter()
+    {
+        var profile = await ProfileAsync(_two);
+        await StoreAsync(
+            Agent(profile, 1, "Linux", "online", busy: true), Agent(profile, 1, "Linux", "online", busy: false), Agent(profile, 1, "Linux", "offline", busy: false),
+            Agent(profile, 2, "Windows", "online", busy: true),
+            Queue(profile, 1, "Linux", 2), Queue(profile, 2, "Windows", 1),
+            JobRun(profile, "agents", CollectorRun.Failed, CollectorRun.AllCollections));
+        using var viewer = Viewer();
+
+        foreach (var filter in new[] { "", "&collection=DefaultCollection", "&collection=Archive" })
+        {
+            var body = await GetAsync(viewer, $"/api/ops/overview?connectionId={profile}{filter}");
+
+            var agents = body.GetProperty("agents");
+            Assert.Equal((3, 2, 1, 1), (agents.GetProperty("online").GetInt32(), agents.GetProperty("busy").GetInt32(),
+                agents.GetProperty("idle").GetInt32(), agents.GetProperty("offline").GetInt32()));
+            Assert.Equal(3, body.GetProperty("queue").GetProperty("queued").GetInt32());
+            Assert.Equal("1 of 2 pools has an idle agent", Check(body, "idleAgents").GetProperty("value").GetString());
+            // The agents job is server-wide: its failure counts for whichever collection the page shows.
+            Assert.Contains("agents is failing", Check(body, "collector").GetProperty("reason").GetString(), StringComparison.Ordinal);
+        }
     }
 
     [Fact]

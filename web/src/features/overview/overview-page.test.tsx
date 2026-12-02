@@ -186,6 +186,45 @@ describe('overview page', () => {
     expect(tile('Failed runs (24 h)')).toHaveTextContent('10as of 3 min ago');
   });
 
+  it('shows the agent and queue figures as the API counts them, each pool once, for a two-collection connection (F-081)', async () => {
+    const requests: URL[] = [];
+    serve(
+      overview({
+        freshness: [
+          { collection: 'DefaultCollection', asOf: minutesAgo(1), collectorState: 'ok' },
+          { collection: 'Archive', asOf: minutesAgo(1), collectorState: 'ok' },
+        ],
+      }),
+    );
+    server.use(
+      http.get('*/api/connections', () =>
+        HttpResponse.json([
+          { id: connectionId, name: 'Prod ADO', collections: ['DefaultCollection', 'Archive'] },
+        ]),
+      ),
+      http.get('*/api/ops/overview', ({ request }) => {
+        requests.push(new URL(request.url));
+        return HttpResponse.json(
+          overview({
+            freshness: [
+              { collection: 'DefaultCollection', asOf: minutesAgo(1), collectorState: 'ok' },
+              { collection: 'Archive', asOf: minutesAgo(1), collectorState: 'ok' },
+            ],
+          }),
+        );
+      }),
+    );
+    renderApp('/');
+
+    const flow = await screen.findByRole('group', { name: /^Platform flow\./ });
+    expect(flow).toHaveAccessibleName(
+      'Platform flow. Queue: 12 queued, Agents: 8 busy, Running: 5 running, Results: 40 succeeded.',
+    );
+    expect(tile('Agent usage')).toHaveTextContent('80%8 busy of 10 online');
+    expect(requests.length).toBeGreaterThan(0);
+    expect(requests.every((url) => !url.searchParams.has('collection'))).toBe(true);
+  });
+
   it('draws the flow as linked stages with their health, in words', async () => {
     serve();
     renderApp('/');
@@ -235,7 +274,8 @@ describe('overview page', () => {
     const row = (job: string, state: string) => ({
       profileId: connectionId,
       profileName: 'Prod ADO',
-      collection: 'DefaultCollection',
+      // Agents and queue run once for the whole connection (F-081).
+      collection: job === 'agents' || job === 'queue' ? null : 'DefaultCollection',
       job,
       intervalSeconds: 30,
       lastStartedAt: null,

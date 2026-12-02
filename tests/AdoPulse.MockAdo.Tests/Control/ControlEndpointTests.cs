@@ -77,7 +77,10 @@ public sealed class ControlEndpointTests : IDisposable
         Assert.Equal("default", state.GetProperty("scenario").GetString());
         Assert.Equal(0, state.GetProperty("step").GetInt64());
         Assert.Equal("2026-03-02T09:00:00Z", state.GetProperty("now").GetString());
-        Assert.Equal(18, state.GetProperty("collections")[0].GetProperty("agents").GetInt32());
+        Assert.Equal(18, state.GetProperty("server").GetProperty("agents").GetInt32());
+        Assert.Equal(2, state.GetProperty("server").GetProperty("pools").GetInt32());
+        Assert.Equal(3, state.GetProperty("collections")[0].GetProperty("projects").GetInt32());
+        Assert.False(state.GetProperty("collections")[0].TryGetProperty("agents", out _));
     }
 
     [Fact]
@@ -140,7 +143,22 @@ public sealed class ControlEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var state = await JsonAsync(response);
         Assert.Equal("large", state.GetProperty("scenario").GetString());
-        Assert.Equal(200, state.GetProperty("collections").EnumerateArray().Sum(c => c.GetProperty("agents").GetInt32()));
+        Assert.Equal(200, state.GetProperty("server").GetProperty("agents").GetInt32());
+    }
+
+    [Fact]
+    public async Task State_counts_the_server_pools_once_however_many_collections_share_them()
+    {
+        using var client = AdminClient();
+
+        using var response = await client.PostAsJsonAsync("/_mock/scenario", new { name = "multi" }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var state = await JsonAsync(response);
+        Assert.Equal(["DefaultCollection", "Archive"], state.GetProperty("collections").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
+        Assert.Equal(5, state.GetProperty("server").GetProperty("pools").GetInt32());
+        Assert.Equal(224, state.GetProperty("server").GetProperty("agents").GetInt32());
+        Assert.Equal(224, state.GetProperty("server").GetProperty("agentsOnline").GetInt32());
     }
 
     [Theory]

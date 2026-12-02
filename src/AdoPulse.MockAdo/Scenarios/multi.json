@@ -2,6 +2,56 @@
   "name": "multi",
   "seed": 7,
   "stepSeconds": 5,
+  "pools": [
+    {
+      "name": "Windows",
+      "agents": 120,
+      "versions": [
+        "3.248.0",
+        "3.246.0",
+        "3.240.1"
+      ],
+      "osDescription": "Microsoft Windows 10.0.20348"
+    },
+    {
+      "name": "Linux",
+      "agents": 60,
+      "versions": [
+        "3.248.0",
+        "3.246.0"
+      ],
+      "osDescription": "Linux 6.8.0-1017-azure"
+    },
+    {
+      "name": "macOS",
+      "agents": 20,
+      "versions": [
+        "3.248.0"
+      ],
+      "osDescription": "Darwin 23.6.0"
+    },
+    {
+      "name": "Archive Windows",
+      "agents": 16,
+      "versions": [
+        "3.248.0",
+        "3.246.0",
+        "3.240.1"
+      ],
+      "osDescription": "Microsoft Windows 10.0.20348"
+    },
+    {
+      "name": "Archive Linux",
+      "agents": 8,
+      "versions": [
+        "3.248.0",
+        "3.246.0"
+      ],
+      "osDescription": "Linux 6.8.0-1017-azure"
+    }
+  ],
+  "agentOfflineChancePerHour": 0.03,
+  "agentDisableChancePerHour": 0.005,
   "collections": [
     {
       "name": "DefaultCollection",
@@ -24,35 +74,6 @@
           "hoursAgo": 3
         }
       ],
-      "pools": [
-        {
-          "name": "Windows",
-          "agents": 120,
-          "versions": [
-            "3.248.0",
-            "3.246.0",
-            "3.240.1"
-          ],
-          "osDescription": "Microsoft Windows 10.0.20348"
-        },
-        {
-          "name": "Linux",
-          "agents": 60,
-          "versions": [
-            "3.248.0",
-            "3.246.0"
-          ],
-          "osDescription": "Linux 6.8.0-1017-azure"
-        },
-        {
-          "name": "macOS",
-          "agents": 20,
-          "versions": [
-            "3.248.0"
-          ],
-          "osDescription": "Darwin 23.6.0"
-        }
-      ],
       "definitionsPerProject": 20,
       "buildsPerHour": 400,
       "pullRequestsPerHour": 12,
@@ -63,7 +84,6 @@
         "failed": 0.13,
         "canceled": 0.03
       },
-      "agentOfflineChancePerHour": 0.03,
       "workItems": {
         "count": 70000,
         "attachmentRate": 0.12,
@@ -76,8 +96,7 @@
       "jobMinutes": [
         3,
         15
-      ],
-      "agentDisableChancePerHour": 0.005
+      ]
     },
     {
       "name": "Archive",
@@ -87,27 +106,6 @@
         "Reporting"
       ],
       "pendingProjects": [],
-      "pools": [
-        {
-          "name": "Windows",
-          "agents": 16,
-          "versions": [
-            "3.248.0",
-            "3.246.0",
-            "3.240.1"
-          ],
-          "osDescription": "Microsoft Windows 10.0.20348"
-        },
-        {
-          "name": "Linux",
-          "agents": 8,
-          "versions": [
-            "3.248.0",
-            "3.246.0"
-          ],
-          "osDescription": "Linux 6.8.0-1017-azure"
-        }
-      ],
       "definitionsPerProject": 20,
       "buildsPerHour": 80,
       "pullRequestsPerHour": 2,
@@ -118,7 +116,6 @@
         "failed": 0.13,
         "canceled": 0.03
       },
-      "agentOfflineChancePerHour": 0.03,
       "workItems": {
         "count": 7000,
         "attachmentRate": 0.12,
@@ -128,8 +125,7 @@
       "jobMinutes": [
         3,
         15
-      ],
-      "agentDisableChancePerHour": 0.005
+      ]
     }
   ],
   "chaos": {

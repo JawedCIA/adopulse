@@ -2,24 +2,26 @@
   "name": "chaos",
   "seed": 1337,
   "stepSeconds": 5,
+  "pools": [
+    {
+      "name": "Windows",
+      "agents": 12,
+      "versions": ["3.248.0", "3.246.0", "3.232.0"],
+      "osDescription": "Microsoft Windows 10.0.20348"
+    },
+    {
+      "name": "Linux",
+      "agents": 6,
+      "versions": ["3.248.0", "3.240.1"],
+      "osDescription": "Linux 6.8.0-1017-azure"
+    }
+  ],
+  "agentOfflineChancePerHour": 0.2,
+  "agentDisableChancePerHour": 0.05,
   "collections": [
     {
       "name": "DefaultCollection",
       "projects": ["Platform", "Payments", "Portal"],
-      "pools": [
-        {
-          "name": "Windows",
-          "agents": 12,
-          "versions": ["3.248.0", "3.246.0", "3.232.0"],
-          "osDescription": "Microsoft Windows 10.0.20348"
-        },
-        {
-          "name": "Linux",
-          "agents": 6,
-          "versions": ["3.248.0", "3.240.1"],
-          "osDescription": "Linux 6.8.0-1017-azure"
-        }
-      ],
       "definitionsPerProject": 8,
       "buildsPerHour": 60,
       "historicalBuilds": 500,
@@ -29,13 +31,11 @@
         "failed": 0.25,
         "canceled": 0.05
       },
-      "agentOfflineChancePerHour": 0.2,
       "workItems": {
         "count": 3000,
         "attachmentRate": 0.1
       },
-      "jobMinutes": [2, 25],
-      "agentDisableChancePerHour": 0.05
+      "jobMinutes": [2, 25]
     }
   ],
   "chaos": {

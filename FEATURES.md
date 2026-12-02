@@ -768,13 +768,13 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [x] Brotli or gzip compression for `/api/ops` JSON responses over 1 KB, switchable by configuration; limited to these read endpoints so responses that depend on user input or carry security-relevant data are never compressed (BREACH)
 - Evidence:
   - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::Pools_are_summarized_from_the_latest_snapshot_only
-  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::The_collection_filter_limits_pools_to_one_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::With_two_collections_each_pool_is_listed_once_without_a_collection
   - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::A_pools_agents_come_from_the_latest_snapshot_sorted_by_name
   - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::With_no_data_yet_the_lists_are_empty_and_there_is_no_snapshot_time
   - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::An_unknown_connection_is_404
   - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::A_missing_or_malformed_connection_is_a_field_error
-  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::A_collection_the_connection_does_not_have_is_a_field_error
-  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::With_several_collections_the_agents_endpoint_needs_one
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::A_collection_parameter_is_ignored_by_the_pool_endpoints
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::With_several_collections_the_agents_endpoint_needs_no_collection
   - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::Viewers_may_read_and_anonymous_requests_are_refused
   - test: tests/AdoPulse.Api.Tests/Documentation/OpenApiTests.cs::The_committed_document_describes_the_ops_endpoints_and_their_shapes
   - test: tests/AdoPulse.Api.Tests/Documentation/OpenApiTests.cs::Every_operation_has_a_summary_its_role_and_its_sign_in_answers
@@ -1055,7 +1055,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [x] With the dev stack and the mock connection added, the API through the dev proxy reports the mock's 2 pools and 18 agents with jobs filled in, checked by tests/devenv/dev-stack-check.sh; the user reviews the page as the UI checkpoint
 - Evidence:
   - test: web/src/features/agents/agents-page.test.tsx::shows a chip per pool sorted by name with its agent count, and All by default
-  - test: web/src/features/agents/agents-page.test.tsx::groups the chips by collection when the connection has several
+  - test: web/src/features/agents/agents-page.test.tsx::has no Collection filter or column and lists each pool once for a two-collection connection (F-081)
   - test: web/src/features/agents/agents-page.test.tsx::shows every pool with a Pool column under All, and one pool without it
   - test: web/src/features/agents/agents-page.test.tsx::moves the choice with the arrow keys, keeping only the chosen chip in the tab order
   - test: web/src/features/agents/agents-page.test.tsx::switching pools makes no new request: one list serves every pool
@@ -1125,9 +1125,9 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Waits_are_sliced_with_p50_and_p95_over_the_chosen_range
   - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::The_range_defaults_to_24_hours
   - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Waits_can_be_narrowed_to_one_pool
-  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Other_connections_and_collections_are_not_mixed_in
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Other_connections_are_not_mixed_in_and_a_collection_parameter_is_ignored
   - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::An_unknown_range_is_a_field_error
-  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::A_pool_in_a_connection_with_several_collections_needs_a_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::A_pools_waits_need_no_collection_in_a_connection_with_two_collections
   - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::A_missing_connection_is_a_field_error_and_an_unknown_one_is_404
   - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::Viewers_may_read_with_an_etag_and_anonymous_requests_are_refused
   - test: web/src/features/queue/queue-page.test.tsx::shows a card per pool with queued, running, and the longest wait
@@ -1366,7 +1366,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Evidence:
   - test: web/src/features/agents/agents-page.test.tsx::shows a chip per pool sorted by name with its agent count, and All by default
   - test: web/src/features/agents/agents-page.test.tsx::moves the choice with the arrow keys, keeping only the chosen chip in the tab order
-  - test: web/src/features/agents/agents-page.test.tsx::groups the chips by collection when the connection has several
+  - test: web/src/features/agents/agents-page.test.tsx::has no Collection filter or column and lists each pool once for a two-collection connection (F-081)
   - test: web/src/features/agents/agents-page.test.tsx::keeps the chosen pool in the address and reads it back
   - test: web/src/features/agents/agents-page.test.tsx::falls back to all pools with a note when the linked pool is gone
   - test: web/src/features/queue/queue-page.test.tsx::counts queued jobs on the chips and marks pools with offline agents
@@ -1374,9 +1374,9 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: web/src/features/queue/queue-page.test.tsx::opens on the pool named in the address
   - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Every_agent_of_the_latest_snapshot_comes_with_its_pool
   - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Version_drift_is_judged_within_each_agents_own_pool
-  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::The_collection_filter_limits_agents_to_one_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::With_two_collections_each_agent_is_listed_once_without_a_collection
   - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::With_no_data_yet_the_list_is_empty
-  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Bad_input_is_a_field_error_and_an_unknown_connection_is_404
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Bad_input_is_a_field_error_a_collection_is_ignored_and_an_unknown_connection_is_404
   - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Viewers_may_read_with_an_etag_and_anonymous_requests_are_refused
   - test: web/src/features/agents/agents-page.test.tsx::shows every pool with a Pool column under All, and one pool without it
   - test: web/src/features/agents/agents-page.test.tsx::switching pools makes no new request: one list serves every pool
@@ -2273,7 +2273,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::Each_minute_has_its_last_capture_of_queue_agents_and_running_with_runs_finished_and_the_p95_wait
   - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::A_minute_without_any_capture_is_a_gap_and_runs_are_a_gap_without_builds_data
   - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::With_nothing_collected_every_point_is_a_gap
-  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::Collections_add_up_and_the_collection_filter_keeps_to_one
+  - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::Running_adds_up_over_collections_while_agents_and_the_queue_count_once_whatever_the_filter
   - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::Bad_input_is_a_field_error
   - test: tests/AdoPulse.Api.Tests/Ops/TimelineEndpointTests.cs::An_unknown_connection_is_404_anonymous_is_refused_and_viewers_get_an_etag
   - test: web/src/features/overview/timeline-options.test.ts::draws one line per series with gaps kept and the p95 wait in minutes on its own axis
@@ -2568,13 +2568,69 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Proposed 2026-11-30 from the user's live session (item 10). Criteria 1 and 2 were reworded with the user's approval on 2026-12-02: one address entry per table (pages hold several tables), and alert rules sort only by Rule because their other columns are inputs being edited. docs/CONVENTIONS.md already says tables are sortable; only the agents and running pipelines tables were. About 22 tables across the pages. Built 2026-12-02: the running pipelines' Status sorts worst first (stuck, over typical, on time, no history); pull requests' Review sorts by approvals; the Failures runs table keeps the server's order (newest first, a page at a time) and says so above the table, since the API has no sort parameter.
 
 ## F-081: Count server-wide agent pools once
-- Status: planned
+- Status: done
 - Phase: 6
 - Depends on: F-030, F-031
 - Acceptance:
-  - [ ] On Azure DevOps Server, agent pools belong to the server, not a collection (Learn: "In Azure DevOps Server, agent pools are scoped to the entire server, so you can share agent machines across projects and collections"); AdoPulse reads pools, agents, and job requests once per connection, not once per collection, so a pool seen through several collections counts once; a test proves it
-  - [ ] The Agents and Queue pages show pools without a collection and have no Collection filter; the Overview's agent and queue figures, the sidebar badges, and pool alert rules count each pool and agent once; tests for each
-  - [ ] History stored once per collection before this change is reduced to one copy per pool by a migration, tested on a database holding duplicates
-  - [ ] The mock serves the same pools, agents, and job requests from every collection of a scenario (multi included), as a real server does; docs/MOCK-ADO.md and docs/ARCHITECTURE.md say so; the dev-stack check and the user's review confirm the totals
+  - [x] On Azure DevOps Server, agent pools belong to the server, not a collection (Learn: "In Azure DevOps Server, agent pools are scoped to the entire server, so you can share agent machines across projects and collections"); because which pools an account sees depends on its pool permissions, AdoPulse lists pools through every collection of a connection and merges them by pool id, then reads each distinct pool's agents and job requests once, through a collection that listed it (the next one if that read fails); a pool seen through several collections counts once and a pool seen through only one is still shown; tests for overlapping pools and for a pool visible through one collection only
+  - [x] When listing pools through any collection fails, the run fails, saves nothing, and its message names the collection; the last good reading stays, marked stale, so no pool disappears and no false "no agents" alert fires; a test proves it
+  - [x] The Agents and Queue pages show pools without a collection and have no Collection filter; the Overview's agent and queue figures, the sidebar badges, and pool alert rules count each pool and agent once; tests for each
+  - [x] History stored once per collection before this change is reduced to one copy per pool by a migration, tested on a database holding duplicates
+  - [x] The mock serves the same pools, agents, and job requests from every collection of a scenario (multi included), as a real server does; docs/MOCK-ADO.md and docs/ARCHITECTURE.md say so; the dev-stack check and the user's review confirm the totals
 - Evidence:
-- Notes: Proposed 2026-12-01 after the user confirmed on their real Azure DevOps Server 2022 that the Agents page repeats the same pools under each collection, which multiplied agent and queue totals by the number of collections. Learn does not say what the collection-scoped Pools - List returns; the user's server returns the same pools from every collection. Before F-076's agent tile.
+  - test: tests/AdoPulse.Collector.Tests/ServerPoolsTests.cs::Agents_of_a_pool_seen_through_several_collections_are_stored_once_and_a_pool_seen_through_one_is_kept
+  - test: tests/AdoPulse.Collector.Tests/ServerPoolsTests.cs::Job_requests_of_a_shared_pool_are_read_once_and_each_wait_is_recorded_once
+  - test: tests/AdoPulse.Collector.Tests/ServerPoolsTests.cs::A_pool_read_that_fails_through_one_collection_is_read_through_the_next
+  - test: tests/AdoPulse.Collector.Tests/ServerPoolsTests.cs::Server_wide_jobs_run_once_per_connection_and_other_jobs_once_per_collection
+  - test: tests/AdoPulse.Collector.Tests/ServerPoolsTests.cs::When_listing_pools_through_any_collection_fails_the_run_fails_names_it_and_saves_nothing
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::With_two_collections_each_pool_is_listed_once_without_a_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/OpsEndpointTests.cs::With_two_collections_a_pools_agents_are_listed_once_without_a_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::With_two_collections_each_agent_is_listed_once_without_a_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::With_two_collections_the_queue_lists_each_pool_once_without_a_collection
+  - test: tests/AdoPulse.Api.Tests/Ops/QueueEndpointTests.cs::A_pools_waits_need_no_collection_in_a_connection_with_two_collections
+  - test: tests/AdoPulse.Api.Tests/Connections/CollectionFilterTests.cs::The_server_wide_pool_endpoints_ignore_a_collection_parameter
+  - test: tests/AdoPulse.Api.Tests/Ops/OverviewEndpointTests.cs::With_two_collections_the_agent_and_queue_figures_count_each_pool_and_agent_once_whatever_the_filter
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::With_two_collections_the_pool_rules_raise_one_alert_per_pool_keyed_by_its_id
+  - test: tests/AdoPulse.Api.Tests/Alerting/AlertEngineTests.cs::With_two_collections_a_failing_server_wide_job_opens_one_collector_alert
+  - test: tests/AdoPulse.Api.Tests/Collector/CollectorApiTests.cs::With_two_collections_server_wide_jobs_have_one_row_and_other_jobs_one_per_collection
+  - test: web/src/features/agents/agents-page.test.tsx::has no Collection filter or column and lists each pool once for a two-collection connection (F-081)
+  - test: web/src/features/agents/agents-page.test.tsx::keeps the chosen pool in the address by its id alone (F-081)
+  - test: web/src/features/agents/agents-page.test.tsx::treats a link from before F-081, which named the collection, as a pool no longer listed (F-081)
+  - test: web/src/features/agents/agents-page.test.tsx::says Not collected yet without naming a collection from an old address (F-081)
+  - test: web/src/features/queue/queue-page.test.tsx::has no Collection filter and lists each pool once for a two-collection connection (F-081)
+  - test: web/src/features/queue/queue-page.test.tsx::treats a link from before F-081, which named the collection, as a pool no longer listed (F-081)
+  - test: web/src/features/queue/queue-page.test.tsx::says Not collected yet without naming a collection from an old address (F-081)
+  - test: web/src/features/collection-filter-pages.test.tsx::%s has no Collection filter and never asks for one collection (F-081)
+  - test: web/src/app/sidebar.test.tsx::counts each pool and agent once for a two-collection connection, as the Overview gives them (F-081)
+  - test: web/src/features/overview/overview-page.test.tsx::shows the agent and queue figures as the API counts them, each pool once, for a two-collection connection (F-081)
+  - test: web/src/features/live/live-status.test.tsx::shows a server-wide job as All collections, first (F-081)
+  - test: web/src/features/settings/settings-page.test.tsx::shows a server-wide job as all collections, first, on a connection with several (F-081)
+  - test: web/src/features/live/live-updates.test.ts::passes on a server-wide change with no collection and a per-collection one with its name (F-081)
+  - test: tests/AdoPulse.Data.Tests/ServerWidePoolsMigrationTests.cs::Keeps_the_fullest_series_of_each_pool_and_drops_the_copies
+  - test: tests/AdoPulse.Data.Tests/ServerWidePoolsMigrationTests.cs::Keeps_one_wait_per_job_request
+  - test: tests/AdoPulse.Data.Tests/ServerWidePoolsMigrationTests.cs::Leaves_one_open_alert_per_pool_under_the_pool_key_and_resolves_the_copies
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ServerPoolsTests.cs::Every_collection_returns_the_same_pools_agents_and_job_requests
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ServerPoolsTests.cs::Builds_of_two_collections_run_on_one_shared_pool
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ServerPoolsTests.cs::Each_collection_keeps_only_its_own_completed_builds
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/ServerPoolsTests.cs::Same_seed_gives_the_same_shared_pools_with_two_collections
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::State_counts_the_server_pools_once_however_many_collections_share_them
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Multi_scenario_has_one_set_of_server_pools_for_both_collections
+  - gate: verify.sh (full) passed 2026-12-02 (VERIFIED, full mode)
+  - gate: tests/devenv/dev-stack-check.sh passed in the dev container on 2026-12-02 (agents 18 in 2 pools, queue, Overview, inventory)
+  - doc: docs/MOCK-ADO.md (server pools, scenario format, multi, the answered open question), docs/ARCHITECTURE.md (server-wide jobs, endpoints, migration, backup), docs/CONVENTIONS.md (no collection filter for server-wide data)
+  - manual: on a preview of the multi scenario, upgraded from a database holding per-collection copies, the user reviewed the Agents, Queue, Overview, sidebar, header, and Settings and approved on 2026-12-02 ("looks good"); the API listed 5 pools and 224 agents once each, with one All collections row for the agents and queue jobs
+- Notes: Proposed 2026-12-01 after the user confirmed on their real Azure DevOps Server 2022 that the Agents page repeats the same pools under each collection, which multiplied agent and queue totals by the number of collections. Learn does not say what the collection-scoped Pools - List returns; the user's server returns the same pools from every collection. Before F-076's agent tile. On 2026-12-02 the user ran a read-only PowerShell check against two collections of their server: they reported that both collections returned the same results (pool, agents, busy agents, and job requests), so the queue looks server-wide too. They also noted that which pools an account sees depends on how pool permissions are granted. Criterion 1 was reworded and the failure criterion added with the user's approval on 2026-12-02 (from "once per connection" to a merge through every collection). This narrows F-077 (done): the pools, agents, queue, and waits endpoints no longer take a collection, so F-077's rule that every page's endpoint takes one now leaves them out (tests/AdoPulse.Api.Tests/Connections/CollectionFilterTests.cs says so; docs/CONVENTIONS.md too). The ServerWidePools migration adds hand-written data steps (src/AdoPulse.Data/Migrations/ServerWidePoolsData.cs) ahead of the generated schema changes, an exception to "never hand-edit migrations" since EF cannot generate data steps. After upgrading, the Overview's inventory shows agents as not collected until the first server-wide agents run (about 30 seconds). Evidence of F-024, F-030, F-031, F-036, and F-070 that tested pools per collection now names the tests that replaced them, which test the same endpoints with pools counted once per connection. Built 2026-12-02 (the mock change and the API and web tests with helpers). The mock's scenarios moved `pools` and the agent rates to the top level; multi's server has five shared pools (Windows 120, Linux 60, macOS 20, Archive Windows 16, Archive Linux 8). Live updates send a null collection for the server-wide jobs.
+
+## F-082: Build install packages on demand in GitHub Actions
+- Status: planned
+- Phase: 6
+- Depends on: F-064
+- Acceptance:
+  - [ ] `.github/workflows/package.yml` runs only when started by hand (`workflow_dispatch`, with the branch or tag to build as an input), never on push or pull request; it builds inside the dev container image from deploy/dev/Dockerfile (the same pinned .NET SDK, Node, and gitleaks as local work) and runs the full ./verify.sh first; if the gate fails, nothing is published and the run says why
+  - [ ] It produces `AdoPulse-<version>-iis-win-x64.zip` (the F-064 package, checked and scanned for secrets by the gate) and a `.sha256` file beside it; the version comes from the tag, or `0.0.0-<short commit>` for a branch; both are uploaded as a workflow artifact kept 30 days
+  - [ ] Optionally (a `release` input, only for a tag), the files are attached to a draft GitHub Release for that tag, which the owner publishes by hand; nothing is ever published automatically
+  - [ ] Packages are built from a list of targets (one entry now: iis-win-x64), so adding a target means adding its package script and one line to the list, with no other workflow change
+  - [ ] Security: the workflow's permissions are `contents: read`, with `contents: write` only for the release step; it uses only GitHub's own actions (actions/checkout, actions/upload-artifact), pinned by full commit SHA; no secrets other than the built-in GITHUB_TOKEN; a gate check fails if the workflow gains another trigger, an unpinned or third-party action, or wider permissions
+  - [ ] docs/INSTALL-IIS.md and README say where to download the package and how to check it with `Get-FileHash`; the user runs the workflow once, downloads the zip, and installs it on their server (manual evidence)
+- Evidence:
+- Notes: Proposed and approved 2026-12-02 by the user, so that end users can download a ready package instead of building it in the dev container. The user approved actions/checkout and actions/upload-artifact (GitHub's own, CI only, never shipped), and both download places: the 30-day workflow artifact and a draft release. win-x64 only for now; a win-arm64 build could be one more list entry, and a linux-x64 archive and the container image come with F-075. The release stays a draft, and the owner publishes it.

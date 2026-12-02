@@ -9,7 +9,8 @@ using Microsoft.Extensions.Options;
 namespace AdoPulse.Collector;
 
 /// <summary>
-/// Decides what is due and runs it. Each (profile, collection, job) has its own schedule; a run still
+/// Decides what is due and runs it. Each (profile, collection, job) has its own schedule, and a server-wide job one
+/// per profile (F-081, recorded under <see cref="CollectorRun.AllCollections"/>); a run still
 /// going when the next is due makes that next one skip (logged and counted), so a job never overlaps
 /// with itself. Runs go on in parallel up to Collector:MaxConcurrentRuns, each in its own scope, so a
 /// slow or failing profile never holds back another.
@@ -49,25 +50,38 @@ public sealed partial class CollectorScheduler(
         var now = time.GetUtcNow();
         foreach (var profile in profiles)
         {
-            foreach (var collection in profile.Collections)
+            foreach (var (collection, job) in RunsOf(profile, enabled))
             {
-                foreach (var job in enabled)
+                var key = new RunKey(profile.Id, collection, job.Name);
+                var slot = _slots.GetOrAdd(key, _ => new Slot(now));
+                if (now < slot.NextDueAt)
                 {
-                    var key = new RunKey(profile.Id, collection, job.Name);
-                    var slot = _slots.GetOrAdd(key, _ => new Slot(now));
-                    if (now < slot.NextDueAt)
-                    {
-                        continue;
-                    }
-                    slot.NextDueAt = now + job.Settings.Interval;
-                    if (_runs.TryGetValue(key, out var previous) && !previous.IsCompleted)
-                    {
-                        Interlocked.Increment(ref slot.OverlapSkips);
-                        LogOverlapSkipped(job.Name, profile.Name, collection);
-                        continue;
-                    }
-                    _runs[key] = RunAsync(profile, collection, job);
+                    continue;
                 }
+                slot.NextDueAt = now + job.Settings.Interval;
+                if (_runs.TryGetValue(key, out var previous) && !previous.IsCompleted)
+                {
+                    Interlocked.Increment(ref slot.OverlapSkips);
+                    LogOverlapSkipped(job.Name, profile.Name, collection);
+                    continue;
+                }
+                _runs[key] = RunAsync(profile, collection, job);
+            }
+        }
+    }
+
+    /// <summary>Each job's runs for a profile: one per collection, or one for all of them for a server-wide job.</summary>
+    public static IEnumerable<(string Collection, ICollectorJob Job)> RunsOf(ConnectionProfile profile, IReadOnlyList<ICollectorJob> jobs)
+    {
+        foreach (var job in jobs.Where(job => job.ServerWide))
+        {
+            yield return (CollectorRun.AllCollections, job);
+        }
+        foreach (var collection in profile.Collections)
+        {
+            foreach (var job in jobs.Where(job => !job.ServerWide))
+            {
+                yield return (collection, job);
             }
         }
     }

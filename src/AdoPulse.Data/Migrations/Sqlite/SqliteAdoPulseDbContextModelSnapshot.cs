@@ -37,11 +37,6 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.Property<long>("CapturedAt")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Collection")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("CurrentJobName")
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
@@ -91,7 +86,9 @@ namespace AdoPulse.Data.Migrations.Sqlite
 
                     b.HasIndex("CapturedAt");
 
-                    b.HasIndex("ProfileId", "Collection", "PoolId", "CapturedAt");
+                    b.HasIndex("ProfileId", "CapturedAt");
+
+                    b.HasIndex("ProfileId", "PoolId", "CapturedAt");
 
                     b.ToTable("AgentSnapshots");
                 });
@@ -1175,11 +1172,6 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.Property<long>("AssignedAt")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Collection")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
-
                     b.Property<int>("PoolId")
                         .HasColumnType("INTEGER");
 
@@ -1199,9 +1191,9 @@ namespace AdoPulse.Data.Migrations.Sqlite
 
                     b.HasIndex("AssignedAt");
 
-                    b.HasIndex("ProfileId", "Collection", "AssignedAt");
+                    b.HasIndex("ProfileId", "AssignedAt");
 
-                    b.HasIndex("ProfileId", "Collection", "PoolId", "RequestId")
+                    b.HasIndex("ProfileId", "PoolId", "RequestId")
                         .IsUnique();
 
                     b.ToTable("JobWaits");
@@ -1474,11 +1466,6 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.Property<long>("CapturedAt")
                         .HasColumnType("INTEGER");
 
-                    b.Property<string>("Collection")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("TEXT");
-
                     b.Property<long?>("OldestQueuedAt")
                         .HasColumnType("INTEGER");
 
@@ -1503,7 +1490,7 @@ namespace AdoPulse.Data.Migrations.Sqlite
 
                     b.HasIndex("CapturedAt");
 
-                    b.HasIndex("ProfileId", "Collection", "CapturedAt");
+                    b.HasIndex("ProfileId", "CapturedAt");
 
                     b.ToTable("QueueSnapshots");
                 });

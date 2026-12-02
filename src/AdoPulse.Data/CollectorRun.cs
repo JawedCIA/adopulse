@@ -27,6 +27,9 @@ public sealed class CollectorRun
     /// </summary>
     public string? Outcome { get; set; }
 
+    /// <summary>The collection a server-wide job's runs are recorded under (F-081): they read through every collection.</summary>
+    public const string AllCollections = "";
+
     public const string Succeeded = "succeeded";
     public const string Failed = "failed";
     public const string Stopped = "stopped";

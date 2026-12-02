@@ -1,14 +1,15 @@
 namespace AdoPulse.Data;
 
-/// <summary>One agent as the collector saw it at <see cref="CapturedAt"/> (UTC). History for trends and the agents board.</summary>
+/// <summary>
+/// One agent as the collector saw it at <see cref="CapturedAt"/> (UTC). History for trends and the agents board.
+/// Pools belong to the server, not a collection (F-081), so an agent is stored once per connection.
+/// </summary>
 public sealed class AgentSnapshot
 {
     public long Id { get; set; }
 
     /// <summary>The connection profile this came from. A foreign key arrives with the profiles table (F-020).</summary>
     public Guid ProfileId { get; set; }
-
-    public required string Collection { get; set; }
 
     public int PoolId { get; set; }
 

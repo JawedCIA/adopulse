@@ -17,13 +17,13 @@ public sealed class BuildStepTests
     {
         var collection = scenario["collections"]![0]!;
         collection["buildsPerHour"] = buildsPerHour;
-        collection["agentOfflineChancePerHour"] = offlinePerHour;
-        collection["pools"]![0]!["agents"] = agents;
-        collection["pools"]![1]!["agents"] = agents;
+        scenario["agentOfflineChancePerHour"] = offlinePerHour;
+        scenario["pools"]![0]!["agents"] = agents;
+        scenario["pools"]![1]!["agents"] = agents;
     };
 
     private static IEnumerable<(JobRequestState Job, PoolState Pool)> Jobs(SimulationState state) =>
-        state.Collections[0].Pools.SelectMany(pool => pool.Jobs.Select(job => (job, pool)));
+        state.Pools.SelectMany(pool => pool.Jobs.Select(job => (job, pool)));
 
     [Fact]
     public void Every_finished_job_becomes_one_completed_build_with_the_same_values()
@@ -56,7 +56,7 @@ public sealed class BuildStepTests
         for (var step = 0; step < 12 * 60 * 3; step++)
         {
             engine.Advance(TimeSpan.FromSeconds(5));
-            foreach (var build in BuildCatalog.All(engine.Current.Collections[0]))
+            foreach (var build in BuildCatalog.All(engine.Current.Collections[0], engine.Current.Pools))
             {
                 var history = seen.TryGetValue(build.Id, out var list) ? list : seen[build.Id] = [];
                 if (history.Count == 0 || history[^1] != build)
@@ -134,7 +134,7 @@ public sealed class BuildStepTests
             Assert.Equal(build.PlannedOutcome, build.Outcome);
             var definition = collection.Definitions.Single(candidate => candidate.Id == build.DefinitionId);
             Assert.Equal((definition.Name, definition.ProjectId, definition.PoolId), (build.DefinitionName, build.ProjectId, build.PoolId));
-            Assert.Contains(build.AgentName, collection.Pools.Single(pool => pool.Id == build.PoolId).Agents.Select(agent => agent.Name));
+            Assert.Contains(build.AgentName, state.Pools.Single(pool => pool.Id == build.PoolId).Agents.Select(agent => agent.Name));
             Assert.EndsWith($".{build.Id}", build.BuildNumber, StringComparison.Ordinal);
         });
         Assert.Equal(history.OrderBy(build => build.QueueTime).Select(build => build.Id), history.Select(build => build.Id));
@@ -179,7 +179,7 @@ public sealed class BuildStepTests
     {
         static List<object> Snapshot(SimulationEngine engine) =>
         [
-            .. BuildCatalog.All(engine.Current.Collections[0]).SelectMany(build =>
+            .. BuildCatalog.All(engine.Current.Collections[0], engine.Current.Pools).SelectMany(build =>
                 BuildTimeline.Records(build, engine.Current.Now).Cast<object>().Prepend(build)),
         ];
         var first = Engine(scenario => scenario["collections"]![0]!["historicalBuilds"] = 50);

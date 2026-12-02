@@ -7,10 +7,11 @@ import { LiveUpdates, retryDelay, type LiveChange, type LiveState } from './live
 const first = '11111111-1111-4111-8111-111111111111';
 const second = '22222222-2222-4222-8222-222222222222';
 
+/** A finished run; agents is server-wide, so it names no collection (F-081). */
 function change(overrides: Partial<LiveChange> = {}): LiveChange {
   return {
     connectionId: first,
-    collection: 'DefaultCollection',
+    collection: null,
     job: 'agents',
     finishedAt: '2026-11-24T09:00:00Z',
     ...overrides,
@@ -179,6 +180,19 @@ describe('LiveUpdates (F-026)', () => {
     hub.emit('dataChanged', { connectionId: first });
 
     expect(changes).toEqual([change()]);
+  });
+
+  it('passes on a server-wide change with no collection and a per-collection one with its name (F-081)', async () => {
+    live.setConnection(first);
+    await settle();
+
+    hub.emit('dataChanged', change({ job: 'queue', collection: null }));
+    hub.emit('dataChanged', change({ job: 'builds', collection: 'DefaultCollection' }));
+
+    expect(changes).toEqual([
+      change({ job: 'queue', collection: null }),
+      change({ job: 'builds', collection: 'DefaultCollection' }),
+    ]);
   });
 
   it('stops the connection and its retries when disposed', async () => {

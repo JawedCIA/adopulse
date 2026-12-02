@@ -184,40 +184,24 @@ public sealed class InventoryQueries(AdoPulseDbContext db, TimeProvider time)
         {
             return (new(status, null, null, null), new(status, null, null, null), new(status, null, null, null));
         }
-        var seen = new Dictionary<(int Pool, int Agent), (DateTimeOffset CapturedAt, string Status)>();
-        DateTimeOffset? asOf = null;
-        foreach (var collection in profile.Collections)
-        {
-            if (!lastRuns.TryGetValue((collection, "agents"), out var ran))
-            {
-                continue;
-            }
-            asOf = asOf is null || ran < asOf ? ran : asOf;
-            var latest = await db.AgentSnapshots.AsNoTracking()
-                .Where(row => row.ProfileId == profile.Id && row.Collection == collection)
-                .OrderByDescending(row => row.CapturedAt).Select(row => (DateTimeOffset?)row.CapturedAt).FirstOrDefaultAsync(cancellationToken);
-            if (latest is null)
-            {
-                continue;
-            }
-            foreach (var agent in await db.AgentSnapshots.AsNoTracking()
-                .Where(row => row.ProfileId == profile.Id && row.Collection == collection && row.CapturedAt == latest)
-                .Select(row => new { row.PoolId, row.AgentId, row.Status }).ToListAsync(cancellationToken))
-            {
-                if (!seen.TryGetValue((agent.PoolId, agent.AgentId), out var known) || known.CapturedAt < latest.Value)
-                {
-                    seen[(agent.PoolId, agent.AgentId)] = (latest.Value, agent.Status);
-                }
-            }
-        }
-        if (asOf is null)
+        // Pools belong to the server (F-081): the agents job reads them once per connection.
+        if (!lastRuns.TryGetValue((CollectorRun.AllCollections, "agents"), out var asOf))
         {
             return (_notCollected, _notCollected, _notCollected);
         }
+        var latest = await db.AgentSnapshots.AsNoTracking()
+            .Where(row => row.ProfileId == profile.Id)
+            .OrderByDescending(row => row.CapturedAt).Select(row => (DateTimeOffset?)row.CapturedAt).FirstOrDefaultAsync(cancellationToken);
+        var agents = latest is null
+            ? []
+            : await db.AgentSnapshots.AsNoTracking()
+                .Where(row => row.ProfileId == profile.Id && row.CapturedAt == latest)
+                .Select(row => new { row.PoolId, row.AgentId, row.Status }).ToListAsync(cancellationToken);
+        var seen = agents.DistinctBy(agent => (agent.PoolId, agent.AgentId)).ToList();
         return (
-            new(Ready, asOf, seen.Keys.Select(key => key.Pool).Distinct().LongCount(), null),
+            new(Ready, asOf, seen.Select(agent => agent.PoolId).Distinct().LongCount(), null),
             new(Ready, asOf, seen.Count, null),
-            new(Ready, asOf, seen.Values.LongCount(value => string.Equals(value.Status, "online", StringComparison.OrdinalIgnoreCase)), null));
+            new(Ready, asOf, seen.LongCount(agent => string.Equals(agent.Status, "online", StringComparison.OrdinalIgnoreCase)), null));
     }
 
     private static async Task<DateTimeOffset?> OldestAsync(IQueryable<DateTimeOffset?> times, CancellationToken cancellationToken) =>

@@ -47,5 +47,5 @@ public abstract class AdoApiTestBase : IDisposable
     }
 
     protected PoolState Pool(string name) =>
-        Engine.Current.Collections[0].Pools.Single(pool => pool.Name == name);
+        Engine.Current.Pools.Single(pool => pool.Name == name);
 }

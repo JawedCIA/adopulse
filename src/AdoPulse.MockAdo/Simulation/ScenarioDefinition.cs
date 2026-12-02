@@ -16,5 +16,17 @@ public sealed record ScenarioDefinition
 
     public required IReadOnlyList<CollectionScenario> Collections { get; init; }
 
+    /// <summary>
+    /// The server's agent pools (F-081). On Azure DevOps Server pools belong to the server, not a collection, so
+    /// every collection lists the same pools, agents, and job requests, and every collection's builds run on them.
+    /// </summary>
+    public required IReadOnlyList<PoolScenario> Pools { get; init; }
+
+    /// <summary>Chance per agent per hour of going offline for a while (agents are the server's, F-081).</summary>
+    public required double AgentOfflineChancePerHour { get; init; }
+
+    /// <summary>Chance per agent per hour of being disabled for a while. Default 0.</summary>
+    public double AgentDisableChancePerHour { get; init; }
+
     public required ChaosScenario Chaos { get; init; }
 }

@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils';
 import { poolKey } from './pool-choice';
 
 export type ChipPool = {
-  collection: string;
   poolId: number;
   poolName: string;
   /** The number on the chip, with what it counts for screen readers: "6 agents", "2 queued". */
@@ -27,18 +26,15 @@ type PoolChipsProps = {
 };
 
 /**
- * Pool choice as a row of chips (F-036): "All" and one chip per pool sorted by name, grouped by
- * collection when there are several. A single-choice group: arrow keys, Home, and End move the
- * choice, and only the chosen chip is in the tab order.
+ * Pool choice as a row of chips (F-036): "All" and one chip per pool sorted by name. Pools belong to the
+ * server, so there is one chip per pool however many collections the connection has (F-081). A
+ * single-choice group: arrow keys, Home, and End move the choice, and only the chosen chip is in the
+ * tab order.
  */
 export function PoolChips({ pools, allCount, allCountLabel, selected, onSelect }: PoolChipsProps) {
   const refs = useRef(new Map<string, HTMLButtonElement>());
-  const collections = [...new Set(pools.map((pool) => pool.collection))].sort((a, b) => a.localeCompare(b));
-  const grouped = collections.length > 1;
-  const sorted = collections.flatMap((collection) =>
-    pools
-      .filter((pool) => pool.collection === collection)
-      .sort((a, b) => a.poolName.localeCompare(b.poolName, undefined, { sensitivity: 'base' })),
+  const sorted = [...pools].sort((a, b) =>
+    a.poolName.localeCompare(b.poolName, undefined, { sensitivity: 'base' }),
   );
   const order = ['', ...sorted.map(poolKey)];
 
@@ -103,35 +99,10 @@ export function PoolChips({ pools, allCount, allCountLabel, selected, onSelect }
     );
   };
 
-  const all = chip('', 'All', allCount, allCountLabel);
-  const chipsOf = (collection: string) =>
-    sorted
-      .filter((pool) => pool.collection === collection)
-      .map((pool) => chip(poolKey(pool), pool.poolName, pool.count, pool.countLabel, pool.warning));
-
   return (
-    <div role="radiogroup" aria-label="Pool" className="flex flex-col gap-2">
-      {grouped ? (
-        <>
-          <div className="flex flex-wrap gap-2">{all}</div>
-          {collections.map((collection) => (
-            <div
-              key={collection}
-              role="group"
-              aria-label={collection}
-              className="flex flex-wrap items-center gap-2"
-            >
-              <span className="text-xs font-medium text-muted-foreground">{collection}</span>
-              {chipsOf(collection)}
-            </div>
-          ))}
-        </>
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          {all}
-          {collections.flatMap(chipsOf)}
-        </div>
-      )}
+    <div role="radiogroup" aria-label="Pool" className="flex flex-wrap gap-2">
+      {chip('', 'All', allCount, allCountLabel)}
+      {sorted.map((pool) => chip(poolKey(pool), pool.poolName, pool.count, pool.countLabel, pool.warning))}
     </div>
   );
 }

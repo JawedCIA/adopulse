@@ -30,13 +30,14 @@ public sealed class TimelineQueries(AdoPulseDbContext db, TimeProvider time)
         var from = current.AddMinutes(-(minutes - 1));
         static DateTimeOffset MinuteOf(DateTimeOffset at) => new(at.Year, at.Month, at.Day, at.Hour, at.Minute, 0, TimeSpan.Zero);
 
+        // Agents, the queue, and waits belong to the server (F-081): the same whichever collections are shown.
         var agents = await db.AgentSnapshots.AsNoTracking()
-            .Where(agent => agent.ProfileId == profile.Id && collections.Contains(agent.Collection) && agent.CapturedAt >= from)
-            .Select(agent => new { agent.Collection, agent.CapturedAt, agent.Status, agent.Enabled, agent.Busy })
+            .Where(agent => agent.ProfileId == profile.Id && agent.CapturedAt >= from)
+            .Select(agent => new { agent.CapturedAt, agent.Status, agent.Enabled, agent.Busy })
             .ToListAsync(cancellationToken);
         var queues = await db.QueueSnapshots.AsNoTracking()
-            .Where(queue => queue.ProfileId == profile.Id && collections.Contains(queue.Collection) && queue.CapturedAt >= from)
-            .Select(queue => new { queue.Collection, queue.CapturedAt, queue.Queued })
+            .Where(queue => queue.ProfileId == profile.Id && queue.CapturedAt >= from)
+            .Select(queue => new { queue.CapturedAt, queue.Queued })
             .ToListAsync(cancellationToken);
         var captures = await db.BuildsCaptures.AsNoTracking()
             .Where(capture => capture.ProfileId == profile.Id && collections.Contains(capture.Collection) && capture.CapturedAt >= from)
@@ -47,23 +48,23 @@ public sealed class TimelineQueries(AdoPulseDbContext db, TimeProvider time)
             .Select(run => new { run.FinishTime, run.Result })
             .ToListAsync(cancellationToken);
         var waits = await db.JobWaits.AsNoTracking()
-            .Where(wait => wait.ProfileId == profile.Id && collections.Contains(wait.Collection) && wait.AssignedAt >= from)
+            .Where(wait => wait.ProfileId == profile.Id && wait.AssignedAt >= from)
             .Select(wait => new { wait.AssignedAt, wait.WaitSeconds })
             .ToListAsync(cancellationToken);
 
-        // Each collection's last capture in each minute.
-        var lastAgents = agents.GroupBy(agent => (agent.Collection, Minute: MinuteOf(agent.CapturedAt)))
+        // The last capture in each minute (for builds, each collection's).
+        var lastAgents = agents.GroupBy(agent => MinuteOf(agent.CapturedAt))
             .Select(group =>
             {
                 var at = group.Max(agent => agent.CapturedAt);
-                return (group.Key.Minute, Agents: group.Where(agent => agent.CapturedAt == at).ToList());
+                return (Minute: group.Key, Agents: group.Where(agent => agent.CapturedAt == at).ToList());
             })
             .ToLookup(entry => entry.Minute, entry => entry.Agents);
-        var lastQueues = queues.GroupBy(queue => (queue.Collection, Minute: MinuteOf(queue.CapturedAt)))
+        var lastQueues = queues.GroupBy(queue => MinuteOf(queue.CapturedAt))
             .Select(group =>
             {
                 var at = group.Max(queue => queue.CapturedAt);
-                return (group.Key.Minute, Queued: group.Where(queue => queue.CapturedAt == at).Sum(queue => queue.Queued));
+                return (Minute: group.Key, Queued: group.Where(queue => queue.CapturedAt == at).Sum(queue => queue.Queued));
             })
             .ToLookup(entry => entry.Minute, entry => entry.Queued);
         var lastCaptures = captures.GroupBy(capture => (capture.Collection, Minute: MinuteOf(capture.CapturedAt)))

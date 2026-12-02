@@ -4,12 +4,15 @@ using System.Globalization;
 namespace AdoPulse.MockAdo.Simulation;
 
 /// <summary>
-/// Agents and jobs, applied once per step in a fixed order:
+/// Agents and jobs, applied once per step in a fixed order. Pools are the server's (F-081), so every
+/// collection's jobs queue on the same pools:
 /// 1. availability: agents go offline and come back, get disabled and re-enabled; an agent that
 ///    goes offline mid-job ends that job as abandoned;
-/// 2. arrivals: new jobs at the collection's buildsPerHour, over its build definitions;
-/// 3. lifecycle: due jobs finish with their planned outcome, then queued jobs go first-in first-out
-///    to idle, enabled, online agents of their pool; a disabled agent finishes its job but takes no new one;
+/// 2. arrivals: for each collection in scenario order, new jobs at its buildsPerHour, over its build definitions,
+///    each into its definition's server pool;
+/// 3. lifecycle: due jobs finish with their planned outcome, then queued jobs, whichever collection they came from,
+///    go first-in first-out to idle, enabled, online agents of their pool; a disabled agent finishes its job but
+///    takes no new one;
 /// 4. trimming: each pool keeps its queued and running jobs and the most recent finished ones.
 /// </summary>
 public sealed class AgentJobStep : ISimulationStep
@@ -28,43 +31,33 @@ public sealed class AgentJobStep : ISimulationStep
         ArgumentNullException.ThrowIfNull(random);
 
         var counters = new Counters(state.NextRequestId, state.NextBuildId);
-        var collections = ImmutableArray.CreateBuilder<CollectionState>(state.Collections.Length);
+        var pools = state.Pools.Select(pool => new PoolWork(pool)).ToArray();
+
+        var offlineChance = PerStep(state.AgentOfflineChancePerHour, state.StepDuration);
+        var disableChance = PerStep(state.AgentDisableChancePerHour, state.StepDuration);
+        foreach (var pool in pools)
+        {
+            UpdateAvailability(pool, state.Now, offlineChance, disableChance, random);
+        }
+
         foreach (var collection in state.Collections)
         {
-            collections.Add(ApplyToCollection(collection, state.Now, state.StepDuration, random, counters));
+            AddArrivals(collection, pools, state.Now, state.StepDuration, random, counters);
+        }
+
+        foreach (var pool in pools)
+        {
+            FinishDueJobs(pool, state.Now);
+            AssignQueuedJobs(pool, state.Now);
+            TrimFinishedJobs(pool);
         }
 
         return state with
         {
-            Collections = collections.MoveToImmutable(),
+            Pools = [.. pools.Select(pool => pool.ToState())],
             NextRequestId = counters.NextRequestId,
             NextBuildId = counters.NextBuildId,
         };
-    }
-
-    private static CollectionState ApplyToCollection(
-        CollectionState collection, DateTimeOffset now, TimeSpan step, SimulationRandom random, Counters counters)
-    {
-        var settings = collection.Settings;
-        var pools = collection.Pools.Select(pool => new PoolWork(pool)).ToArray();
-
-        var offlineChance = PerStep(settings.AgentOfflineChancePerHour, step);
-        var disableChance = PerStep(settings.AgentDisableChancePerHour, step);
-        foreach (var pool in pools)
-        {
-            UpdateAvailability(pool, now, offlineChance, disableChance, random);
-        }
-
-        AddArrivals(collection, pools, now, step, random, counters);
-
-        foreach (var pool in pools)
-        {
-            FinishDueJobs(pool, now);
-            AssignQueuedJobs(pool, now);
-            TrimFinishedJobs(pool);
-        }
-
-        return collection with { Pools = [.. pools.Select(pool => pool.ToState())] };
     }
 
     private static void UpdateAvailability(
@@ -130,7 +123,7 @@ public sealed class AgentJobStep : ISimulationStep
             var buildId = counters.NextBuildId++;
 
             pool.Jobs.Add(new JobRequestState(
-                counters.NextRequestId++, pool.Id, definition.ProjectId, definition.Id, definition.Name, buildId,
+                counters.NextRequestId++, pool.Id, collection.Name, definition.ProjectId, definition.Id, definition.Name, buildId,
                 string.Create(CultureInfo.InvariantCulture, $"{now:yyyyMMdd}.{buildId}"),
                 random.NextGuid(), random.NextGuid(), now, duration, outcome));
         }

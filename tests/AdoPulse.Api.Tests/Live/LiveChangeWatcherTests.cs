@@ -46,7 +46,7 @@ public sealed class LiveChangeWatcherTests : IDisposable
         Assert.Collection(_hub.Sent,
             message => Assert.Equal(new SentMessage(LiveHub.GroupName(_first), LiveHub.DataChanged, message.Arguments), message),
             message => Assert.Equal(new SentMessage(LiveHub.GroupName(_second), LiveHub.DataChanged, message.Arguments), message));
-        Assert.Equal(new LiveChange(_first, "DefaultCollection", "agents", _start.AddSeconds(2)), Assert.Single(_hub.Sent[0].Arguments));
+        Assert.Equal(new LiveChange(_first, null, "agents", _start.AddSeconds(2)), Assert.Single(_hub.Sent[0].Arguments));
         Assert.Equal(new LiveChange(_second, "DefaultCollection", "builds", _start.AddSeconds(3)), Assert.Single(_hub.Sent[1].Arguments));
     }
 
@@ -115,10 +115,11 @@ public sealed class LiveChangeWatcherTests : IDisposable
         Assert.Contains("Live:IntervalSeconds must be between 1 and 60.", error.Message, StringComparison.Ordinal);
     }
 
+    // Agents and queue are server-wide jobs (F-081): their runs are recorded under all collections.
     private static CollectorRun Run(Guid profile, string job, int? finishedAfterSeconds) => new()
     {
         ProfileId = profile,
-        Collection = "DefaultCollection",
+        Collection = job is "agents" or "queue" ? CollectorRun.AllCollections : "DefaultCollection",
         Job = job,
         StartedAt = _start.AddSeconds((finishedAfterSeconds ?? 0) - 1),
         FinishedAt = finishedAfterSeconds is { } seconds ? _start.AddSeconds(seconds) : null,

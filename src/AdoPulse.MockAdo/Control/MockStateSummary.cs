@@ -9,12 +9,13 @@ public sealed record MockStateSummary(
     DateTimeOffset StartTime,
     DateTimeOffset Now,
     long Step,
+    ServerSummary Server,
     IReadOnlyList<CollectionSummary> Collections)
 {
     public static MockStateSummary From(SimulationState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return new(state.ScenarioName, state.Seed, state.StartTime, state.Now, state.Step,
+        return new(state.ScenarioName, state.Seed, state.StartTime, state.Now, state.Step, ServerSummary.From(state),
             [.. state.Collections.Select(CollectionSummary.From)]);
     }
 }

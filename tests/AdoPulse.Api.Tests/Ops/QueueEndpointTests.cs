@@ -46,11 +46,9 @@ public sealed class QueueEndpointTests : IDisposable
     }
 
     private static QueueSnapshot Queue(
-        Guid profile, DateTimeOffset at, int poolId, string pool, int queued, int running, DateTimeOffset? oldest = null,
-        string collection = "DefaultCollection") => new()
+        Guid profile, DateTimeOffset at, int poolId, string pool, int queued, int running, DateTimeOffset? oldest = null) => new()
         {
             ProfileId = profile,
-            Collection = collection,
             PoolId = poolId,
             PoolName = pool,
             Queued = queued,
@@ -61,10 +59,9 @@ public sealed class QueueEndpointTests : IDisposable
 
     private static long _nextRequest = 1;
 
-    private static JobWait Wait(Guid profile, DateTimeOffset assignedAt, double seconds, int poolId = 1, string collection = "DefaultCollection") => new()
+    private static JobWait Wait(Guid profile, DateTimeOffset assignedAt, double seconds, int poolId = 1) => new()
     {
         ProfileId = profile,
-        Collection = collection,
         PoolId = poolId,
         RequestId = Interlocked.Increment(ref _nextRequest),
         QueuedAt = assignedAt.AddSeconds(-seconds),
@@ -108,8 +105,34 @@ public sealed class QueueEndpointTests : IDisposable
         Assert.Equal(_latest.AddSeconds(-95), linux.GetProperty("oldestQueuedAt").GetDateTimeOffset());
         Assert.Equal(JsonValueKind.Null, pools[1].GetProperty("longestWaitSeconds").ValueKind);
         var freshness = Assert.Single(body.GetProperty("freshness").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, freshness.GetProperty("collection").ValueKind);
         Assert.Equal(_latest, freshness.GetProperty("asOf").GetDateTimeOffset());
         Assert.Equal("never", freshness.GetProperty("collectorState").GetString());
+    }
+
+    [Fact]
+    public async Task With_two_collections_the_queue_lists_each_pool_once_without_a_collection()
+    {
+        var profile = await ProfileAsync("DefaultCollection", "Archive");
+        await StoreAsync(queues:
+        [
+            Queue(profile, _latest, 1, "Linux", queued: 2, running: 3),
+            Queue(profile, _latest, 2, "Windows", queued: 1, running: 0),
+        ]);
+
+        var body = await GetAsync($"/api/ops/queue?connectionId={profile}");
+        // A collection parameter is no longer a filter: it is ignored, and the same pools come back.
+        var withCollection = await GetAsync($"/api/ops/queue?connectionId={profile}&collection=Archive");
+
+        foreach (var result in new[] { body, withCollection })
+        {
+            var pools = result.GetProperty("pools").EnumerateArray().ToList();
+            Assert.Equal([(1, 2), (2, 1)], pools.Select(pool => (pool.GetProperty("poolId").GetInt32(), pool.GetProperty("queued").GetInt32())));
+            Assert.All(pools, pool => Assert.False(pool.TryGetProperty("collection", out _)));
+            var freshness = Assert.Single(result.GetProperty("freshness").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, freshness.GetProperty("collection").ValueKind);
+            Assert.Equal(_latest, freshness.GetProperty("asOf").GetDateTimeOffset());
+        }
     }
 
     [Fact]
@@ -182,22 +205,24 @@ public sealed class QueueEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Other_connections_and_collections_are_not_mixed_in()
+    public async Task Other_connections_are_not_mixed_in_and_a_collection_parameter_is_ignored()
     {
         var profile = await ProfileAsync("DefaultCollection", "Other");
         var other = Guid.NewGuid();
         await StoreAsync(waits:
         [
             Wait(profile, _now.AddMinutes(-1), 10),
-            Wait(profile, _now.AddMinutes(-1), 20, collection: "Other"),
+            Wait(profile, _now.AddMinutes(-1), 20, poolId: 2),
             Wait(other, _now.AddMinutes(-1), 30),
         ]);
 
-        var both = await GetAsync($"/api/ops/queue/waits?connectionId={profile}&range=1h");
-        var one = await GetAsync($"/api/ops/queue/waits?connectionId={profile}&range=1h&collection=Other");
+        var all = await GetAsync($"/api/ops/queue/waits?connectionId={profile}&range=1h");
+        var withCollection = await GetAsync($"/api/ops/queue/waits?connectionId={profile}&range=1h&collection=Other");
 
-        Assert.Equal(2, both.GetProperty("jobs").GetInt32());
-        Assert.Equal(20d, one.GetProperty("slices")[11].GetProperty("p50Seconds").GetDouble());
+        Assert.Equal(2, all.GetProperty("jobs").GetInt32());
+        Assert.Equal(2, withCollection.GetProperty("jobs").GetInt32());
+        var freshness = Assert.Single(all.GetProperty("freshness").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, freshness.GetProperty("collection").ValueKind);
     }
 
     [Theory]
@@ -214,13 +239,16 @@ public sealed class QueueEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task A_pool_in_a_connection_with_several_collections_needs_a_collection()
+    public async Task A_pools_waits_need_no_collection_in_a_connection_with_two_collections()
     {
-        var profile = await ProfileAsync("DefaultCollection", "Other");
+        var profile = await ProfileAsync("DefaultCollection", "Archive");
+        await StoreAsync(waits: [Wait(profile, _now.AddMinutes(-1), 10, poolId: 1), Wait(profile, _now.AddMinutes(-1), 80, poolId: 2)]);
 
-        var errors = await FieldErrorsAsync($"/api/ops/queue/waits?connectionId={profile}&poolId=1");
+        var body = await GetAsync($"/api/ops/queue/waits?connectionId={profile}&range=1h&poolId=1");
 
-        Assert.True(errors.TryGetProperty("collection", out _));
+        Assert.Equal(1, body.GetProperty("poolId").GetInt32());
+        Assert.Equal(1, body.GetProperty("jobs").GetInt32());
+        Assert.Equal(10d, body.GetProperty("slices")[11].GetProperty("p50Seconds").GetDouble());
     }
 
     [Theory]

@@ -101,17 +101,17 @@ public static class BuildRoutes
         var project = (ProjectState)context.Items[ProjectFilter.ItemKey]!;
         var collectionState = state.Collections.First(candidate =>
             string.Equals(candidate.Name, collection, StringComparison.OrdinalIgnoreCase));
-        return new BuildScope($"{request.Scheme}://{request.Host}{request.PathBase}", collection, collectionState, project);
+        return new BuildScope($"{request.Scheme}://{request.Host}{request.PathBase}", collection, collectionState, project, state.Pools);
     }
 
-    /// <summary>Completed builds, then the queued and running ones, which live in the pools' jobs.</summary>
+    /// <summary>Completed builds, then the queued and running ones, which live in the server pools' jobs.</summary>
     private static IEnumerable<BuildState> Builds(BuildScope scope) =>
-        BuildCatalog.All(scope.Collection).Where(build => build.ProjectId == scope.Project.Id);
+        BuildCatalog.All(scope.Collection, scope.Pools).Where(build => build.ProjectId == scope.Project.Id);
 
     // A non-numeric id, or a build of another project, is not found.
     private static BuildState? FindBuild(BuildScope scope, string buildId) =>
         int.TryParse(buildId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-        && BuildCatalog.TryFind(scope.Collection, id, out var build)
+        && BuildCatalog.TryFind(scope.Collection, scope.Pools, id, out var build)
         && build.ProjectId == scope.Project.Id
             ? build
             : null;

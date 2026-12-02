@@ -95,10 +95,10 @@ public static class BuildMapper
     private static TeamProjectReference Project(BuildScope scope) =>
         AdoMapper.Project(scope.Project, scope.BaseUrl, scope.CollectionName);
 
-    // The simulation has no separate queues: each pool serves as its own queue, with the pool's id.
+    // The simulation has no separate queues: each server pool serves as its own queue, with the pool's id (F-081).
     private static AgentPoolQueue Queue(BuildScope scope, int poolId)
     {
-        var pool = scope.Collection.Pools.First(candidate => candidate.Id == poolId);
+        var pool = scope.Pools.First(candidate => candidate.Id == poolId);
         return new(pool.Id, pool.Name, new TaskAgentPoolReference(pool.Id, pool.Name, IsHosted: false));
     }
 

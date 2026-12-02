@@ -21,7 +21,7 @@ public sealed class AlertEngineTests : IDisposable
 
     public void Dispose() => _api.Dispose();
 
-    private async Task<Guid> ProfileAsync()
+    private async Task<Guid> ProfileAsync(string[]? collections = null)
     {
         using var admin = _api.AdminClient();
         var profile = await ConnectionApi.CreateAsync(admin, new
@@ -29,7 +29,7 @@ public sealed class AlertEngineTests : IDisposable
             name = "Prod ADO",
             kind = "Server",
             baseUrl = "https://ado.example.local/tfs",
-            collections = _one,
+            collections = collections ?? _one,
             apiVersion = "7.0",
             authMode = "Pat",
             secret = "example-pat-for-tests-only",
@@ -78,7 +78,6 @@ public sealed class AlertEngineTests : IDisposable
     private AgentSnapshot Agent(Guid profile, int pool, string poolName, string status, bool busy, DateTimeOffset? at = null) => new()
     {
         ProfileId = profile,
-        Collection = "DefaultCollection",
         PoolId = pool,
         PoolName = poolName,
         AgentId = ++_next,
@@ -93,7 +92,6 @@ public sealed class AlertEngineTests : IDisposable
     private QueueSnapshot Queue(Guid profile, int pool, string poolName) => new()
     {
         ProfileId = profile,
-        Collection = "DefaultCollection",
         PoolId = pool,
         PoolName = poolName,
         CapturedAt = _clock.GetUtcNow().AddMinutes(-1),
@@ -122,7 +120,6 @@ public sealed class AlertEngineTests : IDisposable
     private JobWait Wait(Guid profile, double seconds) => new()
     {
         ProfileId = profile,
-        Collection = "DefaultCollection",
         PoolId = 1,
         RequestId = ++_next,
         QueuedAt = _clock.GetUtcNow().AddMinutes(-10).AddSeconds(-seconds),
@@ -130,10 +127,10 @@ public sealed class AlertEngineTests : IDisposable
         WaitSeconds = seconds,
     };
 
-    private CollectorRun JobRun(Guid profile, string job, string outcome) => new()
+    private CollectorRun JobRun(Guid profile, string job, string outcome, string collection = "DefaultCollection") => new()
     {
         ProfileId = profile,
-        Collection = "DefaultCollection",
+        Collection = collection,
         Job = job,
         StartedAt = _clock.GetUtcNow().AddSeconds(-20),
         FinishedAt = _clock.GetUtcNow().AddSeconds(-10),
@@ -253,16 +250,49 @@ public sealed class AlertEngineTests : IDisposable
     public async Task A_late_or_failing_collector_job_opens_an_alert_per_job_and_one_not_run_yet_does_not()
     {
         var profile = await ProfileAsync();
-        await StoreAsync(JobRun(profile, "agents", CollectorRun.Failed), JobRun(profile, "queue", CollectorRun.Succeeded));
+        // Agents and queue are server-wide jobs (F-081): their runs are recorded once for all collections.
+        await StoreAsync(JobRun(profile, "agents", CollectorRun.Failed, CollectorRun.AllCollections),
+            JobRun(profile, "queue", CollectorRun.Succeeded, CollectorRun.AllCollections));
 
         await RunAsync(profile);
         var alert = Assert.Single(await AlertsAsync(AlertConditions.Collector));
         Assert.Equal(("agents", "agents is failing"), (alert.Subject, alert.Summary));
 
         _clock.Advance(TimeSpan.FromSeconds(30));
-        await StoreAsync(JobRun(profile, "agents", CollectorRun.Succeeded));
+        await StoreAsync(JobRun(profile, "agents", CollectorRun.Succeeded, CollectorRun.AllCollections));
         await RunAsync(profile);
         Assert.NotNull(Assert.Single(await AlertsAsync(AlertConditions.Collector)).ResolvedAt);
+    }
+
+    [Fact]
+    public async Task With_two_collections_the_pool_rules_raise_one_alert_per_pool_keyed_by_its_id()
+    {
+        var profile = await ProfileAsync(["DefaultCollection", "Archive"]);
+        // Linux: every agent busy or offline (no idle agent, 2 offline); Windows: one idle; Mac: queued only, no agents.
+        await StoreAsync(
+            Agent(profile, 1, "Linux", "online", busy: true), Agent(profile, 1, "Linux", "offline", busy: false), Agent(profile, 1, "Linux", "offline", busy: false),
+            Agent(profile, 2, "Windows", "online", busy: false),
+            Queue(profile, 1, "Linux"), Queue(profile, 2, "Windows"), Queue(profile, 3, "Mac"));
+
+        await RunAsync(profile);
+
+        Assert.Equal([("1", "Linux", "Linux: 0 of 3 agents idle"), ("3", "Mac", "Mac: no agents")],
+            (await AlertsAsync(AlertConditions.IdleAgents)).Select(alert => (alert.SubjectKey, alert.Subject, alert.Summary)).Order());
+        Assert.Equal([("1", "Linux", "Linux: 2 of 3 agents offline")],
+            (await AlertsAsync(AlertConditions.AgentsOffline)).Select(alert => (alert.SubjectKey, alert.Subject, alert.Summary)));
+    }
+
+    [Fact]
+    public async Task With_two_collections_a_failing_server_wide_job_opens_one_collector_alert()
+    {
+        var profile = await ProfileAsync(["DefaultCollection", "Archive"]);
+        await StoreAsync(JobRun(profile, "agents", CollectorRun.Failed, CollectorRun.AllCollections),
+            JobRun(profile, "builds", CollectorRun.Succeeded), JobRun(profile, "builds", CollectorRun.Succeeded, "Archive"));
+
+        await RunAsync(profile);
+
+        var alert = Assert.Single(await AlertsAsync(AlertConditions.Collector));
+        Assert.Equal(("agents", "agents is failing"), (alert.Subject, alert.Summary));
     }
 
     [Fact]

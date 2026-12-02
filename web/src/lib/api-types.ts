@@ -568,7 +568,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Agent counts per pool from the latest snapshot, with freshness per collection.
+         * Agent counts per pool from the latest snapshot, each pool once per connection, with its freshness.
          * @description Requires the Viewer role.
          */
         get: operations["GetPools"];
@@ -608,7 +608,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Every agent of the latest snapshot with its pool, sorted by pool and agent name, with freshness per collection.
+         * Every agent of the latest snapshot with its pool, sorted by pool and agent name, each once per connection.
          * @description Requires the Viewer role.
          */
         get: operations["GetAllAgents"];
@@ -668,7 +668,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Jobs queued and running per pool from the latest queue snapshot, with freshness per collection.
+         * Jobs queued and running per pool from the latest queue snapshot, each pool once per connection.
          * @description Requires the Viewer role.
          */
         get: operations["GetQueue"];
@@ -1602,7 +1602,6 @@ export interface components {
         AgentsResponse: {
             /** Format: uuid */
             connectionId: string;
-            collection: string;
             /** Format: int32 */
             poolId: number;
             /** Format: date-time */
@@ -1793,7 +1792,7 @@ export interface components {
             p90HoursToComplete: null | number;
         };
         CollectionFreshness: {
-            collection: string;
+            collection: null | string;
             /** Format: date-time */
             asOf: null | string;
             collectorState: string;
@@ -1802,7 +1801,7 @@ export interface components {
             /** Format: uuid */
             profileId: string;
             profileName: string;
-            collection: string;
+            collection: null | string;
             job: string;
             /** Format: int32 */
             intervalSeconds: number;
@@ -2433,7 +2432,6 @@ export interface components {
             maxMs: null | number;
         };
         PooledAgentSummary: {
-            collection: string;
             /** Format: int32 */
             poolId: number;
             poolName: string;
@@ -2458,7 +2456,6 @@ export interface components {
             versionDrift: null | string;
         };
         PoolQueueSummary: {
-            collection: string;
             /** Format: int32 */
             poolId: number;
             poolName: string;
@@ -2478,7 +2475,6 @@ export interface components {
             pools: components["schemas"]["PoolSummary"][];
         };
         PoolSummary: {
-            collection: string;
             /** Format: int32 */
             poolId: number;
             poolName: string;
@@ -3281,7 +3277,6 @@ export interface operations {
         parameters: {
             query?: {
                 connectionId?: string;
-                collection?: string;
             };
             header?: never;
             path?: never;
@@ -3336,7 +3331,6 @@ export interface operations {
         parameters: {
             query?: {
                 connectionId?: string;
-                collection?: string;
             };
             header?: never;
             path: {
@@ -3393,7 +3387,6 @@ export interface operations {
         parameters: {
             query?: {
                 connectionId?: string;
-                collection?: string;
             };
             header?: never;
             path?: never;
@@ -3564,7 +3557,6 @@ export interface operations {
         parameters: {
             query?: {
                 connectionId?: string;
-                collection?: string;
             };
             header?: never;
             path?: never;
@@ -3619,7 +3611,6 @@ export interface operations {
         parameters: {
             query?: {
                 connectionId?: string;
-                collection?: string;
                 range?: string;
                 poolId?: number;
             };

@@ -17,12 +17,12 @@ function fresh(
   collectorState: Freshness['collectorState'] = 'ok',
   asOf: string | null = minutesAgo(0),
 ): Freshness {
-  return { collection: 'DefaultCollection', asOf, collectorState };
+  // The queue is server-wide (F-081): one freshness entry with no collection.
+  return { collection: null, asOf, collectorState };
 }
 
 function poolQueue(overrides: Partial<PoolQueue> = {}): PoolQueue {
   return {
-    collection: 'DefaultCollection',
     poolId: 1,
     poolName: 'Linux',
     queued: 0,
@@ -68,33 +68,41 @@ function queueBoard(
   waitsBody: WaitsResponse | ((url: URL) => WaitsResponse) = waits(),
   freshness: Freshness[] = [fresh()],
   offlineByPool: Record<number, number> = {},
+  collections = ['DefaultCollection'],
 ) {
   const waitRequests: URL[] = [];
+  const queueRequests: URL[] = [];
+  const poolRequests: URL[] = [];
   server.use(
-    http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
-    http.get('*/api/ops/queue', () => HttpResponse.json({ connectionId, freshness, pools })),
+    http.get('*/api/connections', () =>
+      HttpResponse.json([{ id: connectionId, name: 'Prod ADO', collections }]),
+    ),
+    http.get('*/api/ops/queue', ({ request }) => {
+      queueRequests.push(new URL(request.url));
+      return HttpResponse.json({ connectionId, freshness, pools });
+    }),
     // The agents' pools, for the chips' offline marks.
-    http.get('*/api/ops/pools', () =>
-      HttpResponse.json({
+    http.get('*/api/ops/pools', ({ request }) => {
+      poolRequests.push(new URL(request.url));
+      return HttpResponse.json({
         connectionId,
         freshness,
         pools: pools.map((candidate) =>
           agentPool({
-            collection: candidate.collection,
             poolId: candidate.poolId,
             poolName: candidate.poolName,
             offline: offlineByPool[candidate.poolId] ?? 0,
           }),
         ),
-      }),
-    ),
+      });
+    }),
     http.get('*/api/ops/queue/waits', ({ request }) => {
       const url = new URL(request.url);
       waitRequests.push(url);
       return HttpResponse.json(typeof waitsBody === 'function' ? waitsBody(url) : waitsBody);
     }),
   );
-  return waitRequests;
+  return Object.assign(waitRequests, { queueRequests, poolRequests });
 }
 
 /** The pool card a heading belongs to. */
@@ -157,6 +165,17 @@ describe('queue page', () => {
     await user.click(within(alert).getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('heading', { name: 'Linux' })).toBeInTheDocument();
+  });
+
+  it('says Not collected yet without naming a collection from an old address (F-081)', async () => {
+    queueBoard([], waits({ jobs: 0, slices: slices([null, null]) }), [fresh('never', null)], {}, [
+      'DefaultCollection',
+      'Archive',
+    ]);
+    renderApp('/queue?collection=Archive');
+
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
+    expect(screen.queryByText(/Archive/)).toBeNull();
   });
 
   it('says when the queue has not been collected yet', async () => {
@@ -265,8 +284,8 @@ describe('queue page', () => {
     await waitFor(() => {
       expect(requests.at(-1)?.searchParams.get('poolId')).toBe('2');
     });
-    expect(requests.at(-1)?.searchParams.get('collection')).toBe('DefaultCollection');
-    expect(router.state.location.search).toBe('?pool=DefaultCollection%2F2');
+    expect(requests.at(-1)?.searchParams.has('collection')).toBe(false);
+    expect(router.state.location.search).toBe('?pool=2');
     expect(screen.getByRole('heading', { name: 'Wait time: Windows' })).toBeInTheDocument();
   });
 
@@ -289,12 +308,52 @@ describe('queue page', () => {
 
   it('opens on the pool named in the address', async () => {
     const requests = queueBoard([poolQueue(), poolQueue({ poolId: 2, poolName: 'Windows' })]);
-    renderApp('/queue?pool=DefaultCollection%2F2');
+    renderApp('/queue?pool=2');
 
     expect(await screen.findByRole('radio', { name: /^Windows/ })).toHaveAttribute('aria-checked', 'true');
     await waitFor(() => {
       expect(requests.at(-1)?.searchParams.get('poolId')).toBe('2');
     });
+  });
+
+  it('has no Collection filter and lists each pool once for a two-collection connection (F-081)', async () => {
+    const requests = queueBoard(
+      [poolQueue({ queued: 3 }), poolQueue({ poolId: 2, poolName: 'Windows', queued: 1 })],
+      waits(),
+      [fresh()],
+      {},
+      ['DefaultCollection', 'Archive'],
+    );
+    // An address from before F-081 may still name a collection; the page ignores it.
+    renderApp('/queue?collection=Archive');
+
+    expect(await screen.findByRole('radio', { name: 'All, 4 queued' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Collection' })).toBeNull();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
+      'Linux',
+      'Windows',
+    ]);
+    const linux = card(screen.getByRole('heading', { name: 'Linux' }));
+    expect(linux.queryByText('DefaultCollection')).toBeNull();
+    expect(
+      screen.getByText('Agent pools belong to the server, so they are the same for every collection.'),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(requests.length).toBeGreaterThan(0);
+    });
+    for (const url of [...requests, ...requests.queueRequests, ...requests.poolRequests]) {
+      expect(url.searchParams.has('collection')).toBe(false);
+    }
+  });
+
+  it('treats a link from before F-081, which named the collection, as a pool no longer listed (F-081)', async () => {
+    queueBoard([poolQueue(), poolQueue({ poolId: 2, poolName: 'Windows' })]);
+    renderApp('/queue?pool=DefaultCollection%2F2');
+
+    expect(
+      await screen.findByText('The pool in the link is no longer listed, so all pools are shown.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^All/ })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('says when no jobs were assigned in the range', async () => {

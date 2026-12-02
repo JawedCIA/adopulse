@@ -67,7 +67,7 @@ public sealed class StatusTests
         var status = await StatusAsync(harness, "Refused", "agents");
 
         Assert.Equal("failing", status.State);
-        Assert.Equal("Azure DevOps refused the credentials (401).", status.LastError);
+        Assert.Equal("Could not list agent pools through DefaultCollection: Azure DevOps refused the credentials (401).", status.LastError);
         Assert.Null(status.LastSuccessAt);
     }
 

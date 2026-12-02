@@ -1,6 +1,12 @@
+import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
+
+import { collectionLabel } from '@/features/collector/api';
 
 import type { CollectionFreshness } from './api';
 
@@ -18,8 +24,8 @@ export function StaleBanner({ freshness }: { freshness: CollectionFreshness[] })
   return (
     <div role="status" className="flex flex-col gap-1 rounded-lg border border-warning/50 px-4 py-3 text-sm">
       {stale.map((entry) => (
-        <p key={entry.collection}>
-          {several ? `${entry.collection}: ` : ''}
+        <p key={entry.collection ?? ''}>
+          {several ? `${collectionLabel(entry.collection)}: ` : ''}
           {entry.asOf === null ? 'No data yet.' : `Data as of ${durationSince(entry.asOf)} ago.`}{' '}
           {`Collection is ${entry.collectorState}.`}
         </p>
@@ -57,4 +63,28 @@ export function ErrorPanel({
     </div>
   );
   return plain ? panel : <GlassCard>{panel}</GlassCard>;
+}
+
+/**
+ * Says why the Agents and Queue pages have no Collection filter (F-081): agent pools belong to the server, so
+ * every collection of a connection sees the same pools.
+ */
+export function ServerPoolsNote() {
+  return (
+    <p className="text-sm text-muted-foreground">
+      Agent pools belong to the server, so they are the same for every collection.
+    </p>
+  );
+}
+
+/**
+ * The empty state before the first collection of server-wide data (F-081). Unlike the F-077 `NotCollected`, it never
+ * names a collection from the address: pools are not per collection.
+ */
+export function NotCollectedYet({ icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <EmptyState icon={icon} title="Not collected yet">
+      {children}
+    </EmptyState>
+  );
 }

@@ -31,7 +31,7 @@ public static class TestRoutes
         var target = state.Collections.First(candidate => string.Equals(candidate.Name, collection, StringComparison.OrdinalIgnoreCase));
         var project = (ProjectState)context.Items[ProjectFilter.ItemKey]!;
         var request = context.Request;
-        var scope = new BuildScope($"{request.Scheme}://{request.Host}{request.PathBase}", collection, target, project);
+        var scope = new BuildScope($"{request.Scheme}://{request.Host}{request.PathBase}", collection, target, project, state.Pools);
 
         if (!TryInt(query, "$top", 1, int.MaxValue, out var top) || !TryInt(query, "$skip", 0, int.MaxValue, out var skip))
         {

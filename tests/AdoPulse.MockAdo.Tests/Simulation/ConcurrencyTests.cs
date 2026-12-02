@@ -25,7 +25,7 @@ public sealed class ConcurrencyTests
             {
                 var state = engine.Current;
                 var stepTime = state.StartTime + (state.StepDuration * state.Step);
-                var agents = state.Collections.SelectMany(c => c.Pools).SelectMany(p => p.Agents);
+                var agents = state.Pools.SelectMany(p => p.Agents);
                 if (state.Now != stepTime || (state.Step > 0 && agents.Any(agent => agent.StatusChangedOn != state.Now)))
                 {
                     Interlocked.Increment(ref violations);

@@ -19,6 +19,7 @@ namespace AdoPulse.Api.Tests.Collector;
 [Trait("Category", "Integration")]
 public sealed class CollectorApiTests : IDisposable
 {
+    private static readonly string[] _two = ["DefaultCollection", "Archive"];
     private readonly List<IDisposable> _owned = [];
 
     public void Dispose()
@@ -71,10 +72,41 @@ public sealed class CollectorApiTests : IDisposable
         Assert.All(jobs, job =>
         {
             Assert.Equal("Mock ADO", job.GetProperty("profileName").GetString());
-            Assert.Equal("DefaultCollection", job.GetProperty("collection").GetString());
+            // Agents and queue are server-wide (F-081): their status row has no collection.
+            Assert.Equal(job.GetProperty("job").GetString() is "agents" or "queue" ? null : "DefaultCollection", job.GetProperty("collection").GetString());
             Assert.Equal("never", job.GetProperty("state").GetString());
             Assert.Equal(job.GetProperty("job").GetString() switch { "builds" => 60, "workItems" => 900, "tests" => 300, "pullRequests" => 300, "attachments" => 900, "platform" => 60, "usage" => 900, "environments" => 900, "inventory" => 900, _ => 30 }, job.GetProperty("intervalSeconds").GetInt32());
         });
+    }
+
+    [Fact]
+    public async Task With_two_collections_server_wide_jobs_have_one_row_and_other_jobs_one_per_collection()
+    {
+        var factory = Api("Disabled");
+        using var admin = As(factory, "alice", ConnectionApi.Admins);
+        await ConnectionApi.CreateAsync(admin, new
+        {
+            name = "Mock ADO",
+            kind = "Server",
+            baseUrl = "https://ado.example.local",
+            collections = _two,
+            apiVersion = "7.0",
+            authMode = "Pat",
+            secret = "example-pat-for-tests-only",
+        });
+        using var viewer = As(factory, "victor", ConnectionApi.Viewers);
+
+        var rows = (await StatusAsync(viewer)).EnumerateArray()
+            .Select(job => (Job: job.GetProperty("job").GetString()!, Collection: job.GetProperty("collection").GetString()))
+            .ToList();
+
+        Assert.Equal([("agents", (string?)null)], rows.Where(row => row.Job == "agents"));
+        Assert.Equal([("queue", (string?)null)], rows.Where(row => row.Job == "queue"));
+        foreach (var job in rows.Select(row => row.Job).Distinct().Where(job => job is not "agents" and not "queue"))
+        {
+            Assert.Equal(["Archive", "DefaultCollection"], rows.Where(row => row.Job == job).Select(row => row.Collection).Order());
+        }
+        Assert.Equal(2 + (9 * 2), rows.Count);
     }
 
     [Fact]
@@ -112,6 +144,11 @@ public sealed class CollectorApiTests : IDisposable
         var snapshots = await scope.ServiceProvider.GetRequiredService<AdoPulseDbContext>().AgentSnapshots
             .Where(snapshot => snapshot.ProfileId == profile.Id).CountAsync(TestContext.Current.CancellationToken);
         Assert.True(snapshots >= 2);
+        // The agents job is server-wide (F-081): its runs are recorded once, under all collections.
+        var runCollections = await scope.ServiceProvider.GetRequiredService<AdoPulseDbContext>().CollectorRuns
+            .Where(run => run.ProfileId == profile.Id && run.Job == "agents").Select(run => run.Collection).Distinct()
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal([CollectorRun.AllCollections], runCollections);
     }
 
     [Theory]

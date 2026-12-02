@@ -46,10 +46,9 @@ public sealed class OpsEndpointTests : IDisposable
 
     private static AgentSnapshot Agent(
         Guid profile, DateTimeOffset at, int agentId, string status, bool enabled = true, bool busy = false,
-        int poolId = 1, string pool = "Linux", string collection = "DefaultCollection") => new()
+        int poolId = 1, string pool = "Linux") => new()
         {
             ProfileId = profile,
-            Collection = collection,
             PoolId = poolId,
             PoolName = pool,
             AgentId = agentId,
@@ -93,26 +92,52 @@ public sealed class OpsEndpointTests : IDisposable
         Assert.Equal(1, linux.GetProperty("busy").GetInt32());
         Assert.Equal(1, linux.GetProperty("idle").GetInt32());
         Assert.Equal(1, linux.GetProperty("disabled").GetInt32());
-        Assert.Equal("DefaultCollection", linux.GetProperty("collection").GetString());
+        Assert.False(linux.TryGetProperty("collection", out _));
         var freshness = Assert.Single(result.GetProperty("freshness").EnumerateArray());
+        Assert.Equal(JsonValueKind.Null, freshness.GetProperty("collection").ValueKind);
         Assert.Equal(_latest, freshness.GetProperty("asOf").GetDateTimeOffset());
         Assert.Equal("never", freshness.GetProperty("collectorState").GetString());
     }
 
     [Fact]
-    public async Task The_collection_filter_limits_pools_to_one_collection()
+    public async Task With_two_collections_each_pool_is_listed_once_without_a_collection()
     {
-        var profile = await ProfileAsync("DefaultCollection", "Second");
+        var profile = await ProfileAsync("DefaultCollection", "Archive");
+        await SnapshotsAsync(
+            Agent(profile, _latest, 1, "online", busy: true),
+            Agent(profile, _latest, 2, "online"),
+            Agent(profile, _latest, 3, "offline", poolId: 2, pool: "Windows"));
+
+        var result = await GetAsync($"/api/ops/pools?connectionId={profile}");
+        // A collection parameter is no longer a filter: it is ignored, and the same pools come back.
+        var withCollection = await GetAsync($"/api/ops/pools?connectionId={profile}&collection=Archive");
+
+        foreach (var body in new[] { result, withCollection })
+        {
+            var pools = body.GetProperty("pools").EnumerateArray().ToList();
+            Assert.Equal([(1, "Linux", 2), (2, "Windows", 1)],
+                pools.Select(pool => (pool.GetProperty("poolId").GetInt32(), pool.GetProperty("poolName").GetString(), pool.GetProperty("total").GetInt32())));
+            Assert.All(pools, pool => Assert.False(pool.TryGetProperty("collection", out _)));
+            var freshness = Assert.Single(body.GetProperty("freshness").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, freshness.GetProperty("collection").ValueKind);
+            Assert.Equal(_latest, freshness.GetProperty("asOf").GetDateTimeOffset());
+        }
+    }
+
+    [Fact]
+    public async Task With_two_collections_a_pools_agents_are_listed_once_without_a_collection()
+    {
+        var profile = await ProfileAsync("DefaultCollection", "Archive");
         await SnapshotsAsync(
             Agent(profile, _latest, 1, "online"),
-            Agent(profile, _latest, 2, "online", collection: "Second", pool: "Second pool"));
+            Agent(profile, _latest, 2, "online"),
+            Agent(profile, _latest, 3, "online", poolId: 2, pool: "Windows"));
 
-        var all = await GetAsync($"/api/ops/pools?connectionId={profile}");
-        var second = await GetAsync($"/api/ops/pools?connectionId={profile}&collection=Second");
+        var result = await GetAsync($"/api/ops/pools/1/agents?connectionId={profile}");
 
-        Assert.Equal(2, all.GetProperty("pools").GetArrayLength());
-        Assert.Equal(2, all.GetProperty("freshness").GetArrayLength());
-        Assert.Equal("Second pool", Assert.Single(second.GetProperty("pools").EnumerateArray()).GetProperty("poolName").GetString());
+        Assert.Equal(["agent-01", "agent-02"], result.GetProperty("agents").EnumerateArray().Select(agent => agent.GetProperty("name").GetString()));
+        Assert.False(result.TryGetProperty("collection", out _));
+        Assert.Equal(_latest, result.GetProperty("asOf").GetDateTimeOffset());
     }
 
     [Fact]
@@ -228,28 +253,27 @@ public sealed class OpsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task A_collection_the_connection_does_not_have_is_a_field_error()
+    public async Task A_collection_parameter_is_ignored_by_the_pool_endpoints()
     {
         var profile = await ProfileAsync();
         using var client = Viewer();
 
-        using var response = await client.GetAsync($"/api/ops/pools?connectionId={profile}&collection=Other", TestContext.Current.CancellationToken);
-        var errors = JsonDocument.Parse(await TestApi.BodyAsync(response)).RootElement.GetProperty("errors");
+        using var pools = await client.GetAsync($"/api/ops/pools?connectionId={profile}&collection=Other", TestContext.Current.CancellationToken);
+        using var agents = await client.GetAsync($"/api/ops/pools/1/agents?connectionId={profile}&collection=Other", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.True(errors.TryGetProperty("collection", out _));
+        Assert.Equal(HttpStatusCode.OK, pools.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, agents.StatusCode);
     }
 
     [Fact]
-    public async Task With_several_collections_the_agents_endpoint_needs_one()
+    public async Task With_several_collections_the_agents_endpoint_needs_no_collection()
     {
         var profile = await ProfileAsync("DefaultCollection", "Second");
         using var client = Viewer();
 
         using var response = await client.GetAsync($"/api/ops/pools/1/agents?connectionId={profile}", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.True(JsonDocument.Parse(await TestApi.BodyAsync(response)).RootElement.GetProperty("errors").TryGetProperty("collection", out _));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

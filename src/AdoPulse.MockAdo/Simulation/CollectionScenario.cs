@@ -6,8 +6,6 @@ public sealed record CollectionScenario
 
     public required IReadOnlyList<string> Projects { get; init; }
 
-    public required IReadOnlyList<PoolScenario> Pools { get; init; }
-
     public required int DefinitionsPerProject { get; init; }
 
     public required int BuildsPerHour { get; init; }
@@ -16,8 +14,6 @@ public sealed record CollectionScenario
     public int HistoricalBuilds { get; init; }
 
     public required OutcomeRates Outcomes { get; init; }
-
-    public required double AgentOfflineChancePerHour { get; init; }
 
     public required WorkItemScenario WorkItems { get; init; }
 
@@ -41,7 +37,4 @@ public sealed record CollectionScenario
 
     /// <summary>Projects stuck being created or deleted (F-051). Default none.</summary>
     public IReadOnlyList<PendingProjectScenario> PendingProjects { get; init; } = [];
-
-    /// <summary>Chance per agent per hour of being disabled for a while. Default 0.</summary>
-    public double AgentDisableChancePerHour { get; init; }
 }

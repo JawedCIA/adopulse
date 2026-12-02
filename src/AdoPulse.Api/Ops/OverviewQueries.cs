@@ -36,20 +36,21 @@ public sealed class OverviewQueries(
         ArgumentNullException.ThrowIfNull(profile);
         var now = time.GetUtcNow();
         var statuses = (await collector.GetAsync(cancellationToken))
-            .Where(status => status.ProfileId == profile.Id && collections.Contains(status.Collection))
+            .Where(status => status.ProfileId == profile.Id && (status.Collection is null || collections.Contains(status.Collection)))
             .ToList();
         bool Skipped(string job) => statuses.Any(status => status.Job == job) && statuses.Where(status => status.Job == job).All(status => status.State == "skipped");
         string StageStatus(string job, DateTimeOffset? asOf) => asOf is not null ? Ready : Skipped(job) ? NotAvailable : NotCollected;
 
-        // Agents and the pools the queue job saw (every pool, including those without agents).
-        var pools = await ops.PoolsAsync(profile, collections, cancellationToken);
+        // Agents and the pools the queue job saw (every pool, including those without agents). Pools belong to the
+        // server (F-081), so they are the same whichever collections the page shows.
+        var pools = await ops.PoolsAsync(profile, cancellationToken);
         var agentsAsOf = Oldest(pools.Freshness);
         var agents = new OverviewAgents(StageStatus(AgentsJob.JobName, agentsAsOf), agentsAsOf,
             pools.Pools.Sum(pool => pool.Online), pools.Pools.Sum(pool => pool.Busy), pools.Pools.Sum(pool => pool.Idle), pools.Pools.Sum(pool => pool.Offline));
 
-        var queue = await ops.QueueAsync(profile, collections, cancellationToken);
+        var queue = await ops.QueueAsync(profile, cancellationToken);
         WaitSlices.TryGetRange("1h", out var hour);
-        var waits = await ops.WaitsAsync(profile, collections, hour, null, cancellationToken);
+        var waits = await ops.WaitsAsync(profile, hour, null, cancellationToken);
         var queueAsOf = Oldest(queue.Freshness);
         var queueStage = new OverviewQueueStage(StageStatus(QueueJob.JobName, queueAsOf), queueAsOf, queue.Pools.Sum(pool => pool.Queued), waits.P95Seconds);
 
@@ -97,10 +98,10 @@ public sealed class OverviewQueries(
         var freshness = collections.Select(collection =>
         {
             var times = new[] { pools.Freshness, queue.Freshness }
-                .Select(list => list.FirstOrDefault(entry => entry.Collection == collection)?.AsOf)
+                .Select(list => list.FirstOrDefault(entry => entry.Collection == collection || entry.Collection is null)?.AsOf)
                 .Append(captures.FirstOrDefault(capture => capture.Collection == collection)?.CapturedAt)
                 .ToList();
-            var state = statuses.Where(status => status.Collection == collection && _flowJobs.Contains(status.Job))
+            var state = statuses.Where(status => (status.Collection == collection || status.Collection is null) && _flowJobs.Contains(status.Job))
                 .Select(status => status.State).DefaultIfEmpty("never")
                 .MaxBy(state => Array.IndexOf(_stateOrder, state))!;
             return new CollectionFreshness(collection, times.Any(value => value is null) ? times.Where(value => value is not null).Min() : times.Min(), state);
@@ -126,10 +127,10 @@ public sealed class OverviewQueries(
         var problems = pools.Pools.Where(pool => pool.Idle == 0)
             .Select(pool => $"{pool.PoolName}: 0 of {pool.Total} agents idle")
             .Concat(queue.Pools
-                .Where(entry => !pools.Pools.Any(pool => pool.Collection == entry.Collection && pool.PoolId == entry.PoolId))
+                .Where(entry => !pools.Pools.Any(pool => pool.PoolId == entry.PoolId))
                 .Select(entry => $"{entry.PoolName}: no agents"))
             .ToList();
-        var total = pools.Pools.Count + queue.Pools.Count(entry => !pools.Pools.Any(pool => pool.Collection == entry.Collection && pool.PoolId == entry.PoolId));
+        var total = pools.Pools.Count + queue.Pools.Count(entry => !pools.Pools.Any(pool => pool.PoolId == entry.PoolId));
         var withIdle = pools.Pools.Count(pool => pool.Idle > 0);
         var value = $"{withIdle} of {total} pool{(total == 1 ? "" : "s")} {(withIdle == 1 ? "has" : "have")} an idle agent";
         return problems.Count == 0

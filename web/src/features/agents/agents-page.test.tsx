@@ -10,14 +10,11 @@ import { renderApp } from '@/test/render-app';
 const connectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const otherConnectionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
-type Freshness = { collection: string; asOf: string | null; collectorState: string };
+type Freshness = { collection: string | null; asOf: string | null; collectorState: string };
 
-function fresh(
-  collection = 'DefaultCollection',
-  collectorState = 'ok',
-  asOf: string | null = minutesAgo(0),
-): Freshness {
-  return { collection, asOf, collectorState };
+/** The pools' one freshness entry: server-wide, so no collection (F-081). */
+function fresh(collectorState = 'ok', asOf: string | null = minutesAgo(0)): Freshness {
+  return { collection: null, asOf, collectorState };
 }
 
 /**
@@ -28,17 +25,19 @@ function board(
   pools: ReturnType<typeof pool>[],
   agentsByPool: Record<number, ReturnType<typeof agent>[]> = {},
   freshness: Freshness[] = [fresh()],
+  collections = ['DefaultCollection'],
 ) {
   const agentRequests: string[] = [];
   server.use(
-    http.get('*/api/connections', () => HttpResponse.json([{ id: connectionId, name: 'Prod ADO' }])),
+    http.get('*/api/connections', () =>
+      HttpResponse.json([{ id: connectionId, name: 'Prod ADO', collections }]),
+    ),
     http.get('*/api/ops/pools', () => HttpResponse.json({ connectionId, freshness, pools })),
     http.get('*/api/ops/agents', ({ request }) => {
       agentRequests.push(request.url);
       const agents = pools.flatMap((candidate) =>
         (agentsByPool[candidate.poolId] ?? []).map((item) => ({
           ...item,
-          collection: candidate.collection,
           poolId: candidate.poolId,
           poolName: candidate.poolName,
         })),
@@ -129,7 +128,6 @@ describe('agents page', () => {
               agents: [
                 {
                   ...agent({ name: 'back-again' }),
-                  collection: 'DefaultCollection',
                   poolId: 1,
                   poolName: 'Linux',
                 },
@@ -146,8 +144,16 @@ describe('agents page', () => {
     expect(await screen.findByText('back-again')).toBeInTheDocument();
   });
 
+  it('says Not collected yet without naming a collection from an old address (F-081)', async () => {
+    board([], {}, [fresh('never', null)], ['DefaultCollection', 'Archive']);
+    renderApp('/agents?collection=Archive');
+
+    expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
+    expect(screen.queryByText(/Archive/)).toBeNull();
+  });
+
   it('says when the agents have not been collected yet', async () => {
-    board([], {}, [fresh('DefaultCollection', 'never', null)]);
+    board([], {}, [fresh('never', null)]);
     renderApp('/agents');
 
     expect(await within(screen.getByRole('main')).findByText('Not collected yet')).toBeInTheDocument();
@@ -196,19 +202,41 @@ describe('agents page', () => {
     expect(chip(/^All/)).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('groups the chips by collection when the connection has several', async () => {
-    board(
-      [
-        pool({ collection: 'DefaultCollection', poolName: 'Linux' }),
-        pool({ collection: 'Second', poolId: 7, poolName: 'Mac' }),
-      ],
-      { 1: [agent()] },
-      [fresh('DefaultCollection'), fresh('Second')],
+  it('has no Collection filter or column and lists each pool once for a two-collection connection (F-081)', async () => {
+    const poolRequests: URL[] = [];
+    const agentRequests = board(
+      [pool({ poolId: 1, poolName: 'Linux', total: 1 }), pool({ poolId: 7, poolName: 'Mac', total: 1 })],
+      { 1: [agent({ name: 'linux-agent' })], 7: [agent({ id: 9, name: 'mac-agent' })] },
+      [fresh()],
+      ['DefaultCollection', 'Archive'],
     );
-    renderApp('/agents');
+    const record = ({ request }: { request: Request }) => {
+      if (new URL(request.url).pathname === '/api/ops/pools') {
+        poolRequests.push(new URL(request.url));
+      }
+    };
+    server.events.on('request:start', record);
+    // An address from before F-081 may still name a collection; the page ignores it.
+    renderApp('/agents?collection=Archive');
 
-    expect(await screen.findByRole('group', { name: 'DefaultCollection' })).toHaveTextContent('Linux');
-    expect(screen.getByRole('group', { name: 'Second' })).toHaveTextContent('Mac');
+    await screen.findByText('mac-agent');
+    expect(screen.queryByRole('combobox', { name: 'Collection' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: /Collection/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'DefaultCollection' })).toBeNull();
+    const radios = within(screen.getByRole('radiogroup', { name: 'Pool' })).getAllByRole('radio');
+    expect(radios.map((radio) => radio.getAttribute('aria-label'))).toEqual([
+      'All, 2 agents',
+      'Linux, 1 agent',
+      'Mac, 1 agent',
+    ]);
+    expect(rowNames()).toEqual(['linux-agent', 'mac-agent']);
+    expect(
+      screen.getByText('Agent pools belong to the server, so they are the same for every collection.'),
+    ).toBeInTheDocument();
+    expect(poolRequests.length).toBeGreaterThan(0);
+    expect(poolRequests.every((url) => !url.searchParams.has('collection'))).toBe(true);
+    expect(agentRequests.every((url) => !new URL(url).searchParams.has('collection'))).toBe(true);
+    server.events.removeListener('request:start', record);
   });
 
   it("shows the agents' job, last result, and time offline", async () => {
@@ -287,18 +315,42 @@ describe('agents page', () => {
 
     await screen.findByText('linux-agent');
     await first.user.click(chip(/^Windows/));
-    expect(first.router.state.location.search).toBe('?pool=DefaultCollection%2F2');
+    expect(first.router.state.location.search).toBe('?pool=2');
     first.unmount();
 
-    renderApp('/agents?pool=DefaultCollection%2F2');
+    renderApp('/agents?pool=2');
     expect(await screen.findByRole('radio', { name: /^Windows/ })).toHaveAttribute('aria-checked', 'true');
     expect(await screen.findByText('windows-agent')).toBeInTheDocument();
     expect(screen.queryByText('linux-agent')).not.toBeInTheDocument();
   });
 
+  it('keeps the chosen pool in the address by its id alone (F-081)', async () => {
+    board([pool({ poolId: 1, poolName: 'Linux' }), pool({ poolId: 2, poolName: 'Windows' })], {
+      1: [agent({ name: 'linux-agent' })],
+      2: [agent({ id: 9, name: 'windows-agent' })],
+    });
+    const { user, router } = renderApp('/agents');
+
+    await user.click(await screen.findByRole('radio', { name: /^Windows/ }));
+
+    expect(router.state.location.search).toBe('?pool=2');
+    expect(await screen.findByRole('table', { name: 'Windows agents' })).toBeInTheDocument();
+  });
+
+  it('treats a link from before F-081, which named the collection, as a pool no longer listed (F-081)', async () => {
+    board([pool({ poolId: 1, poolName: 'Linux' })], { 1: [agent({ name: 'linux-agent' })] });
+    renderApp('/agents?pool=DefaultCollection%2F1');
+
+    expect(
+      await screen.findByText('The pool in the link is no longer listed, so all pools are shown.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^All/ })).toHaveAttribute('aria-checked', 'true');
+    expect(await screen.findByText('linux-agent')).toBeInTheDocument();
+  });
+
   it('falls back to all pools with a note when the linked pool is gone', async () => {
     board([pool({ poolId: 1, poolName: 'Linux' })], { 1: [agent({ name: 'linux-agent' })] });
-    renderApp('/agents?pool=DefaultCollection%2F99');
+    renderApp('/agents?pool=99');
 
     expect(
       await screen.findByText('The pool in the link is no longer listed, so all pools are shown.'),
@@ -501,7 +553,7 @@ describe('agents page', () => {
       1: [agent({ id: 1, name: 'a' }), agent({ id: 2, name: 'b' })],
       2: [agent({ id: 3, name: 'c', busy: true })],
     });
-    renderApp('/agents?pool=DefaultCollection%2F1');
+    renderApp('/agents?pool=1');
 
     expect(
       await screen.findByRole('img', {
@@ -531,9 +583,7 @@ describe('agents page', () => {
     ['late', 'Data as of 6 min ago. Collection is late.'],
     ['failing', 'Data as of 6 min ago. Collection is failing.'],
   ])('warns when the collector is %s and keeps showing the last data', async (state, text) => {
-    board([pool()], { 1: [agent({ name: 'still-shown' })] }, [
-      fresh('DefaultCollection', state, minutesAgo(6)),
-    ]);
+    board([pool()], { 1: [agent({ name: 'still-shown' })] }, [fresh(state, minutesAgo(6))]);
     renderApp('/agents');
 
     expect(await screen.findByText(text)).toBeInTheDocument();
@@ -543,9 +593,7 @@ describe('agents page', () => {
   });
 
   it('shows when its data was updated, ticking, and warns while collection is late or failing (F-034)', async () => {
-    board([pool()], { 1: [agent({ name: 'still-shown' })] }, [
-      fresh('DefaultCollection', 'late', minutesAgo(6)),
-    ]);
+    board([pool()], { 1: [agent({ name: 'still-shown' })] }, [fresh('late', minutesAgo(6))]);
     renderApp('/agents');
 
     const note = await waitForNote();
@@ -566,7 +614,7 @@ describe('agents page', () => {
         poolRequests.push(request.url);
         return HttpResponse.json({
           connectionId,
-          freshness: [fresh('DefaultCollection', 'never', null)],
+          freshness: [fresh('never', null)],
           pools: [],
         });
       }),

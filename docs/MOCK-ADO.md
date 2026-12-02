@@ -68,6 +68,8 @@ Collections come from the loaded scenario (since F-012), matched case-insensitiv
   with `includeCapabilities`, `includeAssignedRequest`, `includeLastCompletedRequest`, `agentName`
 - `GET {collection}/_apis/distributedtask/pools/{poolId}/jobrequests` (not documented on Learn for 7.0; implemented by decision in F-012 with no parameters beyond api-version; see Open questions)
 
+Pools are the server's (F-081). Learn: "In Azure DevOps Server, agent pools are scoped to the entire server, so you can share agent machines across projects and collections." The user's Azure DevOps Server 2022 returned the same pools, agents (busy ones included), and job requests through every collection, so the mock does too: every collection's routes return the same pools, agents, and job requests, with the same ids (pool and agent ids are unique across the server); the collection in the route only has to exist. Job requests from every collection's builds share the pools, and each request's `definition`, `owner`, and `scopeId` are its own build's, whichever collection it came from.
+
 F-012 implements these. The pool list honors `poolName` (case-insensitive) and `poolType`; `actionFilter` and `properties` are accepted and ignored. Agents honor `agentName` and the three `include...` flags (only `true` turns one on); `demands` and `propertyFilters` are ignored. Pools, agents, and job requests are not paged. Job requests list the pool's queued, running, and 100 most recent finished jobs, in request-id order. Properties without a value are omitted, never written as null.
 
 Key agent fields: `id`, `name`, `version`, `osDescription`, `enabled`, `status` (`online`, `offline`), `provisioningState`, `createdOn`, `statusChangedOn`, `assignedRequest`, `lastCompletedRequest`. Key job request fields: `requestId`, `queueTime`, `assignTime`, `receiveTime`, `finishTime`, `result`, `planType`, `definition`, `owner`, `reservedAgent`, `poolId`. The spec is authoritative for the full list.
@@ -92,7 +94,7 @@ F-013 implements these. Every build is the build-side view of exactly one agent 
 - Get build returns one build of the project (`propertyFilters` is ignored); an unknown or non-numeric id, or a build of another project, is a 404.
 - The timeline is computed on each request from the build and the current simulated time. One `Stage` holds one `Phase`, which holds one `Job` (its id is the job request's `jobId`, `workerName` the agent), which holds seven `Task` records (Initialize job, Checkout, Restore, Build, Test, Publish artifacts, Finalize Job). The tasks share the job's run time; a running build shows completed tasks, the one in progress, and pending ones; a failed or canceled build stops at one of the four middle tasks (result `failed` with `errorCount` 1 and an error issue, or `canceled`) and the tasks after it are `completed` with result `skipped` and no times; a partially succeeded build has one middle task `succeededWithIssues` with `warningCount` 1 and a warning issue; an abandoned build's running task is `abandoned` at the moment the agent went away. Stage, Phase, and Job carry the build's state and the job's TaskResult. The timeline `id` is the plan id; `.../timeline/{timelineId}` with any other id is a 404. `changeId` and `planId` are accepted and ignored.
 - History: each collection's `historicalBuilds` are generated at load as completed builds with the lowest build ids, arriving at the collection's `buildsPerHour` (across 24 hours when that is 0) and all finished before the simulation starts. They have no job request. They draw from their own random sequence, so adding history never changes the live simulation.
-- Storage: completed builds are kept in an immutable sorted map per collection, so a step that finishes a build costs O(log n); queued and running builds are read from the pools' jobs. Limitation: pools trim finished jobs to the 100 most recent before `BuildStep` runs, so if more than 100 jobs of one pool finished within a single step, the oldest of them would not become builds. That needs more than 100 agents of one pool finishing in the same step; with the shipped scenarios' 5-second steps it is practically impossible, but a long `stepSeconds` with a pool of more than 100 agents could hit it. The large scenario (50,000 historical builds) loads and advances a full week, with builds, within the 60-second budget.
+- Storage: completed builds are kept in an immutable sorted map per collection, so a step that finishes a build costs O(log n); queued and running builds are read from the server pools' jobs that came from the collection (each job request records its collection, F-081). Limitation: pools trim finished jobs to the 100 most recent before `BuildStep` runs, so if more than 100 jobs of one pool finished within a single step, the oldest of them would not become builds. That needs more than 100 agents of one pool finishing in the same step; with the shipped scenarios' 5-second steps it is practically impossible, but a long `stepSeconds` with a pool of more than 100 agents could hit it. The large scenario (50,000 historical builds) loads and advances a full week, with builds, within the 60-second budget.
 
 ### Work items
 
@@ -182,11 +184,11 @@ Outcome           → per scenario rates: succeeded, partiallySucceeded, failed,
 Completed         → finishTime, result, agent.lastCompletedRequest, agent freed
 ```
 
-Agents can go offline mid-job, get disabled, come back, and run different versions. In F-012 (`AgentJobStep`), each step: agents go offline (for 5 to 60 minutes) at `agentOfflineChancePerHour` and are disabled (for 30 to 240 minutes) at `agentDisableChancePerHour`; an agent going offline mid-job ends that job as `abandoned`; a disabled agent finishes its current job but takes no new one. Jobs arrive at `buildsPerHour` (Poisson) across the collection's build definitions, each tied to a pool (every pool gets at least one, the rest weighted by agent count), run for a time within `jobMinutes`, and finish with a result drawn from `outcomes` (`partiallySucceeded` maps to TaskResult `succeededWithIssues`). Queued jobs go first-in first-out to idle, enabled, online agents of their pool.
+Agents can go offline mid-job, get disabled, come back, and run different versions. In F-012 (`AgentJobStep`), each step: agents go offline (for 5 to 60 minutes) at `agentOfflineChancePerHour` and are disabled (for 30 to 240 minutes) at `agentDisableChancePerHour`; an agent going offline mid-job ends that job as `abandoned`; a disabled agent finishes its current job but takes no new one. Jobs arrive at each collection's `buildsPerHour` (Poisson) across its build definitions, each tied to one of the server's pools (a collection's first definitions cover every pool once, the rest are weighted by agent count), run for a time within `jobMinutes`, and finish with a result drawn from `outcomes` (`partiallySucceeded` maps to TaskResult `succeededWithIssues`). Pools are the server's (F-081), so jobs from every collection queue on the same pools: queued jobs, whichever collection they came from, go first-in first-out to idle, enabled, online agents of their pool. A build's `queue` is the server pool its job runs in. Each step handles availability for every agent once, then arrivals collection by collection in scenario order, then each pool's finished and queued jobs, so the same seed gives the same world.
 
 ### Scenarios
 
-JSON files in `src/AdoPulse.MockAdo/Scenarios/`, embedded in the mock and loaded by name only (never by path). They are validated on load: unknown properties, missing fields, negative counts, rates outside 0 to 1, outcome rates that do not sum to 1, duplicate names, and bad latency ranges are all reported together, each with its field path (for example `collections[0].pools[1].agents`). Beyond the example below, these are optional: `stepSeconds` (1 to 3600, default 5), per collection `historicalBuilds` (default 0), `analytics` (default `true`, F-044), `pullRequestsPerHour` (default 3, F-043), `jobMinutes` ([minimum, maximum] from 1 to 1440, default [3, 15]) and `agentDisableChancePerHour` (default 0), per pool `osDescription` (default `Linux`), and `chaos.dropRate` (default 0). Per collection, `workItems.count` is 0 to 500,000, and `workItems.createdPerHour` (default 6) and `workItems.changesPerHour` (default 30) are 0 to 10,000 (F-014).
+JSON files in `src/AdoPulse.MockAdo/Scenarios/`, embedded in the mock and loaded by name only (never by path). They are validated on load: unknown properties, missing fields, negative counts, rates outside 0 to 1, outcome rates that do not sum to 1, duplicate names, and bad latency ranges are all reported together, each with its field path (for example `pools[1].agents`). Pools are the server's (F-081), so `pools` (names unique across the server), `agentOfflineChancePerHour`, and `agentDisableChancePerHour` sit at the top level of a scenario, not in a collection; the same properties inside a collection are rejected as unknown. Beyond the example below, these are optional: `stepSeconds` (1 to 3600, default 5), `agentDisableChancePerHour` (default 0), per collection `historicalBuilds` (default 0), `analytics` (default `true`, F-044), `pullRequestsPerHour` (default 3, F-043), and `jobMinutes` ([minimum, maximum] from 1 to 1440, default [3, 15]), per pool `osDescription` (default `Linux`), and `chaos.dropRate` (default 0). Per collection, `workItems.count` is 0 to 500,000, and `workItems.createdPerHour` (default 6) and `workItems.changesPerHour` (default 30) are 0 to 10,000 (F-014).
 
 A collection may list `pendingProjects` (F-051): projects stuck in `new`, `createPending`, or `deleting`, each with a `name` (not one of its wellFormed projects), a `state`, and `hoursAgo` (0 to 8760), the time since its last update. The default and large scenarios each have one, "Migration Sandbox", queued for creation 3 hours ago. Other routes know only the wellFormed projects.
 
@@ -194,18 +196,18 @@ A collection may list `pendingProjects` (F-051): projects stuck in `new`, `creat
 {
   "name": "default",
   "seed": 42,
+  "pools": [
+    { "name": "Windows", "agents": 12, "versions": ["3.248.0", "3.246.0"] },
+    { "name": "Linux", "agents": 6, "versions": ["3.248.0"] }
+  ],
+  "agentOfflineChancePerHour": 0.02,
   "collections": [
     {
       "name": "DefaultCollection",
       "projects": ["Platform", "Payments", "Portal"],
-      "pools": [
-        { "name": "Windows", "agents": 12, "versions": ["3.248.0", "3.246.0"] },
-        { "name": "Linux", "agents": 6, "versions": ["3.248.0"] }
-      ],
       "definitionsPerProject": 8,
       "buildsPerHour": 40,
       "outcomes": { "succeeded": 0.8, "partiallySucceeded": 0.05, "failed": 0.12, "canceled": 0.03 },
-      "agentOfflineChancePerHour": 0.02,
       "workItems": { "count": 3000, "attachmentRate": 0.1 }
     }
   ],
@@ -213,7 +215,7 @@ A collection may list `pendingProjects` (F-051): projects stuck in `new`, `creat
 }
 ```
 
-Provide at least `default`, `large` (200 agents, 50,000 historical builds), and `chaos` (latency, 429, 503, drops). `multi` (F-077) is `large` plus a second, smaller collection, `Archive` (projects Legacy, Archive Tools, and Reporting; Windows and Linux pools of 16 and 8 agents; a tenth of the history), for everything that differs with several collections, such as each page's Collection filter.
+Provide at least `default`, `large` (200 agents, 50,000 historical builds), and `chaos` (latency, 429, 503, drops). `multi` (F-077) is `large` plus a second, smaller collection, `Archive` (projects Legacy, Archive Tools, and Reporting; a tenth of the history), for everything that differs with several collections, such as each page's Collection filter. Its server has five pools that both collections share (F-081): Windows (120 agents), Linux (60), and macOS (20), plus Archive Windows (16) and Archive Linux (8), which were the Archive collection's own pools before pools became the server's; 224 agents in all, counted once.
 
 ### Control endpoints (mock only)
 
@@ -224,7 +226,7 @@ Under `/_mock/`, protected by a mock admin key header, never present in the real
 - `POST /_mock/scenario` switch scenario
 - `GET  /_mock/state` summary for debugging
 
-All four need the `X-Mock-Admin-Key` header and return the state summary. `seconds` must be a whole number from 1 to 604800 (one week). `/_mock/scenario` takes `{ "name": "chaos" }` and accepts only the shipped scenario names.
+All four need the `X-Mock-Admin-Key` header and return the state summary: the scenario, seed, times, and step; `server` with the server's `pools`, `agents`, and `agentsOnline`, counted once (F-081); and `collections` with each collection's `name` and `projects`. `seconds` must be a whole number from 1 to 604800 (one week). `/_mock/scenario` takes `{ "name": "chaos" }` and accepts only the shipped scenario names.
 
 ### Failure injection
 
@@ -265,7 +267,7 @@ Error bodies (F-010). Every case below returns the documented field set, `$id` `
 - Unexpected server error: body shape for a 500 (placeholder: 500, `PlaceholderUnexpectedError`, generic message).
 - 401 responses: real body (the mock sends none) and the full `WWW-Authenticate` list. ADO Server typically offers Negotiate, NTLM, and Basic; the mock offers only `Basic realm="AdoPulse.MockAdo"`.
 - Check order: the mock checks authentication, then the collection, then the route, then the api-version. Confirm which error wins when several apply, for example an unknown route without api-version.
-- Agent pools: Learn describes TaskAgentPool as "a collection-level grouping of agents", which matches the mock's per-collection pools. Confirm on a real server that pool ids are unique across collections, as the mock assumes.
+- Agent pools (answered, F-081): Learn's TaskAgentPool definition says "a collection-level grouping of agents", but Learn's agent pool documentation says "In Azure DevOps Server, agent pools are scoped to the entire server, so you can share agent machines across projects and collections." On 2026-12-02 the user ran a read-only check against two collections of their Azure DevOps Server 2022: both returned the same pools, agents (busy ones included), and job requests. The mock therefore serves server-wide pools with ids unique across the server, the same through every collection. Which pools an account sees depends on its pool permissions; the mock has no pool permissions and shows every pool to every PAT.
 
 Endpoints and values (F-012):
 

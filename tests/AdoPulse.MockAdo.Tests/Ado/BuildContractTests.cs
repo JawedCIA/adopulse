@@ -36,8 +36,8 @@ public sealed class BuildContractTests : AdoApiTestBase
             var collection = scenario["collections"]![0]!;
             collection["buildsPerHour"] = 120;
             collection["historicalBuilds"] = 300;
-            collection["pools"]![0]!["agents"] = 2;
-            collection["pools"]![1]!["agents"] = 2;
+            scenario["pools"]![0]!["agents"] = 2;
+            scenario["pools"]![1]!["agents"] = 2;
         });
         Engine.Advance(TimeSpan.FromHours(2));
 

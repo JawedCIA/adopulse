@@ -52,10 +52,9 @@ public sealed class TimelineEndpointTests : IDisposable
     /// <summary>The minute <paramref name="minutesAgo"/> before now's minute, plus <paramref name="seconds"/>.</summary>
     private static DateTimeOffset At(int minutesAgo, int seconds = 10) => new DateTimeOffset(2026, 11, 24, 12, 0, 0, TimeSpan.Zero).AddMinutes(-minutesAgo).AddSeconds(seconds);
 
-    private AgentSnapshot Agent(Guid profile, DateTimeOffset at, string status, bool busy, string collection = "DefaultCollection") => new()
+    private AgentSnapshot Agent(Guid profile, DateTimeOffset at, string status, bool busy) => new()
     {
         ProfileId = profile,
-        Collection = collection,
         PoolId = 1,
         PoolName = "Linux",
         AgentId = ++_next,
@@ -67,10 +66,9 @@ public sealed class TimelineEndpointTests : IDisposable
         CapturedAt = at,
     };
 
-    private static QueueSnapshot Queue(Guid profile, DateTimeOffset at, int queued, int pool = 1, string collection = "DefaultCollection") => new()
+    private static QueueSnapshot Queue(Guid profile, DateTimeOffset at, int queued, int pool = 1) => new()
     {
         ProfileId = profile,
-        Collection = collection,
         PoolId = pool,
         PoolName = $"Pool {pool}",
         Queued = queued,
@@ -101,7 +99,6 @@ public sealed class TimelineEndpointTests : IDisposable
     private JobWait Wait(Guid profile, DateTimeOffset assigned, double seconds) => new()
     {
         ProfileId = profile,
-        Collection = "DefaultCollection",
         PoolId = 1,
         RequestId = ++_next,
         QueuedAt = assigned.AddSeconds(-seconds),
@@ -188,20 +185,21 @@ public sealed class TimelineEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Collections_add_up_and_the_collection_filter_keeps_to_one()
+    public async Task Running_adds_up_over_collections_while_agents_and_the_queue_count_once_whatever_the_filter()
     {
         var profile = await ProfileAsync(_two);
+        // Agents and the queue are stored once per connection (F-081); builds captures once per collection.
         await StoreAsync(
-            Agent(profile, At(2), "online", busy: true), Agent(profile, At(2), "online", busy: true, collection: "Archive"),
+            Agent(profile, At(2), "online", busy: true), Agent(profile, At(2), "online", busy: true),
             Capture(profile, At(2), 2), Capture(profile, At(2), 5, "Archive"),
-            Queue(profile, At(2), 1), Queue(profile, At(2), 3, collection: "Archive"));
+            Queue(profile, At(2), 1), Queue(profile, At(2), 3, pool: 2));
         using var viewer = Viewer();
 
         var all = Point(await GetAsync(viewer, $"/api/ops/overview/timeline?connectionId={profile}&minutes=15"), 2);
         var archive = Point(await GetAsync(viewer, $"/api/ops/overview/timeline?connectionId={profile}&collection=Archive&minutes=15"), 2);
 
         Assert.Equal(((int?)2, (int?)7, (int?)4), (Number(all, "busy"), Number(all, "running"), Number(all, "queued")));
-        Assert.Equal(((int?)1, (int?)5, (int?)3), (Number(archive, "busy"), Number(archive, "running"), Number(archive, "queued")));
+        Assert.Equal(((int?)2, (int?)5, (int?)4), (Number(archive, "busy"), Number(archive, "running"), Number(archive, "queued")));
     }
 
     [Theory]

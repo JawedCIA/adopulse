@@ -5,7 +5,8 @@ namespace AdoPulse.Collector.Jobs;
 
 /// <summary>
 /// Agents in every pool, with whether each is busy: one AgentSnapshot per agent per run, for the
-/// agents board (F-030) and its trends.
+/// agents board (F-030) and its trends. Pools belong to the server (F-081): the job runs once per connection,
+/// lists pools through every collection, and reads each pool's agents once (<see cref="ServerPools"/>).
 /// </summary>
 public sealed class AgentsJob(IOptions<CollectorOptions> options) : ICollectorJob
 {
@@ -15,20 +16,23 @@ public sealed class AgentsJob(IOptions<CollectorOptions> options) : ICollectorJo
 
     public JobSettings Settings => options.Value.Jobs.Agents;
 
+    public bool ServerWide => true;
+
     public string? SkipReason(ConnectionProfile profile) => DistributedTaskAccess.SkipReason(profile);
 
     public async Task<int> RunAsync(CollectorJobContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
         var count = 0;
-        foreach (var pool in await context.Client.GetPoolsAsync(context.Collection, cancellationToken))
+        foreach (var serverPool in await ServerPools.ListAsync(context, cancellationToken))
         {
-            foreach (var agent in await context.Client.GetAgentsAsync(context.Collection, pool.Id, cancellationToken))
+            var pool = serverPool.Pool;
+            var agents = await ServerPools.ReadAsync(serverPool, collection => context.Client.GetAgentsAsync(collection, pool.Id, cancellationToken));
+            foreach (var agent in agents.DistinctBy(agent => agent.Id))
             {
                 context.Db.AgentSnapshots.Add(new AgentSnapshot
                 {
                     ProfileId = context.Profile.Id,
-                    Collection = context.Collection,
                     PoolId = pool.Id,
                     PoolName = pool.Name ?? $"Pool {pool.Id}",
                     AgentId = agent.Id,

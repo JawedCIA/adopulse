@@ -25,14 +25,14 @@ public sealed class BuildsTests : AdoApiTestBase
             var collection = scenario["collections"]![0]!;
             collection["buildsPerHour"] = 120;
             collection["historicalBuilds"] = 200;
-            collection["pools"]![0]!["agents"] = agents;
-            collection["pools"]![1]!["agents"] = agents;
+            scenario["pools"]![0]!["agents"] = agents;
+            scenario["pools"]![1]!["agents"] = agents;
         });
         Engine.Advance(TimeSpan.FromHours(3));
     }
 
     private List<BuildState> ProjectBuilds() =>
-        [.. BuildCatalog.All(Engine.Current.Collections[0]).Where(build => build.ProjectId == Platform.Id)];
+        [.. BuildCatalog.All(Engine.Current.Collections[0], Engine.Current.Pools).Where(build => build.ProjectId == Platform.Id)];
 
     /// <summary>Follows continuation tokens from <paramref name="token"/> (or the first page) to the last page.</summary>
     private async Task<List<JsonElement>> AllPagesAsync(string url, string? token = null)
@@ -73,7 +73,7 @@ public sealed class BuildsTests : AdoApiTestBase
         Assert.All(definitions.Zip(expected), pair =>
         {
             var (json, definition) = pair;
-            var pool = collection.Pools.Single(candidate => candidate.Id == definition.PoolId);
+            var pool = Engine.Current.Pools.Single(candidate => candidate.Id == definition.PoolId);
             Assert.Equal(pool.Id, json.GetProperty("queue").GetProperty("pool").GetProperty("id").GetInt32());
             Assert.Equal(pool.Name, json.GetProperty("queue").GetProperty("name").GetString());
             Assert.Equal(Platform.Id, json.GetProperty("project").GetProperty("id").GetGuid());
@@ -104,7 +104,7 @@ public sealed class BuildsTests : AdoApiTestBase
     {
         LoadBusyWorld();
         var requests = new Dictionary<int, JsonElement>();
-        foreach (var pool in Engine.Current.Collections[0].Pools)
+        foreach (var pool in Engine.Current.Pools)
         {
             foreach (var request in Values(await GetJsonAsync($"{Collection}/distributedtask/pools/{pool.Id}/jobrequests")))
             {
@@ -318,7 +318,7 @@ public sealed class BuildsTests : AdoApiTestBase
     public async Task Unknown_non_numeric_or_other_project_build_returns_ado_404()
     {
         LoadBusyWorld();
-        var other = BuildCatalog.All(Engine.Current.Collections[0]).First(build => build.ProjectId != Platform.Id);
+        var other = BuildCatalog.All(Engine.Current.Collections[0], Engine.Current.Pools).First(build => build.ProjectId != Platform.Id);
 
         using var unknown = await GetAsync($"{Builds}/999999");
         using var text = await GetAsync($"{Builds}/abc");

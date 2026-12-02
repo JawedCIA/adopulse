@@ -47,7 +47,8 @@ async function invalidatedBy(job: string): Promise<Page[]> {
 
   await invalidateForChange(client, {
     connectionId: id,
-    collection: 'DefaultCollection',
+    // Agents and queue run once for the whole connection and name no collection (F-081).
+    collection: job === 'agents' || job === 'queue' ? null : 'DefaultCollection',
     job,
     finishedAt: '2026-11-24T09:00:00Z',
   });

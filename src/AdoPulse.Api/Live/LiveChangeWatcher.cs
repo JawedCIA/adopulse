@@ -66,7 +66,7 @@ public sealed partial class LiveChangeWatcher : BackgroundService
         foreach (var run in runs.Where(run => !_sent.ContainsKey(run.Id)))
         {
             await _hub.Clients.Group(LiveHub.GroupName(run.ProfileId))
-                .SendAsync(LiveHub.DataChanged, new LiveChange(run.ProfileId, run.Collection, run.Job, run.FinishedAt), cancellationToken);
+                .SendAsync(LiveHub.DataChanged, new LiveChange(run.ProfileId, run.Collection == CollectorRun.AllCollections ? null : run.Collection, run.Job, run.FinishedAt), cancellationToken);
             _sent[run.Id] = run.FinishedAt;
             sent++;
             if (run.FinishedAt > _newestFinish)

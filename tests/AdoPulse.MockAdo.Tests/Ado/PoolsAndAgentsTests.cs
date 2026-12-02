@@ -63,7 +63,7 @@ public sealed class PoolsAndAgentsTests : AdoApiTestBase
     {
         LoadScenario(s => s["collections"]![0]!["buildsPerHour"] = 600);
         Engine.Advance(TimeSpan.FromMinutes(30));
-        var pool = Engine.Current.Collections[0].Pools[0];
+        var pool = Engine.Current.Pools[0];
 
         var plain = Values(await GetJsonAsync($"{Pools}/{pool.Id}/agents"));
         var detailed = Values(await GetJsonAsync($"{Pools}/{pool.Id}/agents?includeAssignedRequest=true&includeLastCompletedRequest=true"));
@@ -99,7 +99,7 @@ public sealed class PoolsAndAgentsTests : AdoApiTestBase
         LoadScenario(s =>
         {
             s["collections"]![0]!["buildsPerHour"] = 600;
-            s["collections"]![0]!["pools"] = JsonNode.Parse("""[{ "name": "Solo", "agents": 1, "versions": ["3.248.0"] }]""");
+            s["pools"] = JsonNode.Parse("""[{ "name": "Solo", "agents": 1, "versions": ["3.248.0"] }]""");
         });
         Engine.Advance(TimeSpan.FromMinutes(40));
         var pool = Pool("Solo");
@@ -134,9 +134,9 @@ public sealed class PoolsAndAgentsTests : AdoApiTestBase
     [Fact]
     public async Task Agent_state_changes_show_through_the_api()
     {
-        LoadScenario(s => s["collections"]![0]!["agentOfflineChancePerHour"] = 1);
+        LoadScenario(s => s["agentOfflineChancePerHour"] = 1);
         Engine.Advance(TimeSpan.FromHours(2));
-        var offline = Engine.Current.Collections[0].Pools.SelectMany(p => p.Agents.Select(a => (Pool: p, Agent: a)))
+        var offline = Engine.Current.Pools.SelectMany(p => p.Agents.Select(a => (Pool: p, Agent: a)))
             .First(pair => pair.Agent.Status == AgentStatus.Offline);
 
         var agents = Values(await GetJsonAsync($"{Pools}/{offline.Pool.Id}/agents"));

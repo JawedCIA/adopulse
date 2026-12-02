@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace AdoPulse.MockAdo.Simulation;
 
-/// <summary>Parses and validates scenario JSON. Errors name the field path, for example <c>collections[0].pools[1].agents</c>.</summary>
+/// <summary>Parses and validates scenario JSON. Errors name the field path, for example <c>pools[1].agents</c>.</summary>
 public static class ScenarioLoader
 {
     private const double RateTolerance = 1e-6;
@@ -64,6 +64,17 @@ public static class ScenarioLoader
                 ValidateCollection(errors, $"collections[{i}]", scenario.Collections[i]);
             }
         }
+        // F-081: pools are the server's, so they sit at the top level and their names are unique server-wide.
+        if (NotEmpty(errors, "pools", scenario.Pools))
+        {
+            Unique(errors, "pools", scenario.Pools.Select(pool => pool?.Name));
+            for (var i = 0; i < scenario.Pools.Count; i++)
+            {
+                ValidatePool(errors, $"pools[{i}]", scenario.Pools[i]);
+            }
+        }
+        Rate(errors, "agentOfflineChancePerHour", scenario.AgentOfflineChancePerHour);
+        Rate(errors, "agentDisableChancePerHour", scenario.AgentDisableChancePerHour);
         ValidateChaos(errors, "chaos", scenario.Chaos);
         return errors;
     }
@@ -108,19 +119,9 @@ public static class ScenarioLoader
                 errors.Add($"{at}.hoursAgo: must be between 0 and 8760");
             }
         }
-        if (NotEmpty(errors, $"{path}.pools", collection.Pools))
-        {
-            Unique(errors, $"{path}.pools", collection.Pools.Select(pool => pool?.Name));
-            for (var i = 0; i < collection.Pools.Count; i++)
-            {
-                ValidatePool(errors, $"{path}.pools[{i}]", collection.Pools[i]);
-            }
-        }
         AtLeastZero(errors, $"{path}.definitionsPerProject", collection.DefinitionsPerProject);
         AtLeastZero(errors, $"{path}.buildsPerHour", collection.BuildsPerHour);
         AtLeastZero(errors, $"{path}.historicalBuilds", collection.HistoricalBuilds);
-        Rate(errors, $"{path}.agentOfflineChancePerHour", collection.AgentOfflineChancePerHour);
-        Rate(errors, $"{path}.agentDisableChancePerHour", collection.AgentDisableChancePerHour);
         if (collection.PullRequestsPerHour is < 0 or > MaxPullRequestsPerHour || double.IsNaN(collection.PullRequestsPerHour))
         {
             errors.Add($"{path}.pullRequestsPerHour: must be between 0 and {MaxPullRequestsPerHour.ToString(CultureInfo.InvariantCulture)}");

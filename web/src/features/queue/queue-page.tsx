@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
-import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
 import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
@@ -11,7 +10,13 @@ import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { usePools } from '@/features/ops/api';
-import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
+import {
+  ErrorPanel,
+  Loading,
+  NotCollectedYet,
+  ServerPoolsNote,
+  StaleBanner,
+} from '@/features/ops/board-states';
 import { FreshnessNote } from '@/features/ops/freshness';
 import { poolKey, usePoolChoice } from '@/features/ops/pool-choice';
 import { PoolChips } from '@/features/ops/pool-chips';
@@ -54,12 +59,11 @@ const sliceText: Record<number, string> = {
 export function QueuePage() {
   const user = useCurrentUser();
   const { connections, current } = useSelectedConnection();
-  const collectionFilter = useCollectionFilter();
-  const queue = useQueue(current?.id, collectionFilter.collection);
+  const queue = useQueue(current?.id);
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title={title} summary={summary} actions={<CollectionFilter filter={collectionFilter} />} />
+      <PageHeader title={title} summary={summary} />
       {render()}
     </div>
   );
@@ -101,11 +105,9 @@ export function QueuePage() {
 
 function Board({ connectionId, data }: { connectionId: string; data: QueueResponse }) {
   const neverCollected = data.freshness.every((freshness) => freshness.asOf === null);
-  const several = data.freshness.length > 1;
   const { selected, pool, missing, choose } = usePoolChoice(data.pools);
   // Offline agents per pool, for the chips' warning marks; shared with the Agents page's query.
-  const { collection } = useCollectionFilter();
-  const agentPools = usePools(connectionId, collection || undefined);
+  const agentPools = usePools(connectionId);
   const offline = new Map(
     (agentPools.data?.pools ?? []).map((candidate) => [poolKey(candidate), candidate.offline]),
   );
@@ -113,15 +115,16 @@ function Board({ connectionId, data }: { connectionId: string; data: QueueRespon
   return (
     <div className="flex flex-col gap-6">
       <FreshnessNote freshness={data.freshness} />
+      <ServerPoolsNote />
       <StaleBanner freshness={data.freshness} />
       {data.pools.length === 0 ? (
         neverCollected ? (
-          <NotCollected icon={ListOrdered}>
+          <NotCollectedYet icon={ListOrdered}>
             <p>
               The collector reads this connection&apos;s queue every 30 seconds. It appears here after its
               first run.
             </p>
-          </NotCollected>
+          </NotCollectedYet>
         ) : (
           <EmptyState icon={ListOrdered} title="No agent pools">
             <p>This connection has no agent pools.</p>
@@ -133,7 +136,6 @@ function Board({ connectionId, data }: { connectionId: string; data: QueueRespon
             pools={data.pools.map((candidate) => {
               const down = offline.get(poolKey(candidate)) ?? 0;
               return {
-                collection: candidate.collection,
                 poolId: candidate.poolId,
                 poolName: candidate.poolName,
                 count: candidate.queued,
@@ -158,7 +160,7 @@ function Board({ connectionId, data }: { connectionId: string; data: QueueRespon
             <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data.pools.map((pool) => (
                 <li key={poolKey(pool)}>
-                  <PoolCard pool={pool} showCollection={several} />
+                  <PoolCard pool={pool} />
                 </li>
               ))}
             </ul>
@@ -170,14 +172,11 @@ function Board({ connectionId, data }: { connectionId: string; data: QueueRespon
   );
 }
 
-function PoolCard({ pool, showCollection }: { pool: PoolQueue; showCollection: boolean }) {
+function PoolCard({ pool }: { pool: PoolQueue }) {
   return (
     <GlassCard className="h-full">
       <article className="flex flex-col gap-3 p-5">
-        <div>
-          <h3 className="font-semibold">{pool.poolName}</h3>
-          {showCollection ? <p className="text-xs text-muted-foreground">{pool.collection}</p> : null}
-        </div>
+        <h3 className="font-semibold">{pool.poolName}</h3>
         <dl className="grid grid-cols-3 gap-2 text-sm">
           <div className="flex flex-col">
             <dt className="text-muted-foreground">Queued</dt>
@@ -202,7 +201,7 @@ function PoolCard({ pool, showCollection }: { pool: PoolQueue; showCollection: b
 function Waits({ connectionId, pool }: { connectionId: string; pool: PoolQueue | undefined }) {
   const [range, setRange] = useState<WaitRange>('24h');
   const [asTable, setAsTable] = useState(false);
-  const waits = useQueueWaits(connectionId, range, pool, useCollectionFilter().collection);
+  const waits = useQueueWaits(connectionId, range, pool);
 
   return (
     <GlassCard>

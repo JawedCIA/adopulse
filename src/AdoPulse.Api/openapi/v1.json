@@ -734,19 +734,12 @@
         "tags": [
           "Ops"
         ],
-        "summary": "Agent counts per pool from the latest snapshot, with freshness per collection.",
+        "summary": "Agent counts per pool from the latest snapshot, each pool once per connection, with its freshness.",
         "description": "Requires the Viewer role.",
         "operationId": "GetPools",
         "parameters": [
           {
             "name": "connectionId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "collection",
             "in": "query",
             "schema": {
               "type": "string"
@@ -817,13 +810,6 @@
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "name": "collection",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -871,19 +857,12 @@
         "tags": [
           "Ops"
         ],
-        "summary": "Every agent of the latest snapshot with its pool, sorted by pool and agent name, with freshness per collection.",
+        "summary": "Every agent of the latest snapshot with its pool, sorted by pool and agent name, each once per connection.",
         "description": "Requires the Viewer role.",
         "operationId": "GetAllAgents",
         "parameters": [
           {
             "name": "connectionId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "collection",
             "in": "query",
             "schema": {
               "type": "string"
@@ -1105,19 +1084,12 @@
         "tags": [
           "Ops"
         ],
-        "summary": "Jobs queued and running per pool from the latest queue snapshot, with freshness per collection.",
+        "summary": "Jobs queued and running per pool from the latest queue snapshot, each pool once per connection.",
         "description": "Requires the Viewer role.",
         "operationId": "GetQueue",
         "parameters": [
           {
             "name": "connectionId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "collection",
             "in": "query",
             "schema": {
               "type": "string"
@@ -1175,13 +1147,6 @@
         "parameters": [
           {
             "name": "connectionId",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "collection",
             "in": "query",
             "schema": {
               "type": "string"
@@ -3534,7 +3499,6 @@
       "AgentsResponse": {
         "required": [
           "connectionId",
-          "collection",
           "poolId",
           "asOf",
           "baselineVersion",
@@ -3545,9 +3509,6 @@
           "connectionId": {
             "type": "string",
             "format": "uuid"
-          },
-          "collection": {
-            "type": "string"
           },
           "poolId": {
             "type": "integer",
@@ -4329,7 +4290,10 @@
         "type": "object",
         "properties": {
           "collection": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "asOf": {
             "type": [
@@ -4370,7 +4334,10 @@
             "type": "string"
           },
           "collection": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "job": {
             "type": "string"
@@ -6802,7 +6769,6 @@
       },
       "PooledAgentSummary": {
         "required": [
-          "collection",
           "poolId",
           "poolName",
           "id",
@@ -6822,9 +6788,6 @@
         ],
         "type": "object",
         "properties": {
-          "collection": {
-            "type": "string"
-          },
           "poolId": {
             "type": "integer",
             "format": "int32"
@@ -6904,7 +6867,6 @@
       },
       "PoolQueueSummary": {
         "required": [
-          "collection",
           "poolId",
           "poolName",
           "queued",
@@ -6914,9 +6876,6 @@
         ],
         "type": "object",
         "properties": {
-          "collection": {
-            "type": "string"
-          },
           "poolId": {
             "type": "integer",
             "format": "int32"
@@ -6976,7 +6935,6 @@
       },
       "PoolSummary": {
         "required": [
-          "collection",
           "poolId",
           "poolName",
           "total",
@@ -6990,9 +6948,6 @@
         ],
         "type": "object",
         "properties": {
-          "collection": {
-            "type": "string"
-          },
           "poolId": {
             "type": "integer",
             "format": "int32"

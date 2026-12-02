@@ -5,14 +5,18 @@ using AdoPulse.MockAdo.Simulation;
 
 namespace AdoPulse.MockAdo.Routes;
 
-/// <summary>Agent pools, agents, and job requests (distributedtask area, api-version 7.0).</summary>
+/// <summary>
+/// Agent pools, agents, and job requests (distributedtask area, api-version 7.0). On Azure DevOps Server, pools are
+/// scoped to the whole server, so every collection's routes return the same pools, agents, and job requests (F-081);
+/// the collection in the route only has to exist (the collection filter answers 404 otherwise).
+/// </summary>
 public static class DistributedTaskRoutes
 {
     public static RouteGroupBuilder MapDistributedTaskRoutes(this RouteGroupBuilder collectionApis)
     {
         ArgumentNullException.ThrowIfNull(collectionApis);
 
-        collectionApis.MapGet("/distributedtask/pools", (string collection, HttpRequest request, SimulationEngine engine) =>
+        collectionApis.MapGet("/distributedtask/pools", (HttpRequest request, SimulationEngine engine) =>
         {
             var poolType = Query(request, "poolType");
             if (poolType is not null && !poolType.Equals("automation", StringComparison.OrdinalIgnoreCase)
@@ -25,7 +29,7 @@ public static class DistributedTaskRoutes
             // All simulated pools are automation pools; actionFilter and properties are accepted and ignored.
             var pools = poolType?.Equals("deployment", StringComparison.OrdinalIgnoreCase) == true
                 ? []
-                : Collection(engine, collection).Pools
+                : engine.Current.Pools
                     .Where(pool => poolName is null || string.Equals(pool.Name, poolName, StringComparison.OrdinalIgnoreCase))
                     .Select(AdoMapper.Pool)
                     .ToList();
@@ -33,9 +37,9 @@ public static class DistributedTaskRoutes
         });
 
         collectionApis.MapGet("/distributedtask/pools/{poolId}/agents",
-            (string collection, string poolId, HttpRequest request, SimulationEngine engine) =>
+            (string poolId, HttpRequest request, SimulationEngine engine) =>
             {
-                if (FindPool(engine, collection, poolId) is not { } pool)
+                if (FindPool(engine, poolId) is not { } pool)
                 {
                     return AdoErrors.PoolNotFound(poolId);
                 }
@@ -53,9 +57,9 @@ public static class DistributedTaskRoutes
 
         // Not documented on Microsoft Learn for 7.0 (open question); only api-version is supported.
         collectionApis.MapGet("/distributedtask/pools/{poolId}/jobrequests",
-            (string collection, string poolId, SimulationEngine engine) =>
+            (string poolId, SimulationEngine engine) =>
             {
-                if (FindPool(engine, collection, poolId) is not { } pool)
+                if (FindPool(engine, poolId) is not { } pool)
                 {
                     return AdoErrors.PoolNotFound(poolId);
                 }
@@ -70,9 +74,9 @@ public static class DistributedTaskRoutes
     internal static CollectionState Collection(SimulationEngine engine, string name) =>
         engine.Current.Collections.First(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase));
 
-    private static PoolState? FindPool(SimulationEngine engine, string collection, string poolId) =>
+    private static PoolState? FindPool(SimulationEngine engine, string poolId) =>
         int.TryParse(poolId, NumberStyles.None, CultureInfo.InvariantCulture, out var id)
-            ? Collection(engine, collection).Pools.FirstOrDefault(pool => pool.Id == id)
+            ? engine.Current.Pools.FirstOrDefault(pool => pool.Id == id)
             : null;
 
     private static string? Query(HttpRequest request, string name) =>

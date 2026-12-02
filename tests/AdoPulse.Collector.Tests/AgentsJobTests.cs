@@ -65,6 +65,7 @@ public sealed class AgentsJobTests : IAsyncLifetime
         var run = Assert.Single(await harness.RunsAsync());
 
         Assert.Equal(CollectorRun.Succeeded, run.Outcome);
+        Assert.Equal(CollectorRun.AllCollections, run.Collection);
         Assert.Equal(18, run.ItemCount);
         Assert.Equal(18, snapshots.Count);
         Assert.Equal(12, snapshots.Count(snapshot => snapshot.PoolName == "Windows"));
@@ -72,7 +73,6 @@ public sealed class AgentsJobTests : IAsyncLifetime
         Assert.All(snapshots, snapshot =>
         {
             Assert.Equal(profile.Id, snapshot.ProfileId);
-            Assert.Equal("DefaultCollection", snapshot.Collection);
             Assert.Contains(snapshot.Status, _statuses);
             Assert.False(string.IsNullOrEmpty(snapshot.AgentName));
             Assert.False(string.IsNullOrEmpty(snapshot.Version));

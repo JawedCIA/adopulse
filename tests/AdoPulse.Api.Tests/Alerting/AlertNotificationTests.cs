@@ -98,7 +98,6 @@ public sealed class AlertNotificationTests : IDisposable
             db.AgentSnapshots.Add(new AgentSnapshot
             {
                 ProfileId = profile,
-                Collection = "DefaultCollection",
                 PoolId = pool.Id,
                 PoolName = pool.Name,
                 AgentId = ++_next,

@@ -2,31 +2,33 @@
   "name": "large",
   "seed": 7,
   "stepSeconds": 5,
+  "pools": [
+    {
+      "name": "Windows",
+      "agents": 120,
+      "versions": ["3.248.0", "3.246.0", "3.240.1"],
+      "osDescription": "Microsoft Windows 10.0.20348"
+    },
+    {
+      "name": "Linux",
+      "agents": 60,
+      "versions": ["3.248.0", "3.246.0"],
+      "osDescription": "Linux 6.8.0-1017-azure"
+    },
+    {
+      "name": "macOS",
+      "agents": 20,
+      "versions": ["3.248.0"],
+      "osDescription": "Darwin 23.6.0"
+    }
+  ],
+  "agentOfflineChancePerHour": 0.03,
+  "agentDisableChancePerHour": 0.005,
   "collections": [
     {
       "name": "DefaultCollection",
       "projects": ["Platform", "Payments", "Portal", "Mobile", "Data", "Identity", "Search", "Billing", "Support", "Tooling"],
       "pendingProjects": [{ "name": "Migration Sandbox", "state": "createPending", "hoursAgo": 3 }],
-      "pools": [
-        {
-          "name": "Windows",
-          "agents": 120,
-          "versions": ["3.248.0", "3.246.0", "3.240.1"],
-          "osDescription": "Microsoft Windows 10.0.20348"
-        },
-        {
-          "name": "Linux",
-          "agents": 60,
-          "versions": ["3.248.0", "3.246.0"],
-          "osDescription": "Linux 6.8.0-1017-azure"
-        },
-        {
-          "name": "macOS",
-          "agents": 20,
-          "versions": ["3.248.0"],
-          "osDescription": "Darwin 23.6.0"
-        }
-      ],
       "definitionsPerProject": 20,
       "buildsPerHour": 400,
       "pullRequestsPerHour": 12,
@@ -37,7 +39,6 @@
         "failed": 0.13,
         "canceled": 0.03
       },
-      "agentOfflineChancePerHour": 0.03,
       "workItems": {
         "count": 70000,
         "attachmentRate": 0.12,
@@ -45,8 +46,7 @@
         "changesPerHour": 200,
         "processes": { "Support": "scrumCustom" }
       },
-      "jobMinutes": [3, 15],
-      "agentDisableChancePerHour": 0.005
+      "jobMinutes": [3, 15]
     }
   ],
   "chaos": {

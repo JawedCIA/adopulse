@@ -8,7 +8,6 @@ internal static class Snapshots
     public static AgentSnapshot Agent(DateTimeOffset capturedAt) => new()
     {
         ProfileId = ProfileId,
-        Collection = "DefaultCollection",
         PoolId = 1,
         PoolName = "Windows",
         AgentId = 1,

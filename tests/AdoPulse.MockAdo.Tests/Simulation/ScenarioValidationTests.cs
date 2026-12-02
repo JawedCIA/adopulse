@@ -28,8 +28,60 @@ public sealed class ScenarioValidationTests
     {
         var large = ScenarioCatalog.Load("large");
 
-        Assert.Equal(200, large.Collections.Sum(collection => collection.Pools.Sum(pool => pool.Agents)));
+        Assert.Equal(200, large.Pools.Sum(pool => pool.Agents));
         Assert.Equal(50_000, large.Collections.Sum(collection => collection.HistoricalBuilds));
+    }
+
+    [Fact]
+    public void Multi_scenario_has_one_set_of_server_pools_for_both_collections()
+    {
+        var multi = ScenarioCatalog.Load("multi");
+
+        // F-081: the Archive collection's former pools are two more server pools, named apart from the others.
+        Assert.Equal(["DefaultCollection", "Archive"], multi.Collections.Select(collection => collection.Name));
+        Assert.Equal(["Windows", "Linux", "macOS", "Archive Windows", "Archive Linux"], multi.Pools.Select(pool => pool.Name));
+        Assert.Equal([120, 60, 20, 16, 8], multi.Pools.Select(pool => pool.Agents));
+    }
+
+    [Theory]
+    [InlineData("pools")]
+    [InlineData("agentOfflineChancePerHour")]
+    [InlineData("agentDisableChancePerHour")]
+    public void Agent_settings_inside_a_collection_are_rejected_as_they_are_the_servers(string property)
+    {
+        // F-081: pools and agents belong to the server, so the old per-collection place is an unknown property.
+        var json = TestScenarios.With(s => s["collections"]![0]![property] = property == "pools" ? s["pools"]!.DeepClone() : 0.1);
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.StartsWith($"collections[0].{property}", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("pools")]
+    [InlineData("agentOfflineChancePerHour")]
+    public void Server_pools_and_the_offline_rate_are_required(string property)
+    {
+        var json = TestScenarios.With(s => s.AsObject().Remove(property));
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.Contains(property, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Server_agent_rates_must_be_between_0_and_1()
+    {
+        var json = TestScenarios.With(s =>
+        {
+            s["agentOfflineChancePerHour"] = 1.5;
+            s["agentDisableChancePerHour"] = -0.1;
+        });
+
+        var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
+
+        Assert.Contains(error.Errors, e => e.StartsWith("agentOfflineChancePerHour", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.StartsWith("agentDisableChancePerHour", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -65,21 +117,21 @@ public sealed class ScenarioValidationTests
     [Fact]
     public void Missing_field_is_reported_with_its_path()
     {
-        var json = TestScenarios.With(s => s["collections"]![0]!["pools"]![1]!.AsObject().Remove("agents"));
+        var json = TestScenarios.With(s => s["pools"]![1]!.AsObject().Remove("agents"));
 
         var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
 
-        Assert.Contains(error.Errors, e => e.Contains("collections[0].pools[1]", StringComparison.Ordinal) && e.Contains("agents", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.StartsWith("pools[1]", StringComparison.Ordinal) && e.Contains("agents", StringComparison.Ordinal));
     }
 
     [Fact]
     public void Negative_count_is_reported_with_its_path()
     {
-        var json = TestScenarios.With(s => s["collections"]![0]!["pools"]![1]!["agents"] = -1);
+        var json = TestScenarios.With(s => s["pools"]![1]!["agents"] = -1);
 
         var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
 
-        Assert.Contains(error.Errors, e => e.StartsWith("collections[0].pools[1].agents", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.StartsWith("pools[1].agents", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -113,7 +165,11 @@ public sealed class ScenarioValidationTests
     {
         var json = TestScenarios.With(s =>
         {
-            var target = list == "collections" ? s["collections"]!.AsArray() : s["collections"]![0]![list]!.AsArray();
+            var target = list switch
+            {
+                "collections" or "pools" => s[list]!.AsArray(),
+                _ => s["collections"]![0]![list]!.AsArray(),
+            };
             target.Add(target[0]!.DeepClone());
         });
 
@@ -125,11 +181,11 @@ public sealed class ScenarioValidationTests
     [Fact]
     public void Unknown_property_is_reported_with_its_path()
     {
-        var json = TestScenarios.With(s => s["collections"]![0]!["pools"]![0]!["agentz"] = 3);
+        var json = TestScenarios.With(s => s["pools"]![0]!["agentz"] = 3);
 
         var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
 
-        Assert.Contains(error.Errors, e => e.Contains("collections[0].pools[0]", StringComparison.Ordinal) && e.Contains("agentz", StringComparison.Ordinal));
+        Assert.Contains(error.Errors, e => e.Contains("pools[0]", StringComparison.Ordinal) && e.Contains("agentz", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -143,7 +199,7 @@ public sealed class ScenarioValidationTests
         {
             switch (field)
             {
-                case "versions": s["collections"]![0]!["pools"]![0]!["versions"] = new JsonArray(); break;
+                case "versions": s["pools"]![0]!["versions"] = new JsonArray(); break;
                 case "rates": s["chaos"]!["errorRate"] = 1.5; break;
                 case "latency": s["chaos"]!["latencyMs"] = new JsonArray(50, 10); break;
                 default: s["stepSeconds"] = 0; break;
@@ -158,14 +214,14 @@ public sealed class ScenarioValidationTests
     {
         var json = TestScenarios.With(s =>
         {
-            s["collections"]![0]!["pools"]![0]!["agents"] = -1;
+            s["pools"]![0]!["agents"] = -1;
             s["collections"]![0]!["buildsPerHour"] = -5;
         });
 
         var error = Assert.Throws<ScenarioValidationException>(() => ScenarioLoader.Parse(json));
 
         Assert.True(error.Errors.Count >= 2);
-        Assert.Contains("collections[0].pools[0].agents", error.Message, StringComparison.Ordinal);
+        Assert.Contains("pools[0].agents", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

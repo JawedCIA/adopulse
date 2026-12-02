@@ -8,7 +8,8 @@ namespace AdoPulse.MockAdo.Simulation;
 /// They arrive at the collection's buildsPerHour (or across 24 hours when that is 0), so history runs into
 /// live builds at the same rate, and every one finishes before the start, so no agent is busy with history.
 /// History draws from its own random sequence, derived from the seed, so it never shifts the main sequence.
-/// Historical builds take the lowest build ids; they have no job request (pools start empty).
+/// Historical builds take the lowest build ids; they have no job request (pools start empty). They ran on the
+/// server's pools, which every collection shares (F-081).
 /// </summary>
 internal static class BuildHistoryGenerator
 {
@@ -22,19 +23,19 @@ internal static class BuildHistoryGenerator
 
         var random = new SimulationRandom(state.Seed ^ SeedSalt);
         var nextBuildId = state.NextBuildId;
+        var pools = state.Pools.ToDictionary(pool => pool.Id);
         var collections = ImmutableArray.CreateBuilder<CollectionState>(state.Collections.Length);
         foreach (var collection in state.Collections)
         {
-            collections.Add(WithHistory(collection, state.StartTime, random, ref nextBuildId));
+            collections.Add(WithHistory(collection, pools, state.StartTime, random, ref nextBuildId));
         }
         return state with { Collections = collections.MoveToImmutable(), NextBuildId = nextBuildId };
     }
 
     private static CollectionState WithHistory(
-        CollectionState collection, DateTimeOffset start, SimulationRandom random, ref int nextBuildId)
+        CollectionState collection, Dictionary<int, PoolState> pools, DateTimeOffset start, SimulationRandom random, ref int nextBuildId)
     {
         var settings = collection.Settings;
-        var pools = collection.Pools.ToDictionary(pool => pool.Id);
         var definitions = collection.Definitions.Where(definition => pools[definition.PoolId].Agents.Length > 0).ToArray();
         var count = settings.HistoricalBuilds;
         if (count == 0 || definitions.Length == 0)

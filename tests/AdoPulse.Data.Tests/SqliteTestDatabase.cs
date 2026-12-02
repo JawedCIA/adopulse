@@ -1,6 +1,8 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace AdoPulse.Data.Tests;
 
@@ -19,6 +21,16 @@ public sealed class SqliteTestDatabase : IAsyncDisposable
         await database._connection.OpenAsync(TestContext.Current.CancellationToken);
         await using var context = database.NewContext();
         await context.Database.MigrateAsync(TestContext.Current.CancellationToken);
+        return database;
+    }
+
+    /// <summary>A database migrated up to and including <paramref name="migration"/> only, to test a later migration's data steps.</summary>
+    public static async Task<SqliteTestDatabase> CreateMigratedToAsync(string migration)
+    {
+        var database = new SqliteTestDatabase();
+        await database._connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var context = database.NewContext();
+        await context.GetService<IMigrator>().MigrateAsync(migration, TestContext.Current.CancellationToken);
         return database;
     }
 

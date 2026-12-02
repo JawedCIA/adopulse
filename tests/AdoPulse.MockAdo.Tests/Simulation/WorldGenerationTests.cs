@@ -19,15 +19,15 @@ public sealed class WorldGenerationTests
         var collection = Assert.Single(world.Collections);
         Assert.Equal("DefaultCollection", collection.Name);
         Assert.Equal(["Platform", "Payments"], collection.Projects.Select(project => project.Name));
-        Assert.Equal(["Windows", "Linux"], collection.Pools.Select(pool => pool.Name));
-        Assert.Equal([4, 2], collection.Pools.Select(pool => pool.Agents.Length));
+        Assert.Equal(["Windows", "Linux"], world.Pools.Select(pool => pool.Name));
+        Assert.Equal([4, 2], world.Pools.Select(pool => pool.Agents.Length));
     }
 
     [Fact]
     public void Agents_have_names_versions_and_creation_times()
     {
         var world = Generate();
-        var windows = world.Collections[0].Pools[0];
+        var windows = world.Pools[0];
 
         Assert.Equal(["windows-agent-01", "windows-agent-02", "windows-agent-03", "windows-agent-04"], windows.Agents.Select(agent => agent.Name));
         Assert.All(windows.Agents, agent =>
@@ -43,7 +43,7 @@ public sealed class WorldGenerationTests
     public void Ids_are_unique_across_the_world()
     {
         var world = Generate();
-        var pools = world.Collections.SelectMany(collection => collection.Pools).ToList();
+        var pools = world.Pools.ToList();
         var agents = pools.SelectMany(pool => pool.Agents).ToList();
         var projects = world.Collections.SelectMany(collection => collection.Projects).ToList();
 
@@ -72,6 +72,6 @@ public sealed class WorldGenerationTests
 
         var world = Generate(large);
 
-        Assert.Equal(200, world.Collections.Sum(collection => collection.Pools.Sum(pool => pool.Agents.Length)));
+        Assert.Equal(200, world.Pools.Sum(pool => pool.Agents.Length));
     }
 }

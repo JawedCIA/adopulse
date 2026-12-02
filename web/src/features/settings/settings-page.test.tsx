@@ -325,6 +325,34 @@ describe('settings page', () => {
     expect(await screen.findByText(text)).toBeInTheDocument();
   });
 
+  it('shows a server-wide job as all collections, first, on a connection with several (F-081)', async () => {
+    server.use(
+      http.get('*/api/admin/connections', () =>
+        HttpResponse.json([profile({ collections: ['DefaultCollection', 'Archive'] })]),
+      ),
+      http.get('*/api/collector/status', () =>
+        HttpResponse.json([
+          collectorStatus({ job: 'builds', collection: 'DefaultCollection' }),
+          collectorStatus({ job: 'builds', collection: 'Archive' }),
+          collectorStatus({ job: 'agents', state: 'ok', lagSeconds: 12, itemCount: 18 }),
+        ]),
+      ),
+    );
+
+    renderApp('/settings');
+
+    const list = await screen.findByRole('list', { name: 'Collection for Local mock' });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
+      'Agents in all collections: collected 12 s ago (18 agents)',
+      'builds in DefaultCollection: not collected yet',
+      'builds in Archive: not collected yet',
+    ]);
+  });
+
   it('says so while the collection status loads, and when it cannot load', async () => {
     let fail = false;
     server.use(

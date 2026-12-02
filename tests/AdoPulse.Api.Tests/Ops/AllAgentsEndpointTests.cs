@@ -45,10 +45,9 @@ public sealed class AllAgentsEndpointTests : IDisposable
 
     private static AgentSnapshot Agent(
         Guid profile, DateTimeOffset at, int agentId, int poolId = 1, string pool = "Linux", string version = "3.230.0",
-        string collection = "DefaultCollection", string status = "online") => new()
+        string status = "online") => new()
         {
             ProfileId = profile,
-            Collection = collection,
             PoolId = poolId,
             PoolName = pool,
             AgentId = agentId,
@@ -85,7 +84,8 @@ public sealed class AllAgentsEndpointTests : IDisposable
         Assert.Equal(
             [("Alpha", "agent-04"), ("Linux", "agent-01"), ("Linux", "agent-02"), ("Windows", "agent-03")],
             agents.Select(agent => (agent.GetProperty("poolName").GetString(), agent.GetProperty("name").GetString())));
-        Assert.Equal(("DefaultCollection", 2), (agents[3].GetProperty("collection").GetString(), agents[3].GetProperty("poolId").GetInt32()));
+        Assert.Equal(2, agents[3].GetProperty("poolId").GetInt32());
+        Assert.All(agents, agent => Assert.False(agent.TryGetProperty("collection", out _)));
         Assert.Equal("offline", agents[2].GetProperty("status").GetString());
         Assert.Equal(_latest, agents[1].GetProperty("capturedAt").GetDateTimeOffset());
         var freshness = Assert.Single(body.GetProperty("freshness").EnumerateArray());
@@ -112,19 +112,29 @@ public sealed class AllAgentsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task The_collection_filter_limits_agents_to_one_collection()
+    public async Task With_two_collections_each_agent_is_listed_once_without_a_collection()
     {
-        var profile = await ProfileAsync("DefaultCollection", "Second");
+        var profile = await ProfileAsync("DefaultCollection", "Archive");
         await SnapshotsAsync(
             Agent(profile, _latest, 1),
-            Agent(profile, _latest, 2, collection: "Second", pool: "Second pool"));
+            Agent(profile, _latest, 2),
+            Agent(profile, _latest, 3, poolId: 2, pool: "Windows"));
 
         var all = await GetAsync($"/api/ops/agents?connectionId={profile}");
-        var second = await GetAsync($"/api/ops/agents?connectionId={profile}&collection=Second");
+        // A collection parameter is no longer a filter: it is ignored, and the same agents come back.
+        var withCollection = await GetAsync($"/api/ops/agents?connectionId={profile}&collection=Archive");
 
-        Assert.Equal(2, all.GetProperty("agents").GetArrayLength());
-        Assert.Equal(2, all.GetProperty("freshness").GetArrayLength());
-        Assert.Equal("Second pool", Assert.Single(second.GetProperty("agents").EnumerateArray()).GetProperty("poolName").GetString());
+        foreach (var body in new[] { all, withCollection })
+        {
+            var agents = body.GetProperty("agents").EnumerateArray().ToList();
+            Assert.Equal(
+                [("Linux", "agent-01"), ("Linux", "agent-02"), ("Windows", "agent-03")],
+                agents.Select(agent => (agent.GetProperty("poolName").GetString(), agent.GetProperty("name").GetString())));
+            Assert.All(agents, agent => Assert.False(agent.TryGetProperty("collection", out _)));
+            var freshness = Assert.Single(body.GetProperty("freshness").EnumerateArray());
+            Assert.Equal(JsonValueKind.Null, freshness.GetProperty("collection").ValueKind);
+            Assert.Equal(_latest, freshness.GetProperty("asOf").GetDateTimeOffset());
+        }
     }
 
     [Fact]
@@ -139,7 +149,7 @@ public sealed class AllAgentsEndpointTests : IDisposable
     }
 
     [Fact]
-    public async Task Bad_input_is_a_field_error_and_an_unknown_connection_is_404()
+    public async Task Bad_input_is_a_field_error_a_collection_is_ignored_and_an_unknown_connection_is_404()
     {
         var profile = await ProfileAsync();
         using var client = Viewer();
@@ -150,7 +160,7 @@ public sealed class AllAgentsEndpointTests : IDisposable
 
         Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
         Assert.True(JsonDocument.Parse(await TestApi.BodyAsync(missing)).RootElement.GetProperty("errors").TryGetProperty("connectionId", out _));
-        Assert.Equal(HttpStatusCode.BadRequest, unknownCollection.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, unknownCollection.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 

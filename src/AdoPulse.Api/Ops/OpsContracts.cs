@@ -3,16 +3,19 @@ namespace AdoPulse.Api.Ops;
 /// <summary>
 /// Agent counts for one pool, from the latest agents snapshot. Idle means online, enabled, and not busy.
 /// The baseline is the pool's most common agent version; DriftedAgents run another version (F-030).
+/// Pools belong to the server, not a collection (F-081), so a pool is listed once per connection.
 /// </summary>
 public sealed record PoolSummary(
-    string Collection, int PoolId, string PoolName, int Total, int Online, int Offline, int Busy, int Idle, int Disabled,
+    int PoolId, string PoolName, int Total, int Online, int Offline, int Busy, int Idle, int Disabled,
     string? BaselineVersion, int DriftedAgents);
 
 /// <summary>
-/// How fresh one collection's agent data is: when it was captured and what the collector says. Its age is
+/// How fresh one collection's data is: when it was captured and what the collector says. Its age is
 /// worked out by the reader from <see cref="AsOf"/>, so the body (and its ETag) only changes with new data.
+/// Collection is null for server-wide data read through all of a connection's collections: agent pools, their
+/// agents, and their queue (F-081).
 /// </summary>
-public sealed record CollectionFreshness(string Collection, DateTimeOffset? AsOf, string CollectorState);
+public sealed record CollectionFreshness(string? Collection, DateTimeOffset? AsOf, string CollectorState);
 
 /// <summary>GET /api/ops/pools.</summary>
 public sealed record PoolsResponse(Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<PoolSummary> Pools);
@@ -39,7 +42,7 @@ public sealed record AgentSummary(
 
 /// <summary>GET /api/ops/pools/{poolId}/agents.</summary>
 public sealed record AgentsResponse(
-    Guid ConnectionId, string Collection, int PoolId, DateTimeOffset? AsOf, string? BaselineVersion, IReadOnlyList<AgentSummary> Agents);
+    Guid ConnectionId, int PoolId, DateTimeOffset? AsOf, string? BaselineVersion, IReadOnlyList<AgentSummary> Agents);
 
 /// <summary>
 /// One pool's queue from the latest queue snapshot (F-031): jobs waiting for an agent and jobs running.
@@ -47,7 +50,7 @@ public sealed record AgentsResponse(
 /// when nothing is queued.
 /// </summary>
 public sealed record PoolQueueSummary(
-    string Collection, int PoolId, string PoolName, int Queued, int Running, DateTimeOffset? OldestQueuedAt, double? LongestWaitSeconds);
+    int PoolId, string PoolName, int Queued, int Running, DateTimeOffset? OldestQueuedAt, double? LongestWaitSeconds);
 
 /// <summary>GET /api/ops/queue.</summary>
 public sealed record QueueResponse(Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<PoolQueueSummary> Pools);
@@ -80,7 +83,6 @@ public sealed record WaitsResponse(
 /// against the agent's own pool's baseline.
 /// </summary>
 public sealed record PooledAgentSummary(
-    string Collection,
     int PoolId,
     string PoolName,
     int Id,

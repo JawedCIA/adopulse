@@ -46,7 +46,6 @@ public sealed class OpsCachingTests : IDisposable
         db.AgentSnapshots.AddRange(Enumerable.Range(1, agents).Select(id => new AgentSnapshot
         {
             ProfileId = profile,
-            Collection = "DefaultCollection",
             PoolId = 1,
             PoolName = "Linux",
             AgentId = id,

@@ -1,13 +1,14 @@
 namespace AdoPulse.Data;
 
-/// <summary>One pool's queue at one moment (F-031): jobs waiting for an agent and jobs running.</summary>
+/// <summary>
+/// One pool's queue at one moment (F-031): jobs waiting for an agent and jobs running. Pools belong to the server,
+/// so a pool's queue is stored once per connection (F-081).
+/// </summary>
 public sealed class QueueSnapshot
 {
     public long Id { get; set; }
 
     public Guid ProfileId { get; set; }
-
-    public required string Collection { get; set; }
 
     public int PoolId { get; set; }
 

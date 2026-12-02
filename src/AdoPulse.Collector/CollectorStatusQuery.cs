@@ -4,14 +4,15 @@ using Microsoft.EntityFrameworkCore;
 namespace AdoPulse.Collector;
 
 /// <summary>
-/// One job's freshness for one profile and collection. State: <c>never</c> (not collected yet),
+/// One job's freshness for one profile and collection, or for all of a profile's collections (Collection null) for a
+/// server-wide job such as agents and queue (F-081). State: <c>never</c> (not collected yet),
 /// <c>ok</c>, <c>late</c> (no success within three intervals), <c>failing</c> (the last finished run
 /// failed), or <c>skipped</c> (the job does not apply; <see cref="LastError"/> says why).
 /// </summary>
 public sealed record CollectorJobStatus(
     Guid ProfileId,
     string ProfileName,
-    string Collection,
+    string? Collection,
     string Job,
     int IntervalSeconds,
     DateTimeOffset? LastStartedAt,
@@ -39,27 +40,24 @@ public sealed class CollectorStatusQuery(
 
         foreach (var profile in profiles)
         {
-            foreach (var collection in profile.Collections)
+            foreach (var (collection, job) in CollectorScheduler.RunsOf(profile, enabled))
             {
-                foreach (var job in enabled)
-                {
-                    var runs = db.CollectorRuns.AsNoTracking()
-                        .Where(run => run.ProfileId == profile.Id && run.Collection == collection && run.Job == job.Name);
-                    var latest = await runs.OrderByDescending(run => run.StartedAt).FirstOrDefaultAsync(cancellationToken);
-                    var finished = await runs.Where(run => run.Outcome != null)
-                        .OrderByDescending(run => run.StartedAt).FirstOrDefaultAsync(cancellationToken);
-                    var success = await runs.Where(run => run.Outcome == CollectorRun.Succeeded)
-                        .OrderByDescending(run => run.StartedAt).FirstOrDefaultAsync(cancellationToken);
+                var runs = db.CollectorRuns.AsNoTracking()
+                    .Where(run => run.ProfileId == profile.Id && run.Collection == collection && run.Job == job.Name);
+                var latest = await runs.OrderByDescending(run => run.StartedAt).FirstOrDefaultAsync(cancellationToken);
+                var finished = await runs.Where(run => run.Outcome != null)
+                    .OrderByDescending(run => run.StartedAt).FirstOrDefaultAsync(cancellationToken);
+                var success = await runs.Where(run => run.Outcome == CollectorRun.Succeeded)
+                    .OrderByDescending(run => run.StartedAt).FirstOrDefaultAsync(cancellationToken);
 
-                    int? lag = success?.FinishedAt is { } at ? (int)Math.Max(0, (now - at).TotalSeconds) : null;
-                    statuses.Add(new CollectorJobStatus(
-                        profile.Id, profile.Name, collection, job.Name, job.Settings.IntervalSeconds,
-                        latest?.StartedAt, finished?.FinishedAt, success?.FinishedAt,
-                        finished?.Outcome, finished?.Outcome == CollectorRun.Succeeded ? null : finished?.Error,
-                        success?.ItemCount, lag,
-                        State(finished, lag, job.Settings),
-                        scheduler.OverlapSkips(profile.Id, collection, job.Name)));
-                }
+                int? lag = success?.FinishedAt is { } at ? (int)Math.Max(0, (now - at).TotalSeconds) : null;
+                statuses.Add(new CollectorJobStatus(
+                    profile.Id, profile.Name, job.ServerWide ? null : collection, job.Name, job.Settings.IntervalSeconds,
+                    latest?.StartedAt, finished?.FinishedAt, success?.FinishedAt,
+                    finished?.Outcome, finished?.Outcome == CollectorRun.Succeeded ? null : finished?.Error,
+                    success?.ItemCount, lag,
+                    State(finished, lag, job.Settings),
+                    scheduler.OverlapSkips(profile.Id, collection, job.Name)));
             }
         }
         return statuses;

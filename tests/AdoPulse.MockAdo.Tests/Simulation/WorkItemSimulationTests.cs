@@ -143,10 +143,10 @@ public sealed class WorkItemSimulationTests
         withoutWorkItems.Advance(TimeSpan.FromHours(6));
 
         Assert.Equal(Describe(Store(first)), Describe(Store(second)));
-        Assert.Equal(first.Current.Collections[0].Pools.SelectMany(pool => pool.Jobs),
-            withoutWorkItems.Current.Collections[0].Pools.SelectMany(pool => pool.Jobs));
-        Assert.Equal(first.Current.Collections[0].Pools.SelectMany(pool => pool.Agents),
-            withoutWorkItems.Current.Collections[0].Pools.SelectMany(pool => pool.Agents));
+        Assert.Equal(first.Current.Pools.SelectMany(pool => pool.Jobs),
+            withoutWorkItems.Current.Pools.SelectMany(pool => pool.Jobs));
+        Assert.Equal(first.Current.Pools.SelectMany(pool => pool.Agents),
+            withoutWorkItems.Current.Pools.SelectMany(pool => pool.Agents));
     }
 
     [Fact]

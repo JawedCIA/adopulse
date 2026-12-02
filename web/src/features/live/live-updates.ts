@@ -9,10 +9,13 @@ import { invalidateForChange } from './live-queries';
 
 export const LIVE_HUB_PATH = '/hubs/live';
 
-/** What the server sends when a collector run finishes (F-026). It names what changed and carries no data. */
+/**
+ * What the server sends when a collector run finishes (F-026). It names what changed and carries no data. The
+ * collection is null for a server-wide job such as agents and queue (F-081).
+ */
 export const liveChangeSchema = z.object({
   connectionId: z.uuid(),
-  collection: z.string(),
+  collection: z.string().nullable(),
   job: z.string(),
   finishedAt: z.string(),
 });

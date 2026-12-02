@@ -11,19 +11,19 @@ internal static class TestScenarios
           "name": "test",
           "seed": 42,
           "stepSeconds": 5,
+          "pools": [
+            { "name": "Windows", "agents": 4, "versions": ["3.248.0", "3.246.0"] },
+            { "name": "Linux", "agents": 2, "versions": ["3.248.0"] }
+          ],
+          "agentOfflineChancePerHour": 0.02,
           "collections": [
             {
               "name": "DefaultCollection",
               "projects": ["Platform", "Payments"],
-              "pools": [
-                { "name": "Windows", "agents": 4, "versions": ["3.248.0", "3.246.0"] },
-                { "name": "Linux", "agents": 2, "versions": ["3.248.0"] }
-              ],
               "definitionsPerProject": 3,
               "buildsPerHour": 10,
               "historicalBuilds": 0,
               "outcomes": { "succeeded": 0.8, "partiallySucceeded": 0.05, "failed": 0.12, "canceled": 0.03 },
-              "agentOfflineChancePerHour": 0.02,
               "workItems": { "count": 100, "attachmentRate": 0.1 }
             }
           ],

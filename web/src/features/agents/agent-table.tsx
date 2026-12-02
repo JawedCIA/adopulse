@@ -10,7 +10,6 @@ import {
 } from '@tanstack/react-table';
 import { useId, useMemo, useState } from 'react';
 
-import { useShowCollectionColumn } from '@/components/collection-filter';
 import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import type { PooledAgent } from '@/features/ops/api';
@@ -27,7 +26,7 @@ const column = createColumnHelper<PooledAgent>();
 export const PAGE_SIZE = 25;
 
 /** The columns the table sorts by (F-080), and its own order: by name. */
-const SORT_COLUMNS = ['name', 'status', 'version', 'currentJob', 'lastJob', 'offlineFor', 'collection'];
+const SORT_COLUMNS = ['name', 'status', 'version', 'currentJob', 'lastJob', 'offlineFor'];
 const SORT_COLUMNS_WITH_POOL = [...SORT_COLUMNS, 'pool'];
 const BY_NAME: TableSort = { column: 'name', direction: 'asc' };
 
@@ -149,7 +148,6 @@ function columnsFor(baselines: Record<string, string | null>, showPool: boolean)
         },
       },
     ),
-    column.accessor('collection', { id: 'collection', header: 'Collection' }),
   ];
 }
 
@@ -180,15 +178,13 @@ export function AgentTable({ caption, agents, baselines, showPool }: AgentTableP
 
   const columns = useMemo(() => columnsFor(baselines, showPool), [baselines, showPool]);
 
-  // The Collection column only when the page shows several collections (F-077).
-  const showCollection = useShowCollectionColumn();
   // TanStack Table 8 returns functions React's compiler cannot memoize, so the compiler would skip this
   // component. The app does not use the compiler at build time, so this changes nothing at run time.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: agents,
     columns,
-    state: { sorting, columnFilters, pagination, columnVisibility: { collection: showCollection } },
+    state: { sorting, columnFilters, pagination },
     defaultColumn,
     onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),

@@ -32,19 +32,20 @@ public sealed class AlertFindings(
         var findings = new Dictionary<string, IReadOnlyList<AlertFinding>>();
         double Threshold(string condition, double fallback) => rules.TryGetValue(condition, out var rule) && rule.Threshold is { } value ? value : fallback;
 
-        var pools = await ops.PoolsAsync(profile, collections, cancellationToken);
-        var queue = await ops.QueueAsync(profile, collections, cancellationToken);
+        // Pools belong to the server (F-081): each pool is one subject, keyed by its id.
+        var pools = await ops.PoolsAsync(profile, cancellationToken);
+        var queue = await ops.QueueAsync(profile, cancellationToken);
         if (pools.Pools.Count > 0)
         {
-            var idle = pools.Pools.Select(pool => new AlertFinding(Key(pool.Collection, pool.PoolId), pool.PoolName, pool.Idle == 0,
+            var idle = pools.Pools.Select(pool => new AlertFinding(Key(pool.PoolId), pool.PoolName, pool.Idle == 0,
                     $"{pool.PoolName}: {pool.Idle} of {pool.Total} agents idle"))
                 .Concat(queue.Pools
-                    .Where(entry => !pools.Pools.Any(pool => pool.Collection == entry.Collection && pool.PoolId == entry.PoolId))
-                    .Select(entry => new AlertFinding(Key(entry.Collection, entry.PoolId), entry.PoolName, true, $"{entry.PoolName}: no agents")));
+                    .Where(entry => !pools.Pools.Any(pool => pool.PoolId == entry.PoolId))
+                    .Select(entry => new AlertFinding(Key(entry.PoolId), entry.PoolName, true, $"{entry.PoolName}: no agents")));
             findings[AlertConditions.IdleAgents] = [.. idle];
 
             var offline = Threshold(AlertConditions.AgentsOffline, 1);
-            findings[AlertConditions.AgentsOffline] = [.. pools.Pools.Select(pool => new AlertFinding(Key(pool.Collection, pool.PoolId), pool.PoolName,
+            findings[AlertConditions.AgentsOffline] = [.. pools.Pools.Select(pool => new AlertFinding(Key(pool.PoolId), pool.PoolName,
                 pool.Offline >= offline, $"{pool.PoolName}: {pool.Offline} of {pool.Total} agents offline"))];
         }
 
@@ -64,7 +65,7 @@ public sealed class AlertFindings(
         }
 
         var statuses = (await collector.GetAsync(cancellationToken))
-            .Where(status => status.ProfileId == profile.Id && collections.Contains(status.Collection) && status.State != "never")
+            .Where(status => status.ProfileId == profile.Id && (status.Collection is null || collections.Contains(status.Collection)) && status.State != "never")
             .ToList();
         findings[AlertConditions.Collector] = [.. statuses
             .GroupBy(status => status.Job)
@@ -107,7 +108,8 @@ public sealed class AlertFindings(
             })];
     }
 
-    private static string Key(string collection, int poolId) => $"{collection}/{poolId.ToString(CultureInfo.InvariantCulture)}";
+    /// <summary>A pool's subject key: its id alone, since pools belong to the server (F-081; before, "collection/poolId").</summary>
+    private static string Key(int poolId) => poolId.ToString(CultureInfo.InvariantCulture);
 
     private static string Cut(string text) => text.Length <= 250 ? text : text[..250];
 }

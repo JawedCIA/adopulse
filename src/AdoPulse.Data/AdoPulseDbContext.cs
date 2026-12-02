@@ -117,7 +117,6 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
         modelBuilder.Entity<AgentSnapshot>(snapshot =>
         {
-            snapshot.Property(s => s.Collection).HasMaxLength(256);
             snapshot.Property(s => s.PoolName).HasMaxLength(256);
             snapshot.Property(s => s.AgentName).HasMaxLength(256);
             snapshot.Property(s => s.Status).HasMaxLength(16);
@@ -126,7 +125,8 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             snapshot.Property(s => s.CurrentRunName).HasMaxLength(256);
             snapshot.Property(s => s.LastJobResult).HasMaxLength(32);
             snapshot.HasIndex(s => s.CapturedAt);
-            snapshot.HasIndex(s => new { s.ProfileId, s.Collection, s.PoolId, s.CapturedAt });
+            snapshot.HasIndex(s => new { s.ProfileId, s.CapturedAt });
+            snapshot.HasIndex(s => new { s.ProfileId, s.PoolId, s.CapturedAt });
         });
 
         modelBuilder.Entity<ConnectionProfile>(profile =>
@@ -168,17 +168,15 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
         modelBuilder.Entity<QueueSnapshot>(queue =>
         {
-            queue.Property(q => q.Collection).HasMaxLength(256);
             queue.Property(q => q.PoolName).HasMaxLength(256);
             queue.HasIndex(q => q.CapturedAt);
-            queue.HasIndex(q => new { q.ProfileId, q.Collection, q.CapturedAt });
+            queue.HasIndex(q => new { q.ProfileId, q.CapturedAt });
         });
 
         modelBuilder.Entity<JobWait>(wait =>
         {
-            wait.Property(w => w.Collection).HasMaxLength(256);
-            wait.HasIndex(w => new { w.ProfileId, w.Collection, w.PoolId, w.RequestId }).IsUnique();
-            wait.HasIndex(w => new { w.ProfileId, w.Collection, w.AssignedAt });
+            wait.HasIndex(w => new { w.ProfileId, w.PoolId, w.RequestId }).IsUnique();
+            wait.HasIndex(w => new { w.ProfileId, w.AssignedAt });
             wait.HasIndex(w => w.AssignedAt);
         });
 

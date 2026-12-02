@@ -16,7 +16,7 @@ public sealed class ContractTests : AdoApiTestBase
     {
         LoadScenario(s => s["collections"]![0]!["buildsPerHour"] = 600);
         Engine.Advance(TimeSpan.FromMinutes(45));
-        var pool = Engine.Current.Collections[0].Pools[0];
+        var pool = Engine.Current.Pools[0];
 
         var agents = Values(await GetJsonAsync(
             $"{Collection}/distributedtask/pools/{pool.Id}/agents?includeAssignedRequest=true&includeLastCompletedRequest=true&includeCapabilities=true"));

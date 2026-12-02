@@ -46,8 +46,8 @@ public sealed class RunRecordTests
         Assert.Equal(3, runs.Count);
         Assert.All(runs, run => Assert.DoesNotContain(Sentinel, run.Error ?? "", StringComparison.Ordinal));
         Assert.Equal(2, runs.Count(run => run.Outcome == CollectorRun.Failed));
-        Assert.Contains(runs, run => run.Error == "Azure DevOps refused the credentials (401).");
-        Assert.Contains(runs, run => run.Error == "Azure DevOps could not be reached.");
+        Assert.Contains(runs, run => run.Error == "Could not list agent pools through DefaultCollection: Azure DevOps refused the credentials (401).");
+        Assert.Contains(runs, run => run.Error == "Could not list agent pools through DefaultCollection: Azure DevOps could not be reached.");
         var healthy = Assert.Single(runs, run => run.Outcome == CollectorRun.Succeeded);
         Assert.Equal(3, healthy.ItemCount);
         Assert.Equal(3, (await harness.SnapshotsAsync()).Count);

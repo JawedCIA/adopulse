@@ -3,10 +3,14 @@ import { z } from 'zod';
 
 import { apiRequest } from '@/lib/api-client';
 
+/**
+ * One collector job's freshness for one collection, or for all of a connection's collections (`collection: null`)
+ * for a server-wide job such as agents and queue (F-081).
+ */
 export const collectorJobStatusSchema = z.object({
   profileId: z.uuid(),
   profileName: z.string(),
-  collection: z.string(),
+  collection: z.string().nullable(),
   job: z.string(),
   intervalSeconds: z.number(),
   lastStartedAt: z.string().nullable(),
@@ -21,6 +25,24 @@ export const collectorJobStatusSchema = z.object({
 });
 
 export type CollectorJobStatus = z.infer<typeof collectorJobStatusSchema>;
+
+/** What a status row's collection reads as: "All collections" for a server-wide job (F-081). */
+export const ALL_COLLECTIONS = 'All collections';
+
+export function collectionLabel(collection: string | null): string {
+  return collection ?? ALL_COLLECTIONS;
+}
+
+/** Orders status rows by collection, a server-wide row (no collection) first. */
+export function compareCollections(a: string | null, b: string | null): number {
+  if (a === b) {
+    return 0;
+  }
+  if (a === null) {
+    return -1;
+  }
+  return b === null ? 1 : a.localeCompare(b);
+}
 
 /** Freshness of every collector job (GET /api/collector/status), refreshed every 15 seconds. */
 export function useCollectorStatus(enabled: boolean) {
