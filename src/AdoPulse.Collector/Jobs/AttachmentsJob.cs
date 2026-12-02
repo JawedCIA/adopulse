@@ -15,12 +15,13 @@ namespace AdoPulse.Collector.Jobs;
 /// each <c>AttachedFile</c> relation attached within <see cref="LookBack"/> is stored once, keyed by the GUID in its
 /// url. Whether a work item is a test case comes from its type's reference name, so no type names are assumed. At
 /// most <see cref="AttachmentsJobSettings.MaxWorkItemsPerRun"/> work items are read per project per run; an unfinished
-/// read continues next run from the last id reached. A run stops starting reads at <see cref="TimeShare"/> of the run
-/// time limit and succeeds. The item count is work items read.
+/// read continues next run from the last id reached. A run stops starting reads at <see cref="ReadShare"/> of the run
+/// time limit and succeeds. Projects are read least recently finished first, so a project a run had no time for comes
+/// first in the next. The item count is work items read.
 /// <para>
 /// F-045: then, unless <see cref="AttachmentsJobSettings.InspectContent"/> is off, attachments not yet inspected are
-/// inspected newest first, at most <see cref="AttachmentsJobSettings.MaxInspectionsPerRun"/> per run and within the
-/// same time budget: the first <see cref="FileSignature.BytesNeeded"/> bytes are read (Attachments - Get, cut off
+/// inspected newest first, at most <see cref="AttachmentsJobSettings.MaxInspectionsPerRun"/> per run, until
+/// <see cref="TimeShare"/> of the run time limit, so reading many projects never leaves inspection no time: the first <see cref="FileSignature.BytesNeeded"/> bytes are read (Attachments - Get, cut off
 /// after them), and only the real type and whether the file name fits it are kept. A read that fails leaves the type
 /// unknown; after <see cref="FailuresInARow"/> failed reads in a row the rest wait for the next run, so an outage
 /// does not mark every file unknown.
@@ -30,7 +31,11 @@ public sealed class AttachmentsJob(IOptions<CollectorOptions> options, TimeProvi
 {
     public const string JobName = "attachments";
 
+    /// <summary>The share of the run time limit after which no more work is started (inspection stops here).</summary>
     public const double TimeShare = 0.75;
+
+    /// <summary>The share after which no more projects are read, leaving the rest of <see cref="TimeShare"/> to inspection.</summary>
+    public const double ReadShare = 0.5;
 
     public const string TestCaseReferenceName = "Microsoft.VSTS.WorkItemTypes.TestCase";
 
@@ -74,17 +79,26 @@ public sealed class AttachmentsJob(IOptions<CollectorOptions> options, TimeProvi
         }
 
         var started = time.GetTimestamp();
-        var allowed = TimeSpan.FromSeconds(options.Value.RunTimeoutSeconds * TimeShare);
-        var outOfTime = () => time.GetElapsedTime(started) >= allowed;
+        var limit = TimeSpan.FromSeconds(options.Value.RunTimeoutSeconds);
+        var outOfTime = () => time.GetElapsedTime(started) >= limit * TimeShare;
+        var outOfReadTime = () => time.GetElapsedTime(started) >= limit * ReadShare;
+
+        // Least recently read through first (never read first, then by when), so every project is reached in turn.
+        var readAt = await context.Db.AttachmentScans.AsNoTracking()
+            .Where(scan => scan.ProfileId == context.Profile.Id && scan.Collection == context.Collection)
+            .Select(scan => new { scan.Project, scan.ReadAt })
+            .ToListAsync(cancellationToken);
+        var lastRead = readAt.ToDictionary(scan => scan.Project, scan => scan.ReadAt, StringComparer.Ordinal);
+        var ordered = projects.OrderBy(project => lastRead.GetValueOrDefault(Truncate(project, 256)) ?? DateTimeOffset.MinValue).ToList();
 
         var read = 0;
-        foreach (var project in projects)
+        foreach (var project in ordered)
         {
-            if (outOfTime())
+            if (outOfReadTime())
             {
                 break;
             }
-            read += await ReadProjectAsync(context, project, outOfTime, cancellationToken);
+            read += await ReadProjectAsync(context, project, outOfReadTime, cancellationToken);
         }
         if (options.Value.Jobs.Attachments.InspectContent)
         {

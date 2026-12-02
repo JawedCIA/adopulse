@@ -35,6 +35,9 @@ public sealed partial class AttachmentsJobTests
     {
         public List<Item> Items { get; } = [];
 
+        /// <summary>The collection's projects; every project's WIQL answers from <see cref="Items"/>.</summary>
+        public List<string> Projects { get; } = ["Platform"];
+
         public List<string> Queries { get; } = [];
 
         /// <summary>Attachment content by key (F-045); a key not listed is read as a short text file.</summary>
@@ -58,7 +61,8 @@ public sealed partial class AttachmentsJobTests
             var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
             if (path.EndsWith("/_apis/projects", StringComparison.Ordinal))
             {
-                return Task.FromResult(FakeAdo.Json($"{{\"count\":1,\"value\":[{{\"id\":\"{Guid.Empty}\",\"name\":\"Platform\"}}]}}"));
+                var projects = Projects.Select((name, index) => $"{{\"id\":\"{new Guid(index + 1, 0, 0, new byte[8])}\",\"name\":\"{name}\"}}");
+                return Task.FromResult(FakeAdo.Json($"{{\"count\":{Projects.Count},\"value\":[{string.Join(',', projects)}]}}"));
             }
             if (path.EndsWith("/_apis/wit/workitemtypes", StringComparison.Ordinal))
             {
@@ -227,6 +231,63 @@ public sealed partial class AttachmentsJobTests
 
         Assert.Equal(CollectorRun.Succeeded, Assert.Single(await harness.RunsAsync()).Outcome);
         Assert.InRange((await StoredAsync(harness)).Count, 200, 600);
+    }
+
+    /// <summary>A server whose WIQL for each project takes 2 seconds of the job's time (played by the clock); records the projects read.</summary>
+    private static Func<HttpMessageHandler> SlowWiql(CollectorHarness harness, Server server, List<string> projectsRead)
+    {
+        var handler = server.Handler();
+        return () => new FakeAdo(async (request, token) =>
+        {
+            var path = Uri.UnescapeDataString(request.RequestUri!.AbsolutePath);
+            if (path.EndsWith("/_apis/wit/wiql", StringComparison.Ordinal))
+            {
+                projectsRead.Add(path.Split('/')[^4]);
+                harness.Clock.Elapse(TimeSpan.FromSeconds(2));
+            }
+            return await new HttpMessageInvoker(handler, disposeHandler: false).SendAsync(request, token);
+        });
+    }
+
+    [Fact]
+    public async Task Inspection_gets_its_share_of_the_run_even_when_reading_projects_would_use_it_all()
+    {
+        // Reading stops starting projects at half the run time (3 s of 6), so inspection still has until 4.5 s.
+        await using var harness = await StartAsync(new Dictionary<string, string?> { ["Collector:RunTimeoutSeconds"] = "6" });
+        await harness.AddProfileAsync("ManyProjects");
+        var now = harness.Clock.GetUtcNow();
+        var server = new Server();
+        server.Projects.AddRange(["P2", "P3", "P4", "P5"]);
+        server.Items.Add(new Item(1, "Bug", "Files", now.AddMinutes(-1),
+            [.. Enumerable.Range(1, 5).Select(n => new File(Key(n), "a.txt", 8, now.AddHours(-10 + n)))]));
+        var read = new List<string>();
+        harness.Clients.Serve("ManyProjects", SlowWiql(harness, server, read));
+
+        await harness.TickAsync();
+
+        Assert.Equal(CollectorRun.Succeeded, Assert.Single(await harness.RunsAsync()).Outcome);
+        Assert.Equal(2, read.Count);
+        Assert.All(await StoredAsync(harness), attachment => Assert.Equal("text", attachment.RealType));
+    }
+
+    [Fact]
+    public async Task Each_run_starts_with_the_projects_read_least_recently_so_every_project_is_reached()
+    {
+        await using var harness = await StartAsync(new Dictionary<string, string?> { ["Collector:RunTimeoutSeconds"] = "6" });
+        await harness.AddProfileAsync("Rotating");
+        var server = new Server();
+        server.Projects.AddRange(["P2", "P3", "P4", "P5"]);
+        var read = new List<string>();
+        harness.Clients.Serve("Rotating", SlowWiql(harness, server, read));
+
+        for (var run = 0; run < 3; run++)
+        {
+            await harness.TickAsync();
+            harness.Clock.Advance(TimeSpan.FromMinutes(15));
+        }
+
+        // Two projects fit in a run: Platform and P2, then P3 and P4, then P5 and the least recently read again.
+        Assert.Equal(["Platform", "P2", "P3", "P4", "P5", "Platform"], read);
     }
 
     private static readonly byte[] _windowsExecutable = [0x4D, 0x5A, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00];
