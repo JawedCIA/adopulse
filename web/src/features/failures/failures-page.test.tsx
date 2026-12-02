@@ -216,6 +216,20 @@ describe('failures page', () => {
     expect(document.querySelector('b')).toBeNull();
   });
 
+  it('says its runs come newest first, a page at a time (F-080)', async () => {
+    failures(response({ runs: [run(41), run(40)] }));
+    renderApp('/failures');
+
+    const runs = await screen.findByRole('table', { name: 'Failed runs, newest first' });
+    expect(screen.getByText('Newest first, a page at a time.')).toBeInTheDocument();
+    const headers = within(runs).getAllByRole('columnheader');
+    expect(headers.length).toBeGreaterThan(0);
+    for (const header of headers) {
+      expect(within(header).queryByRole('button')).toBeNull();
+      expect(header).not.toHaveAttribute('aria-sort');
+    }
+  });
+
   it('says when a run’s details are still being read or are not available', async () => {
     failures(
       response({

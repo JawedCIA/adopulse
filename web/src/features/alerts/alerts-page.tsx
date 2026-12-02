@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
@@ -11,6 +12,7 @@ import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { ErrorPanel, Loading } from '@/features/ops/board-states';
 import { ApiError } from '@/lib/api-client';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -333,6 +335,10 @@ function RulesForm({ connectionId, data }: { connectionId: string; data: AlertRu
   const change = (condition: string, patch: Partial<AlertRule>) => {
     setRules(rules.map((rule) => (rule.condition === condition ? { ...rule, ...patch } : rule)));
   };
+  // Sorted by the rule's name only: the other columns are the inputs being edited, and a row must not move
+  // away while it is being changed (F-080).
+  const { sort, toggle, ariaSort } = useTableSort('alert-rules', ['rule']);
+  const shown = sortRows(rules, sort, (rule) => rule.rule);
   return (
     <form
       onSubmit={(event) => {
@@ -365,17 +371,24 @@ function RulesForm({ connectionId, data }: { connectionId: string; data: AlertRu
           <caption className="sr-only">Alert rules</caption>
           <thead>
             <tr className="border-b border-glass-border">
-              {['Rule', 'On', 'Threshold', 'In-app', 'Email', 'Webhook', 'Email recipients'].map(
-                (heading) => (
-                  <th key={heading} scope="col" className="px-2 py-2 font-medium text-muted-foreground">
-                    {heading}
-                  </th>
-                ),
-              )}
+              <SortHeader
+                sorted={ariaSort('rule')}
+                onToggle={() => {
+                  toggle('rule');
+                }}
+                className="px-2"
+              >
+                Rule
+              </SortHeader>
+              {['On', 'Threshold', 'In-app', 'Email', 'Webhook', 'Email recipients'].map((heading) => (
+                <th key={heading} scope="col" className="px-2 py-2 font-medium text-muted-foreground">
+                  {heading}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {rules.map((rule) => (
+            {shown.map((rule) => (
               <tr key={rule.condition} className="border-b border-glass-border last:border-0">
                 <th scope="row" className="px-2 py-2 font-medium">
                   {rule.rule}

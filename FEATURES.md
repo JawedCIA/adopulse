@@ -2516,15 +2516,56 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Proposed 2026-11-30 from the user's live session (item 6). The page already filters by pipeline (`definition`), so this adds a way to pick one from the ranking.
 
 ## F-080: Sort every table by its columns
-- Status: planned
+- Status: done
 - Phase: 6
 - Acceptance:
-  - [ ] Every table in the app sorts by any column whose values can be ordered (names, numbers, dates, states): clicking or pressing Enter or Space on a column heading sorts ascending, then descending, then back to the table's own order; the heading shows the direction with an icon and `aria-sort`; numbers and dates sort as numbers and dates, names ignoring case
-  - [ ] The sort is kept in the address per table (`?sort=column:asc`), so a sorted view can be shared; a column that does not exist falls back to the table's own order
-  - [ ] Tables that load a page at a time (Failures' runs) are never sorted on the loaded part alone: they sort on the server, which the API supports with a `sort` parameter (tested), or the table offers only the orders the server supports, saying so
-  - [ ] One shared sortable heading used by every table, hand-written ones included; a test for each table that it sorts by one of its columns; axe-clean; the user reviews it as the UI checkpoint
+  - [x] Every table in the app sorts by any column whose values can be ordered (names, numbers, dates, states), except columns that are inputs being edited (alert rules' settings): clicking or pressing Enter or Space on a column heading sorts ascending, then descending, then back to the table's own order; the heading shows the direction with an icon and `aria-sort`; numbers and dates sort as numbers and dates, names ignoring case
+  - [x] The sort is kept in the address per table (`?sort.<table>=column:asc`, so tables on one page sort independently), so a sorted view can be shared; a column that does not exist falls back to the table's own order
+  - [x] Tables that load a page at a time (Failures' runs) are never sorted on the loaded part alone: they sort on the server, which the API supports with a `sort` parameter (tested), or the table offers only the orders the server supports, saying so
+  - [x] One shared sortable heading used by every table, hand-written ones included; a test for each table that it sorts by one of its columns; axe-clean; the user reviews it as the UI checkpoint
 - Evidence:
-- Notes: Proposed 2026-11-30 from the user's live session (item 10). docs/CONVENTIONS.md already says tables are sortable; only the agents and running pipelines tables were. About 22 tables across the pages.
+  - test: web/src/lib/table-sort.test.tsx::compares numbers and dates by value, text ignoring case with numbers in order, and blanks last
+  - test: web/src/lib/table-sort.test.tsx::sorts ascending, then descending, then back to the table’s own order, kept in the address
+  - test: web/src/lib/table-sort.test.tsx::keeps blanks last in both directions, and works from the keyboard
+  - test: web/src/lib/table-sort.test.tsx::reads a sort from the address, and falls back to the table’s own order for a column it does not have
+  - test: web/src/lib/table-sort.test.tsx::ignores an unknown column or direction in the address
+  - test: web/src/lib/table-sort.test.tsx::starts from a table’s own sort, turns its column the other way first, and clears the address on landing back
+  - test: web/src/lib/table-sort.test.tsx::gives TanStack Table the same comparison, with blanks last whichever way it sorts
+  - test: web/src/lib/table-sort.test.tsx::has no serious accessibility violations
+  - test: web/src/features/access/access-page.test.tsx::sorts its projects by a column, kept in the address (F-080)
+  - test: web/src/features/agents/agents-page.test.tsx::goes back to the first page when the sort changes (F-080)
+  - test: web/src/features/agents/agents-page.test.tsx::sorts its agents by a column, kept in the address (F-080)
+  - test: web/src/features/alerts/alerts-page.test.tsx::sorts its alert rules by a column, kept in the address (F-080)
+  - test: web/src/features/attachments/attachments-page.test.tsx::sorts its days by a column, kept in the address (F-080)
+  - test: web/src/features/attachments/attachments-page.test.tsx::sorts its recently attached work items by a column, kept in the address (F-080)
+  - test: web/src/features/attachments/attachments-page.test.tsx::sorts its types by a column, kept in the address (F-080)
+  - test: web/src/features/environments/environments-page.test.tsx::sorts its environments by a column, kept in the address (F-080)
+  - test: web/src/features/environments/environments-page.test.tsx::sorts its weeks by a column, kept in the address (F-080)
+  - test: web/src/features/failures/failures-page.test.tsx::says its runs come newest first, a page at a time (F-080)
+  - test: web/src/features/overview/inventory-band.test.tsx::sorts its collections by a column, kept in the address (F-080)
+  - test: web/src/features/overview/overview-page.test.tsx::sorts its activity per minute by a column, kept in the address (F-080)
+  - test: web/src/features/overview/overview-page.test.tsx::sorts its results per minute by a column, kept in the address (F-080)
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::sorts its runs by a column, kept in the address (F-080)
+  - test: web/src/features/pipelines/pipelines-page.test.tsx::sorts its runs by status worst first, not alphabetically (F-080)
+  - test: web/src/features/platform/platform-page.test.tsx::sorts its API areas by a column, kept in the address (F-080)
+  - test: web/src/features/platform/platform-page.test.tsx::sorts its response times by a column, kept in the address (F-080)
+  - test: web/src/features/platform/platform-page.test.tsx::sorts its stuck projects by a column, kept in the address (F-080)
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::sorts its ages by a column, kept in the address (F-080)
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::sorts its oldest open pull requests by a column, kept in the address (F-080)
+  - test: web/src/features/pull-requests/pull-requests-page.test.tsx::sorts its repositories by a column, kept in the address (F-080)
+  - test: web/src/features/queue/queue-page.test.tsx::sorts its wait times by a column, kept in the address (F-080)
+  - test: web/src/features/tests/tests-page.test.tsx::sorts its days by a column, kept in the address (F-080)
+  - test: web/src/features/tests/tests-page.test.tsx::sorts its flaky tests by a column, kept in the address (F-080)
+  - test: web/src/features/tests/tests-page.test.tsx::sorts its pipelines by a column, kept in the address (F-080)
+  - test: web/src/features/trends/trends-page.test.tsx::sorts its weekly measures by a column, kept in the address (F-080)
+  - test: web/src/features/usage/usage-page.test.tsx::sorts its days by a column, kept in the address (F-080)
+  - test: web/src/features/usage/usage-page.test.tsx::sorts its kinds of activity by a column, kept in the address (F-080)
+  - test: web/src/features/usage/usage-page.test.tsx::sorts its people by a column, kept in the address (F-080)
+  - test: web/src/features/work-items/work-items-page.test.tsx::sorts its types by a column, kept in the address (F-080)
+  - gate: verify.sh (full) passed 2026-12-02 (VERIFIED, full mode)
+  - doc: docs/CONVENTIONS.md (SortHeader, useTableSort/useTableSorting, the `?sort.<table>=` format, the click cycle, the Failures exception)
+  - manual: the user reviewed every page's sorting in the preview (multi scenario) and approved it on 2026-12-02 ("looks okaye")
+- Notes: Proposed 2026-11-30 from the user's live session (item 10). Criteria 1 and 2 were reworded with the user's approval on 2026-12-02: one address entry per table (pages hold several tables), and alert rules sort only by Rule because their other columns are inputs being edited. docs/CONVENTIONS.md already says tables are sortable; only the agents and running pipelines tables were. About 22 tables across the pages. Built 2026-12-02: the running pipelines' Status sorts worst first (stuck, over typical, on time, no history); pull requests' Review sorts by approvals; the Failures runs table keeps the server's order (newest first, a page at a time) and says so above the table, since the API has no sort parameter.
 
 ## F-081: Count server-wide agent pools once
 - Status: planned

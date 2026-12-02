@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { delay, http, HttpResponse } from 'msw';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
 
 import { inventoryHelp } from '@/features/help/help-text';
@@ -56,6 +56,11 @@ function inventory() {
   };
 }
 
+/** The address, for the sort kept there (F-080). */
+function Address() {
+  return <span data-testid="address">{useLocation().search}</span>;
+}
+
 function renderBand(body: object = inventory()) {
   server.use(
     http.get('*/api/ops/overview/inventory', () => HttpResponse.json(body as Record<string, unknown>)),
@@ -64,6 +69,7 @@ function renderBand(body: object = inventory()) {
     <QueryClientProvider client={testQueryClient()}>
       <MemoryRouter>
         <InventoryBand connectionId={connectionId} />
+        <Address />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -148,6 +154,25 @@ describe('inventory band (F-076)', () => {
       throw new Error('no rows');
     }
     expect(within(first).getAllByRole('cell')[0]).toHaveTextContent('10');
+  });
+
+  it('sorts its collections by a column, kept in the address (F-080)', async () => {
+    const user = userEvent.setup();
+    renderBand();
+
+    await user.click(await screen.findByRole('button', { name: 'By collection' }));
+    const table = screen.getByRole('table', { name: 'Inventory by collection' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(names()).toEqual(['DefaultCollection', 'Archive(not answering)']);
+
+    await user.click(within(table).getByRole('button', { name: 'Collection' }));
+
+    expect(names()).toEqual(['Archive(not answering)', 'DefaultCollection']);
+    expect(screen.getByTestId('address')).toHaveTextContent('sort.by-collection=collection%3Aasc');
   });
 
   it('shows no By collection table for a single collection', async () => {

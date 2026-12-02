@@ -7,11 +7,8 @@ import {
   getSortedRowModel,
   useReactTable,
   type PaginationState,
-  type SortingState,
 } from '@tanstack/react-table';
 import {
-  ArrowDown,
-  ArrowUp,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -24,9 +21,11 @@ import {
 import { Fragment, useId, useMemo, useState } from 'react';
 
 import { useShowCollectionColumn } from '@/components/collection-filter';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { formatWait } from '@/features/queue/format';
 import { inputClass } from '@/features/settings/form-field';
+import { useTableSorting, type TableSort } from '@/lib/table-sort';
 import { cn } from '@/lib/utils';
 
 import type { RunningPipeline } from './api';
@@ -35,6 +34,13 @@ import { StagePips } from './stage-strip';
 
 /** Rows per page: a busy server has many runs at once. */
 export const RUN_PAGE_SIZE = 25;
+
+/** The columns the table sorts by (F-080), and its own order: longest running first. */
+const SORT_COLUMNS = ['pipeline', 'project', 'elapsed', 'status', 'collection'];
+const LONGEST_FIRST: TableSort = { column: 'elapsed', direction: 'desc' };
+
+/** How bad each status is, for sorting (F-080): worst first. */
+const statusRank: Record<RunStatus, number> = { stuck: 0, over: 1, onTime: 2, noHistory: 3 };
 
 const statusText: Record<RunStatus, string> = {
   stuck: 'Stuck',
@@ -150,7 +156,7 @@ function columnsFor(elapsedOf: (run: RunningPipeline) => number | null, arrived:
       header: 'Stages',
       cell: (cell) => <StagePips stages={cell.row.original.stages} />,
     }),
-    column.accessor((run) => elapsedOf(run) ?? -1, {
+    column.accessor((run) => elapsedOf(run), {
       id: 'elapsed',
       header: 'Elapsed / usual',
       cell: (cell) => {
@@ -162,6 +168,8 @@ function columnsFor(elapsedOf: (run: RunningPipeline) => number | null, arrived:
       id: 'status',
       header: 'Status',
       cell: (cell) => <StatusBadge status={cell.getValue()} />,
+      // Ascending is worst first: stuck, over typical, on time, then no history.
+      sortingFn: (a, b, id) => statusRank[a.getValue<RunStatus>(id)] - statusRank[b.getValue<RunStatus>(id)],
     }),
     column.display({
       id: 'open',
@@ -198,7 +206,7 @@ type RunTableProps = {
  */
 export function RunTable({ runs, elapsedOf, arrived, grouped, onGrouped }: RunTableProps) {
   const filterId = useId();
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'elapsed', desc: true }]);
+  const { toggle, ariaSort, sorting, defaultColumn } = useTableSorting('runs', SORT_COLUMNS, LONGEST_FIRST);
   const [filter, setFilter] = useState('');
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: RUN_PAGE_SIZE });
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -214,7 +222,7 @@ export function RunTable({ runs, elapsedOf, arrived, grouped, onGrouped }: RunTa
     data: runs,
     columns,
     state: { sorting, columnFilters, pagination, columnVisibility: { collection: showCollection } },
-    onSortingChange: setSorting,
+    defaultColumn,
     onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -274,37 +282,26 @@ export function RunTable({ runs, elapsedOf, arrived, grouped, onGrouped }: RunTa
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id} className="border-b border-glass-border">
                 {group.headers.map((header) => {
-                  const sortable = header.column.getCanSort();
-                  const sorted = header.column.getIsSorted();
                   const label = flexRender(header.column.columnDef.header, header.getContext());
-                  return (
+                  return header.column.getCanSort() ? (
+                    <SortHeader
+                      key={header.id}
+                      sorted={ariaSort(header.column.id)}
+                      onToggle={() => {
+                        toggle(header.column.id);
+                        setPagination({ pageIndex: 0, pageSize: RUN_PAGE_SIZE });
+                      }}
+                      className="whitespace-nowrap"
+                    >
+                      {label}
+                    </SortHeader>
+                  ) : (
                     <th
                       key={header.id}
                       scope="col"
-                      aria-sort={
-                        sortable
-                          ? sorted === 'asc'
-                            ? 'ascending'
-                            : sorted === 'desc'
-                              ? 'descending'
-                              : 'none'
-                          : undefined
-                      }
                       className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
                     >
-                      {sortable ? (
-                        <button
-                          type="button"
-                          onClick={header.column.getToggleSortingHandler()}
-                          className="inline-flex items-center gap-1 rounded hover:text-foreground"
-                        >
-                          {label}
-                          {sorted === 'asc' ? <ArrowUp aria-hidden="true" className="size-3.5" /> : null}
-                          {sorted === 'desc' ? <ArrowDown aria-hidden="true" className="size-3.5" /> : null}
-                        </button>
-                      ) : (
-                        label
-                      )}
+                      {label}
                     </th>
                   );
                 })}

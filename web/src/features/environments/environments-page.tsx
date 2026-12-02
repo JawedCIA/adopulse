@@ -7,6 +7,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/app/page-header';
 import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince, humanize } from '@/features/agents/format';
@@ -16,6 +17,7 @@ import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { formatHours, formatRate } from '@/features/trends/api';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -357,6 +359,14 @@ function WeeklyChart({ weeks, names }: { weeks: string[]; names: EnvironmentName
   }));
   const series = useMemo(() => environmentSeries(names, weeks.length), [names, weeks.length]);
   const options = useMemo(() => environmentChartOptions(weeks, series, colors), [weeks, series, colors]);
+  // Each series' column goes by its name, so a sort keeps its column when the series change.
+  const { sort, toggle, ariaSort } = useTableSort('weeks', ['week', ...series.map((line) => line.name)]);
+  const rows = sortRows(
+    weeks.map((week, index) => ({ week, index })),
+    sort,
+    (row, column) =>
+      column === 'week' ? row.week : (series.find((line) => line.name === column)?.values[row.index] ?? 0),
+  );
   return (
     <GlassCard className="min-w-0">
       <section aria-label="Deployments per week" className="flex min-w-0 flex-col gap-3 p-5">
@@ -378,18 +388,31 @@ function WeeklyChart({ weeks, names }: { weeks: string[]; names: EnvironmentName
               <caption className="sr-only">Deployments per week by environment</caption>
               <thead>
                 <tr className="border-b border-glass-border">
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
+                  <SortHeader
+                    sorted={ariaSort('week')}
+                    onToggle={() => {
+                      toggle('week');
+                    }}
+                  >
                     Week of
-                  </th>
-                  {series.map((line) => (
-                    <th key={line.name} scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                      {line.name}
-                    </th>
-                  ))}
+                  </SortHeader>
+                  {series.map((line) => {
+                    return (
+                      <SortHeader
+                        key={line.name}
+                        sorted={ariaSort(line.name)}
+                        onToggle={() => {
+                          toggle(line.name);
+                        }}
+                      >
+                        {line.name}
+                      </SortHeader>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
-                {weeks.map((week, index) => (
+                {rows.map(({ week, index }) => (
                   <tr key={week} className="border-b border-glass-border last:border-0">
                     <th scope="row" className="px-3 py-1.5 font-normal">
                       {week}
@@ -489,7 +512,36 @@ function ResultIcon({ result }: { result: string }) {
   return <CircleSlash aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />;
 }
 
+const ENVIRONMENT_COLUMNS = [
+  { id: 'project', label: 'Project' },
+  { id: 'environment', label: 'Environment' },
+  { id: 'deployments', label: 'Deployments' },
+  { id: 'successRate', label: 'Success rate' },
+  { id: 'lastDeployment', label: 'Last deployment' },
+  { id: 'between', label: 'Time between' },
+] as const;
+
 function EnvironmentTable({ environments }: { environments: EnvironmentSummary[] }) {
+  const { sort, toggle, ariaSort } = useTableSort(
+    'environments',
+    ENVIRONMENT_COLUMNS.map((column) => column.id),
+  );
+  const rows = sortRows(environments, sort, (environment, column) => {
+    switch (column) {
+      case 'project':
+        return environment.project;
+      case 'deployments':
+        return environment.deployments;
+      case 'successRate':
+        return environment.successRate;
+      case 'lastDeployment':
+        return environment.lastDeployment === null ? null : new Date(environment.lastDeployment.finishTime);
+      case 'between':
+        return environment.medianHoursBetween;
+      default:
+        return environment.name;
+    }
+  });
   return (
     <GlassCard className="min-w-0">
       <div className="overflow-x-auto p-2">
@@ -497,22 +549,21 @@ function EnvironmentTable({ environments }: { environments: EnvironmentSummary[]
           <caption className="sr-only">Every environment</caption>
           <thead>
             <tr className="border-b border-glass-border">
-              {[
-                'Project',
-                'Environment',
-                'Deployments',
-                'Success rate',
-                'Last deployment',
-                'Time between',
-              ].map((heading) => (
-                <th key={heading} scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                  {heading}
-                </th>
+              {ENVIRONMENT_COLUMNS.map((column) => (
+                <SortHeader
+                  key={column.id}
+                  sorted={ariaSort(column.id)}
+                  onToggle={() => {
+                    toggle(column.id);
+                  }}
+                >
+                  {column.label}
+                </SortHeader>
               ))}
             </tr>
           </thead>
           <tbody>
-            {environments.map((environment) => (
+            {rows.map((environment) => (
               <tr
                 key={`${environment.collection}/${String(environment.environmentId)}`}
                 className="border-b border-glass-border last:border-0"

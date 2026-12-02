@@ -17,9 +17,11 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import { HelpTip } from '@/components/help-tip';
+import { SortHeader } from '@/components/sort-header';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
 import { inventoryHelp, type HelpEntry } from '@/features/help/help-text';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 import { cn } from '@/lib/utils';
 
 import { useInventory, type InventoryFigure, type InventoryResponse } from './api';
@@ -266,19 +268,35 @@ function prefersReducedMotion(): boolean {
 function ByCollection({ data }: { data: InventoryResponse }) {
   const [open, setOpen] = useState(false);
   const columns: {
+    id: string;
     label: string;
     value: (counts: InventoryResponse['byCollection'][number]['counts']) => InventoryFigure;
   }[] = [
-    { label: 'Team projects', value: (counts) => counts.teamProjects },
-    { label: 'Pipelines', value: (counts) => sum(counts.buildPipelines, counts.releasePipelines) },
-    { label: 'Repositories', value: (counts) => counts.repositories },
-    { label: 'Work items', value: (counts) => counts.workItems },
-    { label: 'Runs (30 d)', value: (counts) => counts.pipelineRuns30d },
-    { label: 'PRs merged (30 d)', value: (counts) => counts.pullRequestsMerged30d },
-    { label: 'Test runs (30 d)', value: (counts) => counts.testRuns30d },
-    { label: 'Users (30 d)', value: (counts) => counts.activeUsers30d },
-    { label: 'Deployments (30 d)', value: (counts) => counts.deployments30d },
+    { id: 'teamProjects', label: 'Team projects', value: (counts) => counts.teamProjects },
+    {
+      id: 'pipelines',
+      label: 'Pipelines',
+      value: (counts) => sum(counts.buildPipelines, counts.releasePipelines),
+    },
+    { id: 'repositories', label: 'Repositories', value: (counts) => counts.repositories },
+    { id: 'workItems', label: 'Work items', value: (counts) => counts.workItems },
+    { id: 'runs', label: 'Runs (30 d)', value: (counts) => counts.pipelineRuns30d },
+    { id: 'prsMerged', label: 'PRs merged (30 d)', value: (counts) => counts.pullRequestsMerged30d },
+    { id: 'testRuns', label: 'Test runs (30 d)', value: (counts) => counts.testRuns30d },
+    { id: 'users', label: 'Users (30 d)', value: (counts) => counts.activeUsers30d },
+    { id: 'deployments', label: 'Deployments (30 d)', value: (counts) => counts.deployments30d },
   ];
+  const { sort, toggle, ariaSort } = useTableSort('by-collection', [
+    'collection',
+    ...columns.map((column) => column.id),
+  ]);
+  const rows = sortRows(data.byCollection, sort, (row, id) => {
+    if (id === 'collection') {
+      return row.collection;
+    }
+    const figure = columns.find((column) => column.id === id)?.value(row.counts);
+    return figure?.status === 'ready' ? figure.value : null;
+  });
   return (
     <GlassCard className="min-w-0">
       <div className="flex min-w-0 flex-col gap-3 p-4">
@@ -303,18 +321,32 @@ function ByCollection({ data }: { data: InventoryResponse }) {
               <caption className="sr-only">Inventory by collection</caption>
               <thead>
                 <tr className="border-b border-glass-border text-xs text-muted-foreground">
-                  <th scope="col" className="py-2 pr-4 font-medium">
+                  <SortHeader
+                    sorted={ariaSort('collection')}
+                    onToggle={() => {
+                      toggle('collection');
+                    }}
+                    className="px-0 pr-4"
+                  >
                     Collection
-                  </th>
+                  </SortHeader>
                   {columns.map((column) => (
-                    <th key={column.label} scope="col" className="py-2 pr-4 text-right font-medium">
+                    <SortHeader
+                      key={column.id}
+                      sorted={ariaSort(column.id)}
+                      onToggle={() => {
+                        toggle(column.id);
+                      }}
+                      align="right"
+                      className="px-0 pr-4"
+                    >
                       {column.label}
-                    </th>
+                    </SortHeader>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {data.byCollection.map((row) => (
+                {rows.map((row) => (
                   <tr key={row.collection} className="border-b border-glass-border/60">
                     <th scope="row" className="py-2 pr-4 font-medium">
                       {row.collection}

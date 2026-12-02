@@ -14,6 +14,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/app/page-header';
 import { CollectionFilter, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
@@ -21,6 +22,7 @@ import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { ErrorPanel, Loading } from '@/features/ops/board-states';
 import { ApiError } from '@/lib/api-client';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -508,7 +510,29 @@ function PersonPanel({ connectionId, collection }: { connectionId: string; colle
   );
 }
 
+const PERSON_ACCESS_COLUMNS = [
+  { id: 'project', label: 'Project' },
+  { id: 'access', label: 'Access' },
+  { id: 'group', label: 'Group' },
+  { id: 'through', label: 'Through' },
+] as const;
+
 function PersonAccessTable({ data }: { data: NonNullable<import('./api').PersonAccessResponse['access']> }) {
+  const { sort, toggle, ariaSort } = useTableSort(
+    'person-access',
+    PERSON_ACCESS_COLUMNS.map((column) => column.id),
+  );
+  const throughOf = (reach: (typeof data.projects)[number]) =>
+    reach.path.length === 0 ? 'Direct member' : reach.path.join(' › ');
+  const projects = sortRows(data.projects, sort, (reach, column) =>
+    column === 'access'
+      ? reach.access
+      : column === 'group'
+        ? reach.group
+        : column === 'through'
+          ? throughOf(reach)
+          : reach.project,
+  );
   return (
     <GlassCard className="min-w-0">
       <section aria-labelledby="person-access" className="flex min-w-0 flex-col gap-3 p-6">
@@ -529,19 +553,22 @@ function PersonAccessTable({ data }: { data: NonNullable<import('./api').PersonA
               <caption className="sr-only">{`Projects ${data.name} can reach`}</caption>
               <thead>
                 <tr className="border-b border-glass-border">
-                  {['Project', 'Access', 'Group', 'Through'].map((heading) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
+                  {PERSON_ACCESS_COLUMNS.map((column) => (
+                    <SortHeader
+                      key={column.id}
+                      sorted={ariaSort(column.id)}
+                      onToggle={() => {
+                        toggle(column.id);
+                      }}
+                      className="whitespace-nowrap"
                     >
-                      {heading}
-                    </th>
+                      {column.label}
+                    </SortHeader>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {data.projects.map((reach) => (
+                {projects.map((reach) => (
                   <tr
                     key={`${reach.project}/${reach.group}`}
                     className="border-b border-glass-border last:border-0"
@@ -551,9 +578,7 @@ function PersonAccessTable({ data }: { data: NonNullable<import('./api').PersonA
                     </th>
                     <td className="px-3 py-1.5">{reach.access}</td>
                     <td className="px-3 py-1.5">{reach.group}</td>
-                    <td className="break-all px-3 py-1.5 text-muted-foreground">
-                      {reach.path.length === 0 ? 'Direct member' : reach.path.join(' › ')}
-                    </td>
+                    <td className="break-all px-3 py-1.5 text-muted-foreground">{throughOf(reach)}</td>
                   </tr>
                 ))}
               </tbody>

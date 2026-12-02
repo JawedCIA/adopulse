@@ -257,6 +257,57 @@ describe('pipelines page', () => {
     ).toBeInTheDocument();
   });
 
+  it('sorts its runs by a column, kept in the address (F-080)', async () => {
+    pipelines([
+      run({ buildId: 1, buildNumber: '1', pipelineName: 'Zeta CI', startTime: minutesAgo(30) }),
+      run({ buildId: 2, buildNumber: '2', pipelineName: 'alpha CI', startTime: minutesAgo(2) }),
+      run({ buildId: 3, buildNumber: '3', pipelineName: 'Mid CI', startTime: minutesAgo(10) }),
+    ]);
+    const { user, router } = renderApp('/pipelines');
+
+    const table = await screen.findByRole('table', { name: 'Running pipelines' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    expect(names()).toEqual(['Zeta CI #1', 'Mid CI #3', 'alpha CI #2']);
+
+    await user.click(within(table).getByRole('button', { name: 'Pipeline' }));
+
+    expect(names()).toEqual(['alpha CI #2', 'Mid CI #3', 'Zeta CI #1']);
+    expect(router.state.location.search).toContain('sort.runs=pipeline%3Aasc');
+  });
+
+  it('sorts its runs by status worst first, not alphabetically (F-080)', async () => {
+    pipelines([
+      run({ buildId: 1, buildNumber: '1', pipelineName: 'On time', startTime: minutesAgo(1) }),
+      run({
+        buildId: 2,
+        buildNumber: '2',
+        pipelineName: 'New',
+        startTime: minutesAgo(2),
+        typicalSeconds: null,
+      }),
+      run({ buildId: 3, buildNumber: '3', pipelineName: 'Over', startTime: minutesAgo(15) }),
+      run({ buildId: 4, buildNumber: '4', pipelineName: 'Stuck', startTime: minutesAgo(3), stuck: true }),
+    ]);
+    const { user } = renderApp('/pipelines');
+
+    const table = await screen.findByRole('table', { name: 'Running pipelines' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+
+    await user.click(within(table).getByRole('button', { name: 'Status' }));
+    expect(names()).toEqual(['Stuck #4', 'Over #3', 'On time #1', 'New #2']);
+
+    await user.click(within(table).getByRole('button', { name: 'Status' }));
+    expect(names()).toEqual(['New #2', 'On time #1', 'Over #3', 'Stuck #4']);
+  });
+
   it('shows 25 runs per page and filters by pipeline name', async () => {
     pipelines(
       Array.from({ length: 30 }, (_, index) =>

@@ -329,6 +329,24 @@ describe('alerts page', () => {
     expect(await within(section).findByText('Saved.')).toBeInTheDocument();
   });
 
+  it('sorts its alert rules by a column, kept in the address (F-080)', async () => {
+    serve();
+    const { user, router } = renderApp('/alerts');
+
+    const table = await screen.findByRole('table', { name: 'Alert rules' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(names()).toEqual(['No idle agent in a pool', 'Long queue wait']);
+
+    await user.click(within(table).getByRole('button', { name: 'Rule' }));
+
+    expect(names()).toEqual(['Long queue wait', 'No idle agent in a pool']);
+    expect(router.state.location.search).toContain('sort.alert-rules=rule%3Aasc');
+  });
+
   it('shows why the rules could not be saved', async () => {
     serve();
     server.use(

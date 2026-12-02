@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/app/page-header';
 import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
@@ -14,6 +15,7 @@ import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { FreshnessNote } from '@/features/ops/freshness';
 import { poolKey, usePoolChoice } from '@/features/ops/pool-choice';
 import { PoolChips } from '@/features/ops/pool-chips';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 
 import {
   useQueue,
@@ -259,28 +261,42 @@ function chartLabel(data: WaitsResponse, poolName: string | undefined): string {
 }
 
 function WaitTable({ data }: { data: WaitsResponse }) {
+  const { sort, toggle, ariaSort } = useTableSort('waits', ['time', 'jobs', 'p50', 'p95']);
+  const slices = sortRows(data.slices, sort, (slice, column) =>
+    column === 'jobs'
+      ? slice.jobs
+      : column === 'p50'
+        ? slice.p50Seconds
+        : column === 'p95'
+          ? slice.p95Seconds
+          : new Date(slice.start),
+  );
+  const header = (id: string, label: string, last = false) => (
+    <SortHeader
+      sorted={ariaSort(id)}
+      onToggle={() => {
+        toggle(id);
+      }}
+      align={id === 'time' ? 'left' : 'right'}
+      className={last ? 'px-0' : 'px-0 pr-4'}
+    >
+      {label}
+    </SortHeader>
+  );
   return (
     <div className="max-h-96 overflow-auto">
       <table className="w-full text-sm">
         <caption className="sr-only">{`Wait time per ${sliceText[data.sliceSeconds] ?? `${String(data.sliceSeconds)} seconds`}`}</caption>
         <thead>
           <tr className="text-left text-muted-foreground">
-            <th scope="col" className="py-2 pr-4 font-medium">
-              Time
-            </th>
-            <th scope="col" className="py-2 pr-4 text-right font-medium">
-              Jobs
-            </th>
-            <th scope="col" className="py-2 pr-4 text-right font-medium">
-              {P50_NAME}
-            </th>
-            <th scope="col" className="py-2 text-right font-medium">
-              {P95_NAME}
-            </th>
+            {header('time', 'Time')}
+            {header('jobs', 'Jobs')}
+            {header('p50', P50_NAME)}
+            {header('p95', P95_NAME, true)}
           </tr>
         </thead>
         <tbody>
-          {data.slices.map((slice) => (
+          {slices.map((slice) => (
             <tr key={slice.start} className="border-t border-border">
               <td className="py-2 pr-4">{sliceLabel(Date.parse(slice.start), data.sliceSeconds)}</td>
               <td className="py-2 pr-4 text-right tabular-nums">{slice.jobs}</td>

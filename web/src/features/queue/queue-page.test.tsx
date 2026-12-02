@@ -219,6 +219,25 @@ describe('queue page', () => {
     expect(screen.getByRole('img', { name: /^Wait time for/ })).toBeInTheDocument();
   });
 
+  it('sorts its wait times by a column, kept in the address (F-080)', async () => {
+    queueBoard([poolQueue()]);
+    const { user, router } = renderApp('/queue');
+
+    await user.click(await screen.findByRole('button', { name: 'Show as table' }));
+    const table = screen.getByRole('table', { name: 'Wait time per hour' });
+    const jobs = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[1]?.textContent);
+    expect(jobs()).toEqual(['3', '0', '1']);
+
+    await user.click(within(table).getByRole('button', { name: 'Jobs' }));
+
+    expect(jobs()).toEqual(['0', '1', '3']);
+    expect(router.state.location.search).toContain('sort.waits=jobs%3Aasc');
+  });
+
   it('asks for the chosen range, 24 hours by default', async () => {
     const requests = queueBoard([poolQueue()], (url) =>
       waits({ range: (url.searchParams.get('range') ?? '24h') as WaitsResponse['range'] }),

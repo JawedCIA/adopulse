@@ -215,6 +215,74 @@ describe('platform page', () => {
     expect(screen.getByText('Not available')).toBeInTheDocument();
   });
 
+  it('sorts its response times by a column, kept in the address (F-080)', async () => {
+    platform();
+    const { user, router } = renderApp('/platform');
+
+    await user.click(await screen.findByRole('button', { name: 'Show as table' }));
+    const table = screen.getByRole('table', { name: 'Response time per interval' });
+    const firstRow = () => within(table).getAllByRole('row')[1];
+    expect(firstRow()).not.toHaveTextContent('110 ms');
+
+    await user.click(within(table).getByRole('button', { name: 'p50' }));
+
+    expect(firstRow()).toHaveTextContent('110 ms500 ms401100%');
+    expect(router.state.location.search).toContain('sort.response=p50%3Aasc');
+  });
+
+  it('sorts its API areas by a column, kept in the address (F-080)', async () => {
+    platform();
+    const { user, router } = renderApp('/platform');
+
+    const table = await screen.findByRole('table', { name: 'Requests per API area' });
+    const areas = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(areas()).toEqual(['Builds', 'Work items']);
+
+    await user.click(within(table).getByRole('button', { name: 'Requests' }));
+
+    expect(areas()).toEqual(['Work items', 'Builds']);
+    expect(router.state.location.search).toContain('sort.areas=requests%3Aasc');
+  });
+
+  it('sorts its stuck projects by a column, kept in the address (F-080)', async () => {
+    platform(
+      response({
+        stuckProjects: [
+          {
+            collection: 'DefaultCollection',
+            name: 'Zeta',
+            state: 'createPending',
+            lastUpdateTime: minutesAgo(180),
+          },
+          {
+            collection: 'DefaultCollection',
+            name: 'alpha',
+            state: 'deleting',
+            lastUpdateTime: minutesAgo(90),
+          },
+        ],
+      }),
+    );
+    const { user, router } = renderApp('/platform');
+
+    const table = await screen.findByRole('table', { name: 'Projects stuck being created or deleted' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    expect(names()).toEqual(['Zeta', 'alpha']);
+
+    await user.click(within(table).getByRole('button', { name: 'Project' }));
+
+    expect(names()).toEqual(['alpha', 'Zeta']);
+    expect(router.state.location.search).toContain('sort.stuck=project%3Aasc');
+  });
+
   it('says so when no project is stuck', async () => {
     platform(response({ stuckProjects: [] }));
     renderApp('/platform');

@@ -106,6 +106,7 @@ A component test covers each of these states.
 - Numbers and dates through `Intl` formatters; relative time for recent events ("3 min ago") with the exact time on hover.
 - Keyboard navigable, visible focus, semantic HTML, labels on every control. Respect `prefers-reduced-motion`.
 - Tables: sortable, filterable, virtualized past a few hundred rows, sticky headers.
+- Sorting (F-080): every orderable column heading is a `SortHeader`, and the sort lives in the address as `?sort.<table>=<column>:<asc|desc>` through `useTableSort` (hand-written tables, with `sortRows`) or `useTableSorting` (TanStack Table). Clicks go ascending, descending, then back to the table's own order. A table loaded a page at a time from the server (Failures' runs) does not sort in the browser and says its order instead.
 - Deep links: filters and selected ranges live in the URL so a view can be shared.
 
 ### Collection filter (F-077)

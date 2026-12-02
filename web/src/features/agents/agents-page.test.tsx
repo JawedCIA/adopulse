@@ -369,6 +369,23 @@ describe('agents page', () => {
     expect(screen.getByText('1–25 of 60')).toBeInTheDocument();
   });
 
+  it('goes back to the first page when the sort changes (F-080)', async () => {
+    const many = Array.from({ length: 60 }, (_, index) =>
+      agent({ id: index + 1, name: `agent-${String(index + 1).padStart(2, '0')}` }),
+    );
+    board([pool({ total: 60 })], { 1: many });
+    const { user } = renderApp('/agents');
+
+    await screen.findByText('agent-01');
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(rowNames()[0]).toBe('agent-26');
+
+    await user.click(screen.getByRole('button', { name: 'Agent' }));
+
+    expect(rowNames()[0]).toBe('agent-60');
+    expect(screen.getByText('1–25 of 60')).toBeInTheDocument();
+  });
+
   it('sorts by a column and says which way', async () => {
     board([pool({ total: 3 })], {
       1: [
@@ -387,6 +404,26 @@ describe('agents page', () => {
 
     expect(rowNames()).toEqual(['charlie', 'bravo', 'alpha']);
     expect(screen.getByRole('columnheader', { name: /Agent/ })).toHaveAttribute('aria-sort', 'descending');
+  });
+
+  it('sorts its agents by a column, kept in the address (F-080)', async () => {
+    board([pool({ total: 3 })], {
+      1: [
+        agent({ id: 1, name: 'alpha', version: '3.230.0' }),
+        agent({ id: 2, name: 'bravo', version: '3.100.0' }),
+        agent({ id: 3, name: 'charlie', version: '3.9.0' }),
+      ],
+    });
+    const { user, router } = renderApp('/agents');
+
+    await screen.findByText('charlie');
+    expect(rowNames()).toEqual(['alpha', 'bravo', 'charlie']);
+
+    await user.click(screen.getByRole('button', { name: 'Version' }));
+
+    expect(rowNames()).toEqual(['charlie', 'bravo', 'alpha']);
+    expect(screen.getByRole('columnheader', { name: /Version/ })).toHaveAttribute('aria-sort', 'ascending');
+    expect(router.state.location.search).toContain('sort.agents=version%3Aasc');
   });
 
   it('filters the agents by name', async () => {

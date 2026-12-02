@@ -550,37 +550,41 @@ function FailedRunTable({ runs }: { runs: FailedRun[] }) {
     getCoreRowModel: getCoreRowModel(),
     getRowId: (run) => `${run.collection}/${String(run.buildId)}`,
   });
+  // Loaded a page at a time ("Load more"), so the runs keep the server's order and their headings do not sort (F-080).
   return (
-    <div className="min-w-0 overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Failed runs, newest first</caption>
-        <thead>
-          {table.getHeaderGroups().map((group) => (
-            <tr key={group.id} className="border-b border-glass-border">
-              {group.headers.map((header) => (
-                <th
-                  key={header.id}
-                  scope="col"
-                  className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
-                >
-                  {flexRender(header.column.columnDef.header, header.getContext())}
-                </th>
-              ))}
-            </tr>
-          ))}
-        </thead>
-        <tbody>
-          {table.getRowModel().rows.map((row) => (
-            <tr key={row.id} className="border-b border-glass-border align-top last:border-0">
-              {row.getVisibleCells().map((cell) => (
-                <td key={cell.id} className="px-3 py-2">
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="flex min-w-0 flex-col gap-2">
+      <p className="text-xs text-muted-foreground">Newest first, a page at a time.</p>
+      <div className="min-w-0 overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <caption className="sr-only">Failed runs, newest first</caption>
+          <thead>
+            {table.getHeaderGroups().map((group) => (
+              <tr key={group.id} className="border-b border-glass-border">
+                {group.headers.map((header) => (
+                  <th
+                    key={header.id}
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </th>
+                ))}
+              </tr>
+            ))}
+          </thead>
+          <tbody>
+            {table.getRowModel().rows.map((row) => (
+              <tr key={row.id} className="border-b border-glass-border align-top last:border-0">
+                {row.getVisibleCells().map((cell) => (
+                  <td key={cell.id} className="px-3 py-2">
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

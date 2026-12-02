@@ -246,6 +246,24 @@ describe('work items page', () => {
     expect(within(table).getByRole('button', { name: 'Bug' })).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('sorts its types by a column, kept in the address (F-080)', async () => {
+    workItems();
+    const { user, router } = renderApp('/work-items');
+
+    await user.click(await screen.findByRole('button', { name: 'Show as table' }));
+    const table = screen.getByRole('table', { name: 'Work items by type and state category' });
+    const types = () =>
+      within(table)
+        .getAllByRole('rowheader')
+        .map((header) => header.textContent);
+    expect(types()).toEqual(['Bug', 'User Story']);
+
+    await user.click(within(table).getByRole('button', { name: 'Total' }));
+
+    expect(types()).toEqual(['User Story', 'Bug']);
+    expect(router.state.location.search).toContain('sort.types=total%3Aasc');
+  });
+
   it('filters by project and keeps the choice in the address', async () => {
     const requests = workItems((url) =>
       url.searchParams.get('project') === 'Support'

@@ -396,6 +396,52 @@ describe('overview page', () => {
     expect(rows[1]?.textContent).toMatch(/^\d\d:\d\d782181\.0$/);
   });
 
+  it('sorts its activity per minute by a column, kept in the address (F-080)', async () => {
+    serve(
+      overview(),
+      timeline((_, index) => (index === 30 ? { queued: 0 } : {})),
+    );
+    const { user, router } = renderApp('/');
+
+    const card = await screen.findByRole('region', { name: 'Activity' });
+    await user.click(within(card).getByRole('button', { name: 'Show as table' }));
+    const table = within(card).getByRole('table');
+    const firstQueued = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent)[0];
+    expect(firstQueued()).toBe('3');
+
+    await user.click(within(table).getByRole('button', { name: 'Queued' }));
+
+    expect(firstQueued()).toBe('0');
+    expect(router.state.location.search).toContain('sort.activity=queued%3Aasc');
+  });
+
+  it('sorts its results per minute by a column, kept in the address (F-080)', async () => {
+    serve(
+      overview(),
+      timeline((_, index) => (index === 30 ? { succeeded: 0 } : {})),
+    );
+    const { user, router } = renderApp('/');
+
+    const card = await screen.findByRole('region', { name: 'Results per minute' });
+    await user.click(within(card).getByRole('button', { name: 'Show as table' }));
+    const table = within(card).getByRole('table');
+    const firstSucceeded = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent)[0];
+    expect(firstSucceeded()).toBe('10');
+
+    await user.click(within(table).getByRole('button', { name: 'Succeeded' }));
+
+    expect(firstSucceeded()).toBe('0');
+    expect(router.state.location.search).toContain('sort.results=succeeded%3Aasc');
+  });
+
   it('says when the live charts have nothing yet, or a series has no data this hour', async () => {
     const nothing = timeline(() => ({
       queued: null,

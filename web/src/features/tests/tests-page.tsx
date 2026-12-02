@@ -1,4 +1,10 @@
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+} from '@tanstack/react-table';
 import { CircleCheck, CircleX, Database, FlaskConical, Shuffle, TriangleAlert } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -11,6 +17,7 @@ import {
   useShowCollectionColumn,
 } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
@@ -18,6 +25,7 @@ import { useSelectedConnection } from '@/features/connections/selected-connectio
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort, useTableSorting } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -338,6 +346,10 @@ function TrendCard({ data, window }: { data: TestsResponse; window: TestWindow }
   }));
   const options = useMemo(() => trendChartOptions(data.trend, colors), [data.trend, colors]);
   const days = data.trend.filter((point) => point.passRate !== null);
+  const { sort, toggle, ariaSort } = useTableSort('trend', ['date', 'runs', 'passRate']);
+  const trend = sortRows(data.trend, sort, (point, column) =>
+    column === 'runs' ? point.runs : column === 'passRate' ? point.passRate : point.date,
+  );
   const label = `Daily test pass rate for the ${windowLabel[window].toLowerCase()}: ${String(days.length)} days with test runs, overall ${formatRate(data.summary.passRate)}`;
   return (
     <GlassCard className="min-w-0">
@@ -362,19 +374,27 @@ function TrendCard({ data, window }: { data: TestsResponse; window: TestWindow }
               <caption className="sr-only">Pass rate by day</caption>
               <thead>
                 <tr className="border-b border-glass-border">
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                    Day
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                    Runs
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                    Pass rate
-                  </th>
+                  {(
+                    [
+                      ['date', 'Day'],
+                      ['runs', 'Runs'],
+                      ['passRate', 'Pass rate'],
+                    ] as const
+                  ).map(([id, heading]) => (
+                    <SortHeader
+                      key={id}
+                      sorted={ariaSort(id)}
+                      onToggle={() => {
+                        toggle(id);
+                      }}
+                    >
+                      {heading}
+                    </SortHeader>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {data.trend.map((point) => (
+                {trend.map((point) => (
                   <tr key={point.date} className="border-b border-glass-border last:border-0">
                     <th scope="row" className="px-3 py-1.5 font-normal">
                       {point.date}
@@ -399,6 +419,7 @@ function TrendCard({ data, window }: { data: TestsResponse; window: TestWindow }
 const pipelineColumns: ColumnDef<PipelineTests>[] = [
   {
     id: 'pipeline',
+    accessorFn: (item) => item.pipelineName,
     header: 'Pipeline',
     cell: ({ row }) => (
       <span className="flex min-w-0 flex-col">
@@ -407,10 +428,21 @@ const pipelineColumns: ColumnDef<PipelineTests>[] = [
       </span>
     ),
   },
-  { id: 'runs', header: 'Runs', cell: ({ row }) => number.format(row.original.runs) },
-  { id: 'failed', header: 'Failed tests', cell: ({ row }) => number.format(row.original.failed) },
+  {
+    id: 'runs',
+    accessorFn: (item) => item.runs,
+    header: 'Runs',
+    cell: ({ row }) => number.format(row.original.runs),
+  },
+  {
+    id: 'failed',
+    accessorFn: (item) => item.failed,
+    header: 'Failed tests',
+    cell: ({ row }) => number.format(row.original.failed),
+  },
   {
     id: 'rate',
+    accessorFn: (item) => item.passRate,
     header: 'Pass rate',
     cell: ({ row }) => (
       <span className="flex min-w-32 flex-col gap-1">
@@ -444,6 +476,7 @@ function PipelinesCard({ pipelines }: { pipelines: PipelineTests[] }) {
           Pipelines, worst first
         </h2>
         <DataTable
+          sortKey="test-pipelines"
           rows={pipelines}
           columns={pipelineColumns}
           caption="Pipelines by test pass rate, worst first"
@@ -457,6 +490,7 @@ function PipelinesCard({ pipelines }: { pipelines: PipelineTests[] }) {
 const flakyColumns: ColumnDef<FlakyTest>[] = [
   {
     id: 'test',
+    accessorFn: (item) => item.testName,
     header: 'Test',
     cell: ({ row }) => (
       <span className="flex min-w-0 flex-col">
@@ -470,6 +504,7 @@ const flakyColumns: ColumnDef<FlakyTest>[] = [
   },
   {
     id: 'pipeline',
+    accessorFn: (item) => item.pipelineName,
     header: 'Pipeline',
     cell: ({ row }) => (
       <span className="flex flex-col">
@@ -478,10 +513,21 @@ const flakyColumns: ColumnDef<FlakyTest>[] = [
       </span>
     ),
   },
-  { id: 'passed', header: 'Passed', cell: ({ row }) => number.format(row.original.passed) },
-  { id: 'failed', header: 'Failed', cell: ({ row }) => number.format(row.original.failed) },
+  {
+    id: 'passed',
+    accessorFn: (item) => item.passed,
+    header: 'Passed',
+    cell: ({ row }) => number.format(row.original.passed),
+  },
+  {
+    id: 'failed',
+    accessorFn: (item) => item.failed,
+    header: 'Failed',
+    cell: ({ row }) => number.format(row.original.failed),
+  },
   {
     id: 'flakiness',
+    accessorFn: (item) => item.flakiness,
     header: 'Fails',
     cell: ({ row }) => (
       <span className="tabular-nums">{`${percent.format(row.original.flakiness)} of runs`}</span>
@@ -516,6 +562,7 @@ function FlakyCard({ data, window }: { data: TestsResponse; window: TestWindow }
               Tests that both passed and failed on the same pipeline, most failures first.
             </p>
             <DataTable
+              sortKey="flaky"
               rows={flaky.tests}
               columns={flakyColumns}
               caption="Flaky tests, most failures first"
@@ -534,11 +581,14 @@ function FlakyCard({ data, window }: { data: TestsResponse; window: TestWindow }
 }
 
 function DataTable<T>({
+  sortKey,
   rows,
   columns,
   caption,
   rowId,
 }: {
+  /** The table's key for its sort in the address (F-080). */
+  sortKey: string;
   rows: T[];
   columns: ColumnDef<T>[];
   caption: string;
@@ -546,13 +596,19 @@ function DataTable<T>({
 }) {
   // The Collection column only when the page shows several collections (F-077).
   const showCollection = useShowCollectionColumn();
+  const { toggle, ariaSort, sorting, defaultColumn } = useTableSorting(
+    sortKey,
+    columns.flatMap((column) => (column.id === undefined ? [] : [column.id])),
+  );
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: rows,
     columns,
-    state: { columnVisibility: { collection: showCollection } },
+    state: { sorting, columnVisibility: { collection: showCollection } },
+    defaultColumn,
     getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
     getRowId: rowId,
   });
   return (
@@ -562,15 +618,28 @@ function DataTable<T>({
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id} className="border-b border-glass-border">
-              {group.headers.map((header) => (
-                <th
-                  key={header.id}
-                  scope="col"
-                  className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
-                >
-                  {flexRender(header.column.columnDef.header, header.getContext())}
-                </th>
-              ))}
+              {group.headers.map((header) =>
+                header.column.getCanSort() ? (
+                  <SortHeader
+                    key={header.id}
+                    sorted={ariaSort(header.column.id)}
+                    onToggle={() => {
+                      toggle(header.column.id);
+                    }}
+                    className="whitespace-nowrap"
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </SortHeader>
+                ) : (
+                  <th
+                    key={header.id}
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </th>
+                ),
+              )}
             </tr>
           ))}
         </thead>

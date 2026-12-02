@@ -13,6 +13,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/app/page-header';
 import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
@@ -20,6 +21,7 @@ import { useSelectedConnection } from '@/features/connections/selected-connectio
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -330,6 +332,17 @@ function TypesTable({ types }: { types: TypeCounts[] }) {
       count: 0,
     })),
   ).map((c) => c.category);
+  // Each category's column goes by its name, so a sort keeps its column when the categories change.
+  const { sort, toggle, ariaSort } = useTableSort('types', ['type', 'total', ...categories]);
+  const rows = sortRows(types, sort, (type, column) => {
+    if (column === 'type') {
+      return type.type;
+    }
+    if (column === 'total') {
+      return type.total;
+    }
+    return type.categories.find((c) => c.category === column)?.count ?? 0;
+  });
 
   return (
     <div className="min-w-0 overflow-x-auto">
@@ -337,21 +350,42 @@ function TypesTable({ types }: { types: TypeCounts[] }) {
         <caption className="sr-only">Work items by type and state category</caption>
         <thead>
           <tr className="border-b border-glass-border text-muted-foreground">
-            <th scope="col" className="px-3 py-2 font-medium">
+            <SortHeader
+              sorted={ariaSort('type')}
+              onToggle={() => {
+                toggle('type');
+              }}
+            >
               Type
-            </th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">
+            </SortHeader>
+            <SortHeader
+              sorted={ariaSort('total')}
+              onToggle={() => {
+                toggle('total');
+              }}
+              align="right"
+            >
               Total
-            </th>
-            {categories.map((category) => (
-              <th key={category} scope="col" className="whitespace-nowrap px-3 py-2 text-right font-medium">
-                {categoryLook(category).label}
-              </th>
-            ))}
+            </SortHeader>
+            {categories.map((category) => {
+              return (
+                <SortHeader
+                  key={category}
+                  sorted={ariaSort(category)}
+                  onToggle={() => {
+                    toggle(category);
+                  }}
+                  align="right"
+                  className="whitespace-nowrap"
+                >
+                  {categoryLook(category).label}
+                </SortHeader>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {types.map((type) => {
+          {rows.map((type) => {
             const expanded = open.has(type.type);
             return (
               <Fragment key={type.type}>

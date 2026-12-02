@@ -266,6 +266,54 @@ describe('environments page', () => {
     ).toEqual(['2026-11-091850', '2026-11-162270']);
   });
 
+  it('sorts its weeks by a column, kept in the address (F-080)', async () => {
+    serve(
+      withFlows(
+        environments({
+          tiers: [
+            { tier: 'Development', environments: 1, deployments: 40, successRate: 0.95, weekly: [22, 18] },
+            { tier: 'Production', environments: 1, deployments: 12, successRate: 0.75, weekly: [5, 7] },
+            { tier: 'Other', environments: 1, deployments: 0, successRate: null, weekly: [0, 0] },
+          ],
+        }),
+      ),
+    );
+    const { user, router } = renderApp('/environments');
+
+    const card = await screen.findByRole('region', { name: 'Deployments per week' });
+    await user.click(within(card).getByRole('button', { name: 'Show as table' }));
+    const table = within(card).getByRole('table');
+    const weeks = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(weeks()).toEqual(['2026-11-09', '2026-11-16']);
+
+    await user.click(within(table).getByRole('button', { name: 'Development' }));
+
+    expect(weeks()).toEqual(['2026-11-16', '2026-11-09']);
+    expect(router.state.location.search).toContain('sort.weeks=Development%3Aasc');
+  });
+
+  it('sorts its environments by a column, kept in the address (F-080)', async () => {
+    serve();
+    const { user, router } = renderApp('/environments');
+
+    const table = await screen.findByRole('table', { name: 'Every environment' });
+    const projects = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    expect(projects()).toEqual(['Payments', 'Payments', 'Billing']);
+
+    await user.click(within(table).getByRole('button', { name: 'Project' }));
+
+    expect(projects()).toEqual(['Billing', 'Payments', 'Payments']);
+    expect(router.state.location.search).toContain('sort.environments=project%3Aasc');
+  });
+
   it('lists every environment with its project, deployments, success rate, last deployment, and time between', async () => {
     serve();
     renderApp('/environments');

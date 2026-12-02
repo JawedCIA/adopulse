@@ -219,6 +219,81 @@ describe('tests page', () => {
     ).toEqual(['Orders_Retry_Flaky007PlatformCI.Tests.dll', 'Platform CIPlatform', '7', '3', '30% of runs']);
   });
 
+  it('sorts its days by a column, kept in the address (F-080)', async () => {
+    tests();
+    const { user, router } = renderApp('/tests');
+
+    await user.click(await screen.findByRole('button', { name: 'Show as table' }));
+    const table = screen.getByRole('table', { name: 'Pass rate by day' });
+    const days = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(days()).toEqual(['2026-11-18', '2026-11-19']);
+
+    await user.click(within(table).getByRole('button', { name: 'Pass rate' }));
+
+    // A day without runs has no pass rate, so it goes last.
+    expect(days()).toEqual(['2026-11-19', '2026-11-18']);
+    expect(router.state.location.search).toContain('sort.trend=passRate%3Aasc');
+  });
+
+  it('sorts its pipelines by a column, kept in the address (F-080)', async () => {
+    tests();
+    const { user, router } = renderApp('/tests');
+
+    const table = await screen.findByRole('table', { name: 'Pipelines by test pass rate, worst first' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    expect(names()).toEqual(['Platform NightlyPlatform', 'Platform CIPlatform']);
+
+    await user.click(within(table).getByRole('button', { name: 'Pipeline' }));
+
+    expect(names()).toEqual(['Platform CIPlatform', 'Platform NightlyPlatform']);
+    expect(router.state.location.search).toContain('sort.test-pipelines=pipeline%3Aasc');
+  });
+
+  it('sorts its flaky tests by a column, kept in the address (F-080)', async () => {
+    const base = response();
+    const first = base.flaky.tests[0];
+    if (first === undefined) {
+      throw new Error('The fixture has a flaky test.');
+    }
+    tests(
+      response({
+        flaky: {
+          available: true,
+          count: 2,
+          tests: [first, { ...first, testName: 'Alpha_Login_Flaky', failed: 2 }],
+        },
+      }),
+    );
+    const { user, router } = renderApp('/tests');
+
+    const table = await screen.findByRole('table', { name: 'Flaky tests, most failures first' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    expect(names()).toEqual([
+      'Orders_Retry_Flaky007PlatformCI.Tests.dll',
+      'Alpha_Login_FlakyPlatformCI.Tests.dll',
+    ]);
+
+    await user.click(within(table).getByRole('button', { name: 'Test' }));
+
+    expect(names()).toEqual([
+      'Alpha_Login_FlakyPlatformCI.Tests.dll',
+      'Orders_Retry_Flaky007PlatformCI.Tests.dll',
+    ]);
+    expect(router.state.location.search).toContain('sort.flaky=test%3Aasc');
+  });
+
   it('says flaky tests need Analytics where the server has none', async () => {
     tests(response({ flaky: { available: false, count: 0, tests: [] } }));
     renderApp('/tests');

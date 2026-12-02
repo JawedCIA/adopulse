@@ -215,7 +215,7 @@ describe('attachments page', () => {
         .map((row) => row.textContent),
     ).toEqual(['Test Case (test case)22 KB', 'Bug43 MB']);
     const recent = screen.getByRole('table', {
-      name: 'Work items with recently attached files, newest first',
+      name: 'Work items with recently attached files',
     });
     const cells = within(recent)
       .getAllByRole('cell')
@@ -234,6 +234,85 @@ describe('attachments page', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(document.querySelector('b')).toBeNull();
+  });
+
+  it('sorts its days by a column, kept in the address (F-080)', async () => {
+    attachments(
+      response({
+        days: [
+          { date: '2026-11-20', attachments: 6, bytes: 3 * 1024 * 1024 },
+          { date: '2026-11-19', attachments: 0, bytes: 0 },
+        ],
+      }),
+    );
+    const { user, router } = renderApp('/attachments');
+
+    await user.click(await screen.findByRole('button', { name: 'Show as table' }));
+    const table = screen.getByRole('table', { name: 'Files attached per day' });
+    const days = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(days()).toEqual(['2026-11-20', '2026-11-19']);
+
+    await user.click(within(table).getByRole('button', { name: 'Day' }));
+
+    expect(days()).toEqual(['2026-11-19', '2026-11-20']);
+    expect(router.state.location.search).toContain('sort.days=date%3Aasc');
+  });
+
+  it('sorts its types by a column, kept in the address (F-080)', async () => {
+    attachments();
+    const { user, router } = renderApp('/attachments');
+
+    const table = await screen.findByRole('table', { name: 'Files attached by work item type' });
+    const types = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(types()).toEqual(['Test Case (test case)', 'Bug']);
+
+    await user.click(within(table).getByRole('button', { name: 'Type' }));
+
+    expect(types()).toEqual(['Bug', 'Test Case (test case)']);
+    expect(router.state.location.search).toContain('sort.types=type%3Aasc');
+  });
+
+  it('sorts its recently attached work items by a column, kept in the address (F-080)', async () => {
+    const base = response();
+    const first = base.recent[0];
+    if (first === undefined) {
+      throw new Error('The fixture has a recent work item.');
+    }
+    attachments(
+      response({
+        recent: [first, { ...first, workItemId: 7, title: 'Login works', attachments: 1, files: [] }],
+      }),
+    );
+    const { user, router } = renderApp('/attachments');
+
+    const table = await screen.findByRole('table', {
+      name: 'Work items with recently attached files',
+    });
+    const ids = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('link')[0]?.textContent);
+    expect(ids()).toEqual([
+      'Test Case 42: Checkout works(opens in Azure DevOps)',
+      'Test Case 7: Login works(opens in Azure DevOps)',
+    ]);
+
+    await user.click(within(table).getByRole('button', { name: 'Files' }));
+
+    expect(ids()).toEqual([
+      'Test Case 7: Login works(opens in Azure DevOps)',
+      'Test Case 42: Checkout works(opens in Azure DevOps)',
+    ]);
+    expect(router.state.location.search).toContain('sort.recent=count%3Aasc');
   });
 
   it('keeps the window, project, and test-cases-only switch in the address', async () => {
@@ -278,7 +357,7 @@ describe('attachments page', () => {
   it('has no serious accessibility violations with data', async () => {
     attachments();
     renderApp('/attachments');
-    await screen.findByRole('table', { name: 'Work items with recently attached files, newest first' });
+    await screen.findByRole('table', { name: 'Work items with recently attached files' });
 
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
     expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);

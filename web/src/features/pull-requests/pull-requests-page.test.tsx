@@ -269,6 +269,60 @@ describe('pull requests page', () => {
     ]);
   });
 
+  it('sorts its ages by a column, kept in the address (F-080)', async () => {
+    pullRequests();
+    const { user, router } = renderApp('/pull-requests');
+
+    await user.click(await screen.findByRole('button', { name: 'Show as table' }));
+    const table = screen.getByRole('table', { name: 'Open pull requests by age' });
+    const ages = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(ages()[0]).toBe('Under 1 day');
+
+    await user.click(within(table).getByRole('button', { name: 'Open' }));
+
+    expect(ages()).toEqual(['1 to 3 days', '3 to 7 days', '7 to 30 days', 'Over 30 days', 'Under 1 day']);
+    expect(router.state.location.search).toContain('sort.pr-ages=open%3Aasc');
+  });
+
+  it('sorts its oldest open pull requests by a column, kept in the address (F-080)', async () => {
+    pullRequests();
+    const { user, router } = renderApp('/pull-requests');
+
+    const table = await screen.findByRole('table', { name: 'Oldest open pull requests' });
+    const ids = () =>
+      within(table)
+        .getAllByRole('link')
+        .map((link) => link.textContent.split(' ')[0]);
+    expect(ids()).toEqual(['!17', '!21']);
+
+    await user.click(within(table).getByRole('button', { name: 'Open for' }));
+
+    expect(ids()).toEqual(['!21', '!17']);
+    expect(router.state.location.search).toContain('sort.pr-oldest=age%3Aasc');
+  });
+
+  it('sorts its repositories by a column, kept in the address (F-080)', async () => {
+    pullRequests();
+    const { user, router } = renderApp('/pull-requests');
+
+    const table = await screen.findByRole('table', { name: 'Pull requests by repository' });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[0]?.textContent);
+    expect(names()).toEqual(['Platform-apiPlatform', 'Platform-webPlatform']);
+
+    await user.click(within(table).getByRole('button', { name: 'Open' }));
+
+    expect(names()).toEqual(['Platform-webPlatform', 'Platform-apiPlatform']);
+    expect(router.state.location.search).toContain('sort.pr-repos=open%3Aasc');
+  });
+
   it('keeps the window and the project and repository filters in the address', async () => {
     const requests = pullRequests();
     const { user, router } = renderApp('/pull-requests');

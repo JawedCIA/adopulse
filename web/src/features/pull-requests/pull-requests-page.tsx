@@ -1,4 +1,10 @@
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+} from '@tanstack/react-table';
 import {
   CircleCheck,
   ExternalLink,
@@ -20,6 +26,7 @@ import {
   useShowCollectionColumn,
 } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
@@ -28,6 +35,7 @@ import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { formatWait } from '@/features/queue/format';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort, useTableSorting } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -368,6 +376,13 @@ function AgeCard({ data }: { data: PullRequestsResponse }) {
   const old = data.open.ages
     .filter((age) => age.bucket === '7to30d' || age.bucket === 'over30d')
     .reduce((sum, age) => sum + age.count, 0);
+  const { sort, toggle, ariaSort } = useTableSort('pr-ages', ['age', 'open']);
+  // An age sorts by its bucket's place, youngest first, as the API lists them.
+  const ages = sortRows(
+    data.open.ages.map((age, place) => ({ ...age, place })),
+    sort,
+    (age, column) => (column === 'open' ? age.count : age.place),
+  );
   const label = `Open pull requests by age, drafts apart: ${String(data.open.total)} open, ${String(old)} older than 7 days`;
   return (
     <GlassCard className="min-w-0">
@@ -391,16 +406,26 @@ function AgeCard({ data }: { data: PullRequestsResponse }) {
             <caption className="sr-only">Open pull requests by age</caption>
             <thead>
               <tr className="border-b border-glass-border">
-                <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
+                <SortHeader
+                  sorted={ariaSort('age')}
+                  onToggle={() => {
+                    toggle('age');
+                  }}
+                >
                   Age
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
+                </SortHeader>
+                <SortHeader
+                  sorted={ariaSort('open')}
+                  onToggle={() => {
+                    toggle('open');
+                  }}
+                >
                   Open
-                </th>
+                </SortHeader>
               </tr>
             </thead>
             <tbody>
-              {data.open.ages.map((age) => (
+              {ages.map((age) => (
                 <tr key={age.bucket} className="border-b border-glass-border last:border-0">
                   <th scope="row" className="px-3 py-1.5 font-normal">
                     {ageLabels[age.bucket] ?? age.bucket}
@@ -466,6 +491,7 @@ function ReviewState({ pr }: { pr: OpenPullRequest }) {
 const oldestColumns: ColumnDef<OpenPullRequest>[] = [
   {
     id: 'title',
+    accessorFn: (pr) => pr.title,
     header: 'Pull request',
     cell: ({ row }) => (
       <span className="flex min-w-48 flex-col gap-0.5">
@@ -490,6 +516,7 @@ const oldestColumns: ColumnDef<OpenPullRequest>[] = [
   },
   {
     id: 'repository',
+    accessorFn: (pr) => pr.repository,
     header: 'Repository',
     cell: ({ row }) => (
       <span className="flex flex-col">
@@ -500,6 +527,7 @@ const oldestColumns: ColumnDef<OpenPullRequest>[] = [
   },
   {
     id: 'age',
+    accessorFn: (pr) => pr.ageDays,
     header: 'Open for',
     cell: ({ row }) => (
       <span className={cn('whitespace-nowrap tabular-nums', row.original.ageDays >= 7 && 'text-warning')}>
@@ -507,7 +535,13 @@ const oldestColumns: ColumnDef<OpenPullRequest>[] = [
       </span>
     ),
   },
-  { id: 'review', header: 'Review', cell: ({ row }) => <ReviewState pr={row.original} /> },
+  {
+    id: 'review',
+    // Sorted by approvals: the review state is several counts, and approvals say most about how near it is to done.
+    accessorFn: (pr) => pr.approvals,
+    header: 'Review',
+    cell: ({ row }) => <ReviewState pr={row.original} />,
+  },
   { id: 'collection', accessorKey: 'collection', header: 'Collection' },
 ];
 
@@ -525,6 +559,7 @@ function OldestCard({ pullRequests }: { pullRequests: OpenPullRequest[] }) {
           </p>
         ) : (
           <DataTable
+            sortKey="pr-oldest"
             rows={pullRequests}
             columns={oldestColumns}
             caption="Oldest open pull requests"
@@ -539,6 +574,7 @@ function OldestCard({ pullRequests }: { pullRequests: OpenPullRequest[] }) {
 const repositoryColumns: ColumnDef<RepositoryPullRequests>[] = [
   {
     id: 'repository',
+    accessorFn: (item) => item.repository,
     header: 'Repository',
     cell: ({ row }) => (
       <span className="flex flex-col">
@@ -547,11 +583,27 @@ const repositoryColumns: ColumnDef<RepositoryPullRequests>[] = [
       </span>
     ),
   },
-  { id: 'open', header: 'Open', cell: ({ row }) => number.format(row.original.open) },
-  { id: 'oldest', header: 'Oldest open', cell: ({ row }) => formatDays(row.original.oldestOpenDays) },
-  { id: 'completed', header: 'Completed', cell: ({ row }) => number.format(row.original.completed) },
+  {
+    id: 'open',
+    accessorFn: (item) => item.open,
+    header: 'Open',
+    cell: ({ row }) => number.format(row.original.open),
+  },
+  {
+    id: 'oldest',
+    accessorFn: (item) => item.oldestOpenDays,
+    header: 'Oldest open',
+    cell: ({ row }) => formatDays(row.original.oldestOpenDays),
+  },
+  {
+    id: 'completed',
+    accessorFn: (item) => item.completed,
+    header: 'Completed',
+    cell: ({ row }) => number.format(row.original.completed),
+  },
   {
     id: 'median',
+    accessorFn: (item) => item.medianHoursToComplete,
     header: 'Median time to complete',
     cell: ({ row }) => formatHours(row.original.medianHoursToComplete),
   },
@@ -566,6 +618,7 @@ function RepositoriesCard({ repositories }: { repositories: RepositoryPullReques
           By repository
         </h2>
         <DataTable
+          sortKey="pr-repos"
           rows={repositories}
           columns={repositoryColumns}
           caption="Pull requests by repository"
@@ -577,11 +630,14 @@ function RepositoriesCard({ repositories }: { repositories: RepositoryPullReques
 }
 
 function DataTable<T>({
+  sortKey,
   rows,
   columns,
   caption,
   rowId,
 }: {
+  /** The table's key for its sort in the address (F-080). */
+  sortKey: string;
   rows: T[];
   columns: ColumnDef<T>[];
   caption: string;
@@ -589,13 +645,19 @@ function DataTable<T>({
 }) {
   // The Collection column only when the page shows several collections (F-077).
   const showCollection = useShowCollectionColumn();
+  const { toggle, ariaSort, sorting, defaultColumn } = useTableSorting(
+    sortKey,
+    columns.flatMap((column) => (column.id === undefined ? [] : [column.id])),
+  );
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: rows,
     columns,
-    state: { columnVisibility: { collection: showCollection } },
+    state: { sorting, columnVisibility: { collection: showCollection } },
+    defaultColumn,
     getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
     getRowId: rowId,
   });
   return (
@@ -605,15 +667,28 @@ function DataTable<T>({
         <thead>
           {table.getHeaderGroups().map((group) => (
             <tr key={group.id} className="border-b border-glass-border">
-              {group.headers.map((header) => (
-                <th
-                  key={header.id}
-                  scope="col"
-                  className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
-                >
-                  {flexRender(header.column.columnDef.header, header.getContext())}
-                </th>
-              ))}
+              {group.headers.map((header) =>
+                header.column.getCanSort() ? (
+                  <SortHeader
+                    key={header.id}
+                    sorted={ariaSort(header.column.id)}
+                    onToggle={() => {
+                      toggle(header.column.id);
+                    }}
+                    className="whitespace-nowrap"
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </SortHeader>
+                ) : (
+                  <th
+                    key={header.id}
+                    scope="col"
+                    className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </th>
+                ),
+              )}
             </tr>
           ))}
         </thead>

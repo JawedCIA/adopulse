@@ -15,6 +15,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/app/page-header';
 import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
@@ -24,6 +25,7 @@ import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { FreshnessNote } from '@/features/ops/freshness';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -318,6 +320,15 @@ function Tile({ label, value, icon, note }: { label: string; value: string; icon
   );
 }
 
+const RESPONSE_COLUMNS = [
+  { id: 'from', label: 'From' },
+  { id: 'p50', label: 'p50' },
+  { id: 'p95', label: 'p95' },
+  { id: 'requests', label: 'Requests' },
+  { id: 'failed', label: 'Failed' },
+  { id: 'availability', label: 'Availability' },
+] as const;
+
 function ResponseCard({ data, window }: { data: PlatformHealth; window: PlatformWindow }) {
   const [asTable, setAsTable] = useState(false);
   const colors = useThemeValues(() => ({
@@ -333,6 +344,26 @@ function ResponseCard({ data, window }: { data: PlatformHealth; window: Platform
     () => responseChartOptions(data.timeline, colors, withDate),
     [data.timeline, colors, withDate],
   );
+  const { sort, toggle, ariaSort } = useTableSort(
+    'response',
+    RESPONSE_COLUMNS.map((column) => column.id),
+  );
+  const timeline = sortRows(data.timeline, sort, (point, column) => {
+    switch (column) {
+      case 'p50':
+        return point.p50Ms;
+      case 'p95':
+        return point.p95Ms;
+      case 'requests':
+        return point.requests;
+      case 'failed':
+        return point.errors;
+      case 'availability':
+        return point.availability;
+      default:
+        return new Date(point.start);
+    }
+  });
   const label = `Response time in the ${windowLabel[window].toLowerCase()}: p50 ${formatMs(data.overall.p50Ms)}, p95 ${formatMs(data.overall.p95Ms)}`;
   return (
     <GlassCard className="min-w-0">
@@ -357,15 +388,21 @@ function ResponseCard({ data, window }: { data: PlatformHealth; window: Platform
               <caption className="sr-only">Response time per interval</caption>
               <thead>
                 <tr className="border-b border-glass-border">
-                  {['From', 'p50', 'p95', 'Requests', 'Failed', 'Availability'].map((heading) => (
-                    <th key={heading} scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                      {heading}
-                    </th>
+                  {RESPONSE_COLUMNS.map((column) => (
+                    <SortHeader
+                      key={column.id}
+                      sorted={ariaSort(column.id)}
+                      onToggle={() => {
+                        toggle(column.id);
+                      }}
+                    >
+                      {column.label}
+                    </SortHeader>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {data.timeline.map((point) => (
+                {timeline.map((point) => (
                   <tr key={point.start} className="border-b border-glass-border last:border-0">
                     <th scope="row" className="whitespace-nowrap px-3 py-1.5 font-normal">
                       {bucketLabel(point.start, withDate)}
@@ -388,7 +425,39 @@ function ResponseCard({ data, window }: { data: PlatformHealth; window: Platform
   );
 }
 
+const AREA_COLUMNS = [
+  { id: 'area', label: 'Area' },
+  { id: 'requests', label: 'Requests' },
+  { id: 'failed', label: 'Failed' },
+  { id: 'throttled', label: 'Throttled' },
+  { id: 'p50', label: 'p50' },
+  { id: 'p95', label: 'p95' },
+  { id: 'longest', label: 'Longest' },
+] as const;
+
 function AreasCard({ data }: { data: PlatformHealth }) {
+  const { sort, toggle, ariaSort } = useTableSort(
+    'areas',
+    AREA_COLUMNS.map((column) => column.id),
+  );
+  const areas = sortRows(data.areas, sort, (area, column) => {
+    switch (column) {
+      case 'requests':
+        return area.requests;
+      case 'failed':
+        return area.errors;
+      case 'throttled':
+        return area.throttled;
+      case 'p50':
+        return area.p50Ms;
+      case 'p95':
+        return area.p95Ms;
+      case 'longest':
+        return area.maxMs;
+      default:
+        return areaName(area.area);
+    }
+  });
   return (
     <GlassCard className="min-w-0">
       <section aria-labelledby="by-area" className="flex min-w-0 flex-col gap-4 p-6">
@@ -403,19 +472,22 @@ function AreasCard({ data }: { data: PlatformHealth }) {
               <caption className="sr-only">Requests per API area</caption>
               <thead>
                 <tr className="border-b border-glass-border">
-                  {['Area', 'Requests', 'Failed', 'Throttled', 'p50', 'p95', 'Longest'].map((heading) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
+                  {AREA_COLUMNS.map((column) => (
+                    <SortHeader
+                      key={column.id}
+                      sorted={ariaSort(column.id)}
+                      onToggle={() => {
+                        toggle(column.id);
+                      }}
+                      className="whitespace-nowrap"
                     >
-                      {heading}
-                    </th>
+                      {column.label}
+                    </SortHeader>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {data.areas.map((area) => (
+                {areas.map((area) => (
                   <tr key={area.area} className="border-b border-glass-border last:border-0">
                     <th scope="row" className="px-3 py-1.5 font-normal">
                       {areaName(area.area)}
@@ -444,7 +516,30 @@ function AreasCard({ data }: { data: PlatformHealth }) {
   );
 }
 
+const STUCK_COLUMNS = [
+  { id: 'project', label: 'Project' },
+  { id: 'collection', label: 'Collection' },
+  { id: 'state', label: 'State' },
+  { id: 'lastUpdated', label: 'Last updated' },
+] as const;
+
 function StuckCard({ data }: { data: PlatformHealth }) {
+  const { sort, toggle, ariaSort } = useTableSort(
+    'stuck',
+    STUCK_COLUMNS.map((column) => column.id),
+  );
+  const stuck = sortRows(data.stuckProjects, sort, (project, column) => {
+    switch (column) {
+      case 'collection':
+        return project.collection;
+      case 'state':
+        return stateLabel[project.state] ?? project.state;
+      case 'lastUpdated':
+        return new Date(project.lastUpdateTime);
+      default:
+        return project.name;
+    }
+  });
   return (
     <GlassCard className="min-w-0">
       <section aria-labelledby="stuck-projects" className="flex min-w-0 flex-col gap-4 p-6">
@@ -462,19 +557,22 @@ function StuckCard({ data }: { data: PlatformHealth }) {
               <caption className="sr-only">Projects stuck being created or deleted</caption>
               <thead>
                 <tr className="border-b border-glass-border">
-                  {['Project', 'Collection', 'State', 'Last updated'].map((heading) => (
-                    <th
-                      key={heading}
-                      scope="col"
-                      className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
+                  {STUCK_COLUMNS.map((column) => (
+                    <SortHeader
+                      key={column.id}
+                      sorted={ariaSort(column.id)}
+                      onToggle={() => {
+                        toggle(column.id);
+                      }}
+                      className="whitespace-nowrap"
                     >
-                      {heading}
-                    </th>
+                      {column.label}
+                    </SortHeader>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {data.stuckProjects.map((project) => (
+                {stuck.map((project) => (
                   <tr
                     key={`${project.collection}/${project.name}`}
                     className="border-b border-glass-border last:border-0"

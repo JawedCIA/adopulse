@@ -1,4 +1,10 @@
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import {
+  flexRender,
+  getCoreRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+} from '@tanstack/react-table';
 import {
   ExternalLink,
   FileCheck2,
@@ -12,6 +18,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
+import { SortHeader } from '@/components/sort-header';
 import {
   CollectionFilter,
   NotCollected,
@@ -27,6 +34,7 @@ import { useSelectedConnection } from '@/features/connections/selected-connectio
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort, useTableSorting } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -342,6 +350,10 @@ function DaysCard({ data, window }: { data: AttachmentsResponse; window: Attachm
     surface: themeColor('--ap-surface', '#ffffff'),
   }));
   const options = useMemo(() => dayChartOptions(data.days, colors), [data.days, colors]);
+  const days = useTableSort('days', ['date', 'attachments', 'bytes']);
+  const dayRows = sortRows(data.days, days.sort, (day, column) =>
+    column === 'attachments' ? day.attachments : column === 'bytes' ? day.bytes : day.date,
+  );
   const label = `Files attached per day in the ${windowLabel[window].toLowerCase()}: ${String(data.summary.attachments)} files, ${formatBytes(data.summary.bytes)}`;
   return (
     <GlassCard className="min-w-0">
@@ -366,19 +378,27 @@ function DaysCard({ data, window }: { data: AttachmentsResponse; window: Attachm
               <caption className="sr-only">Files attached per day</caption>
               <thead>
                 <tr className="border-b border-glass-border">
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                    Day
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                    Files
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                    Size
-                  </th>
+                  {(
+                    [
+                      ['date', 'Day'],
+                      ['attachments', 'Files'],
+                      ['bytes', 'Size'],
+                    ] as const
+                  ).map(([id, heading]) => (
+                    <SortHeader
+                      key={id}
+                      sorted={days.ariaSort(id)}
+                      onToggle={() => {
+                        days.toggle(id);
+                      }}
+                    >
+                      {heading}
+                    </SortHeader>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {data.days.map((day) => (
+                {dayRows.map((day) => (
                   <tr key={day.date} className="border-b border-glass-border last:border-0">
                     <th scope="row" className="px-3 py-1.5 font-normal">
                       {day.date}
@@ -399,6 +419,10 @@ function DaysCard({ data, window }: { data: AttachmentsResponse; window: Attachm
 }
 
 function TypesCard({ data }: { data: AttachmentsResponse }) {
+  const { sort, toggle, ariaSort } = useTableSort('types', ['type', 'attachments', 'bytes']);
+  const types = sortRows(data.types, sort, (type, column) =>
+    column === 'attachments' ? type.attachments : column === 'bytes' ? type.bytes : type.type,
+  );
   return (
     <GlassCard className="min-w-0">
       <section aria-labelledby="by-type" className="flex min-w-0 flex-col gap-4 p-6">
@@ -409,19 +433,27 @@ function TypesCard({ data }: { data: AttachmentsResponse }) {
           <caption className="sr-only">Files attached by work item type</caption>
           <thead>
             <tr className="border-b border-glass-border">
-              <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                Type
-              </th>
-              <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                Files
-              </th>
-              <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                Size
-              </th>
+              {(
+                [
+                  ['type', 'Type'],
+                  ['attachments', 'Files'],
+                  ['bytes', 'Size'],
+                ] as const
+              ).map(([id, heading]) => (
+                <SortHeader
+                  key={id}
+                  sorted={ariaSort(id)}
+                  onToggle={() => {
+                    toggle(id);
+                  }}
+                >
+                  {heading}
+                </SortHeader>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {data.types.map((type) => (
+            {types.map((type) => (
               <tr key={type.type} className="border-b border-glass-border last:border-0">
                 <th scope="row" className="px-3 py-1.5 font-normal">
                   <span className="inline-flex items-center gap-1.5">
@@ -446,6 +478,7 @@ function TypesCard({ data }: { data: AttachmentsResponse }) {
 const recentColumns: ColumnDef<RecentAttachments>[] = [
   {
     id: 'workItem',
+    accessorFn: (item) => `${item.type} ${String(item.workItemId)}: ${item.title}`,
     header: 'Work item',
     cell: ({ row }) => (
       <span className="flex min-w-48 flex-col gap-0.5">
@@ -476,6 +509,7 @@ const recentColumns: ColumnDef<RecentAttachments>[] = [
   },
   {
     id: 'count',
+    accessorFn: (item) => item.attachments,
     header: 'Files',
     cell: ({ row }) => (
       <span className="whitespace-nowrap tabular-nums">{`${number.format(row.original.attachments)} · ${formatBytes(row.original.bytes)}`}</span>
@@ -483,6 +517,7 @@ const recentColumns: ColumnDef<RecentAttachments>[] = [
   },
   {
     id: 'last',
+    accessorFn: (item) => new Date(item.lastAttached),
     header: 'Last attached',
     cell: ({ row }) => (
       <time
@@ -535,13 +570,21 @@ function FileLine({ file }: { file: AttachedFile }) {
 function RecentCard({ items }: { items: RecentAttachments[] }) {
   // The Collection column only when the page shows several collections (F-077).
   const showCollection = useShowCollectionColumn();
+  const { toggle, ariaSort, sorting, defaultColumn } = useTableSorting('recent', [
+    'workItem',
+    'count',
+    'last',
+    'collection',
+  ]);
   // TanStack Table 8 returns functions React's compiler cannot memoize; the app does not use the compiler.
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: items,
     columns: recentColumns,
-    state: { columnVisibility: { collection: showCollection } },
+    state: { sorting, columnVisibility: { collection: showCollection } },
+    defaultColumn,
     getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
     getRowId: (item) => `${item.collection}/${String(item.workItemId)}`,
   });
   return (
@@ -552,19 +595,32 @@ function RecentCard({ items }: { items: RecentAttachments[] }) {
         </h2>
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <caption className="sr-only">Work items with recently attached files, newest first</caption>
+            <caption className="sr-only">Work items with recently attached files</caption>
             <thead>
               {table.getHeaderGroups().map((group) => (
                 <tr key={group.id} className="border-b border-glass-border">
-                  {group.headers.map((header) => (
-                    <th
-                      key={header.id}
-                      scope="col"
-                      className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
-                    >
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                    </th>
-                  ))}
+                  {group.headers.map((header) =>
+                    header.column.getCanSort() ? (
+                      <SortHeader
+                        key={header.id}
+                        sorted={ariaSort(header.column.id)}
+                        onToggle={() => {
+                          toggle(header.column.id);
+                        }}
+                        className="whitespace-nowrap"
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                      </SortHeader>
+                    ) : (
+                      <th
+                        key={header.id}
+                        scope="col"
+                        className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
+                      >
+                        {flexRender(header.column.columnDef.header, header.getContext())}
+                      </th>
+                    ),
+                  )}
                 </tr>
               ))}
             </thead>

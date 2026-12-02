@@ -232,6 +232,26 @@ describe('trends page', () => {
     ).toEqual(['2026-11-09–', '2026-11-1680%']);
   });
 
+  it('sorts its weekly measures by a column, kept in the address (F-080)', async () => {
+    serve();
+    const { user, router } = renderApp('/trends');
+
+    const card = await screen.findByRole('region', { name: 'Run success rate' });
+    await user.click(within(card).getByRole('button', { name: 'Show as table' }));
+    const table = within(card).getByRole('table');
+    const weeks = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(weeks()).toEqual(['2026-11-09', '2026-11-16']);
+
+    await user.click(within(table).getByRole('button', { name: 'Run success rate' }));
+
+    expect(weeks()).toEqual(['2026-11-16', '2026-11-09']);
+    expect(router.state.location.search).toContain('sort.run-success=value%3Aasc');
+  });
+
   it('lets Admins mark deployment pipelines and saves the set with its version', async () => {
     const saves = serve();
     const { user } = renderApp('/trends');

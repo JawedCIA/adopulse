@@ -212,7 +212,7 @@ describe('usage page', () => {
     renderApp('/usage');
 
     const table = await screen.findByRole('table', {
-      name: 'People active in the last 7 days, busiest first',
+      name: 'People active in the last 7 days',
     });
     expect(
       within(table)
@@ -226,6 +226,94 @@ describe('usage page', () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     expect(peopleRequests.at(-1)?.searchParams.get('window')).toBe('7d');
+  });
+
+  it('sorts its days by a column, kept in the address (F-080)', async () => {
+    serve(
+      usage({
+        days: [
+          { date: '2026-11-21', people: 42 },
+          { date: '2026-11-20', people: 0 },
+        ],
+      }),
+    );
+    const { user, router } = renderApp('/usage');
+
+    await user.click(await screen.findByRole('button', { name: 'Show as table' }));
+    const table = screen.getByRole('table', { name: 'Active people per day' });
+    const days = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(days()).toEqual(['2026-11-21', '2026-11-20']);
+
+    await user.click(within(table).getByRole('button', { name: 'Day' }));
+
+    expect(days()).toEqual(['2026-11-20', '2026-11-21']);
+    expect(router.state.location.search).toContain('sort.usage-days=date%3Aasc');
+  });
+
+  it('sorts its kinds of activity by a column, kept in the address (F-080)', async () => {
+    serve();
+    const { user, router } = renderApp('/usage');
+
+    const table = await screen.findByRole('table', { name: 'Active people by kind of activity' });
+    const kinds = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(kinds()[0]).toBe('Changed work items');
+
+    await user.click(within(table).getByRole('button', { name: 'Actions' }));
+
+    expect(kinds()).toEqual([
+      'Opened pull requests',
+      'Requested builds',
+      'Pushed code',
+      'Changed work items',
+    ]);
+    expect(router.state.location.search).toContain('sort.usage-kinds=actions%3Aasc');
+  });
+
+  it('sorts its people by a column, kept in the address (F-080)', async () => {
+    const base = people();
+    const priya = base.people[0];
+    if (priya === undefined) {
+      throw new Error('The fixture has a person.');
+    }
+    serve(
+      usage(),
+      people({
+        people: [
+          priya,
+          {
+            displayName: 'Alex Kim',
+            account: 'FABRIKAM\\alex',
+            actions: 10,
+            byKind: { workItem: 10, build: 0, pullRequest: 0, push: 0 },
+            lastActive: minutesAgo(5),
+          },
+        ],
+      }),
+    );
+    const { user, router } = renderApp('/usage');
+
+    const table = await screen.findByRole('table', {
+      name: 'People active in the last 7 days',
+    });
+    const names = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getByRole('rowheader').textContent);
+    expect(names()).toEqual(['<b>Priya</b> Shah', 'Alex Kim']);
+
+    await user.click(within(table).getByRole('button', { name: 'Total' }));
+
+    expect(names()).toEqual(['Alex Kim', '<b>Priya</b> Shah']);
+    expect(router.state.location.search).toContain('sort.usage-people=total%3Aasc');
   });
 
   it('says when the people list was cut', async () => {
@@ -275,7 +363,7 @@ describe('usage page', () => {
   it('has no serious accessibility violations with data', async () => {
     serve();
     renderApp('/usage');
-    await screen.findByRole('table', { name: 'People active in the last 7 days, busiest first' });
+    await screen.findByRole('table', { name: 'People active in the last 7 days' });
 
     const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
     expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);

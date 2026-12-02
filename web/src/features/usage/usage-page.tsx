@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/app/page-header';
 import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
@@ -13,6 +14,7 @@ import { useSelectedConnection } from '@/features/connections/selected-connectio
 import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -281,6 +283,8 @@ function DaysCard({ data, window }: { data: UsageResponse; window: UsageWindow }
     surface: themeColor('--ap-surface', '#ffffff'),
   }));
   const options = useMemo(() => dayChartOptions(data.days, colors), [data.days, colors]);
+  const { sort, toggle, ariaSort } = useTableSort('usage-days', ['date', 'people']);
+  const days = sortRows(data.days, sort, (day, column) => (column === 'people' ? day.people : day.date));
   return (
     <GlassCard className="min-w-0">
       <section aria-labelledby="per-day" className="flex min-w-0 flex-col gap-4 p-6">
@@ -304,16 +308,26 @@ function DaysCard({ data, window }: { data: UsageResponse; window: UsageWindow }
               <caption className="sr-only">Active people per day</caption>
               <thead>
                 <tr className="border-b border-glass-border">
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
+                  <SortHeader
+                    sorted={ariaSort('date')}
+                    onToggle={() => {
+                      toggle('date');
+                    }}
+                  >
                     Day
-                  </th>
-                  <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
+                  </SortHeader>
+                  <SortHeader
+                    sorted={ariaSort('people')}
+                    onToggle={() => {
+                      toggle('people');
+                    }}
+                  >
                     People
-                  </th>
+                  </SortHeader>
                 </tr>
               </thead>
               <tbody>
-                {data.days.map((day) => (
+                {days.map((day) => (
                   <tr key={day.date} className="border-b border-glass-border last:border-0">
                     <th scope="row" className="px-3 py-1.5 font-normal">
                       {day.date}
@@ -337,6 +351,14 @@ function DaysCard({ data, window }: { data: UsageResponse; window: UsageWindow }
 }
 
 function KindsCard({ data }: { data: UsageResponse }) {
+  const { sort, toggle, ariaSort } = useTableSort('usage-kinds', ['activity', 'people', 'actions']);
+  const kinds = sortRows(data.kinds, sort, (kind, column) =>
+    column === 'people'
+      ? kind.people
+      : column === 'actions'
+        ? kind.actions
+        : (kindLabel[kind.kind] ?? kind.kind),
+  );
   return (
     <GlassCard className="min-w-0">
       <section aria-labelledby="by-kind" className="flex min-w-0 flex-col gap-4 p-6">
@@ -347,15 +369,34 @@ function KindsCard({ data }: { data: UsageResponse }) {
           <caption className="sr-only">Active people by kind of activity</caption>
           <thead>
             <tr className="border-b border-glass-border">
-              {['Activity', 'People', 'Actions'].map((heading) => (
-                <th key={heading} scope="col" className="px-3 py-2 font-medium text-muted-foreground">
-                  {heading}
-                </th>
-              ))}
+              <SortHeader
+                sorted={ariaSort('activity')}
+                onToggle={() => {
+                  toggle('activity');
+                }}
+              >
+                Activity
+              </SortHeader>
+              <SortHeader
+                sorted={ariaSort('people')}
+                onToggle={() => {
+                  toggle('people');
+                }}
+              >
+                People
+              </SortHeader>
+              <SortHeader
+                sorted={ariaSort('actions')}
+                onToggle={() => {
+                  toggle('actions');
+                }}
+              >
+                Actions
+              </SortHeader>
             </tr>
           </thead>
           <tbody>
-            {data.kinds.map((kind) => (
+            {kinds.map((kind) => (
               <tr key={kind.kind} className="border-b border-glass-border last:border-0">
                 <th scope="row" className="px-3 py-1.5 font-normal">
                   {kindLabel[kind.kind] ?? kind.kind}
@@ -407,7 +448,42 @@ function PeopleCard({ connectionId, filters }: { connectionId: string; filters: 
   );
 }
 
+const PEOPLE_COLUMNS = [
+  { id: 'name', label: 'Name' },
+  { id: 'account', label: 'Account' },
+  { id: 'workItems', label: 'Work items' },
+  { id: 'builds', label: 'Builds' },
+  { id: 'pullRequests', label: 'Pull requests' },
+  { id: 'pushes', label: 'Pushes' },
+  { id: 'total', label: 'Total' },
+  { id: 'lastActive', label: 'Last active' },
+] as const;
+
 function PeopleTable({ data, window }: { data: UsagePeople; window: UsageWindow }) {
+  const { sort, toggle, ariaSort } = useTableSort(
+    'usage-people',
+    PEOPLE_COLUMNS.map((column) => column.id),
+  );
+  const people = sortRows(data.people, sort, (person, column) => {
+    switch (column) {
+      case 'account':
+        return person.account;
+      case 'workItems':
+        return person.byKind.workItem;
+      case 'builds':
+        return person.byKind.build;
+      case 'pullRequests':
+        return person.byKind.pullRequest;
+      case 'pushes':
+        return person.byKind.push;
+      case 'total':
+        return person.actions;
+      case 'lastActive':
+        return new Date(person.lastActive);
+      default:
+        return person.displayName;
+    }
+  });
   if (data.people.length === 0) {
     return <p className="text-sm text-muted-foreground">Nobody was active in this window.</p>;
   }
@@ -418,31 +494,25 @@ function PeopleTable({ data, window }: { data: UsagePeople; window: UsageWindow 
       ) : null}
       <div className="max-h-[32rem] min-w-0 overflow-auto">
         <table className="w-full text-left text-sm">
-          <caption className="sr-only">{`People active in the ${windowLabel[window].toLowerCase()}, busiest first`}</caption>
+          <caption className="sr-only">{`People active in the ${windowLabel[window].toLowerCase()}`}</caption>
           <thead>
             <tr className="border-b border-glass-border">
-              {[
-                'Name',
-                'Account',
-                'Work items',
-                'Builds',
-                'Pull requests',
-                'Pushes',
-                'Total',
-                'Last active',
-              ].map((heading) => (
-                <th
-                  key={heading}
-                  scope="col"
-                  className="whitespace-nowrap px-3 py-2 font-medium text-muted-foreground"
+              {PEOPLE_COLUMNS.map((column) => (
+                <SortHeader
+                  key={column.id}
+                  sorted={ariaSort(column.id)}
+                  onToggle={() => {
+                    toggle(column.id);
+                  }}
+                  className="whitespace-nowrap"
                 >
-                  {heading}
-                </th>
+                  {column.label}
+                </SortHeader>
               ))}
             </tr>
           </thead>
           <tbody>
-            {data.people.map((person) => (
+            {people.map((person) => (
               <tr key={person.account} className="border-b border-glass-border last:border-0">
                 <th scope="row" className="break-words px-3 py-1.5 font-medium">
                   {person.displayName}

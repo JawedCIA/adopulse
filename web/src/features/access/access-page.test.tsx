@@ -341,6 +341,27 @@ describe('access page', () => {
     expect(router.state.location.search).toBe(`?tab=person&search=user10&id=${personId}`);
   });
 
+  it('sorts its projects by a column, kept in the address (F-080)', async () => {
+    serve();
+    const { user, router } = renderApp('/access?tab=person');
+
+    await user.type(await screen.findByLabelText('Name, account, or email'), 'user10');
+    await user.click(screen.getByRole('button', { name: 'Search' }));
+    await user.click(await screen.findByRole('button', { name: /Mock User 10/ }));
+    const table = await screen.findByRole('table', { name: 'Projects Mock User 10 can reach' });
+    const groups = () =>
+      within(table)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => within(row).getAllByRole('cell')[1]?.textContent);
+    expect(groups()).toEqual(['Project Administrators', 'Contributors']);
+
+    await user.click(within(table).getByRole('button', { name: 'Group' }));
+
+    expect(groups()).toEqual(['Contributors', 'Project Administrators']);
+    expect(router.state.location.search).toContain('sort.person-access=group%3Aasc');
+  });
+
   it('keeps every result listed and opens the chosen one in place, closing it on a second click', async () => {
     serve();
     const { user, router } = renderApp('/access?tab=person&search=user1');

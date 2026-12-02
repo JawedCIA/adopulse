@@ -14,6 +14,7 @@ import { Link } from 'react-router';
 import { PageHeader } from '@/app/page-header';
 import { CollectionFilter, NotCollected, useCollectionFilter } from '@/components/collection-filter';
 import { EmptyState } from '@/components/empty-state';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
@@ -22,6 +23,7 @@ import { ErrorPanel, Loading, StaleBanner } from '@/features/ops/board-states';
 import { ApiError } from '@/lib/api-client';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 import { useSearchValue } from '@/lib/use-search-value';
 import { cn } from '@/lib/utils';
 
@@ -274,6 +276,8 @@ function Tile({ label, value, icon, note }: { label: string; value: string; icon
 }
 
 type Measure = {
+  /** The key of its table's sort in the address (F-080). */
+  sortKey: string;
   title: string;
   kind: 'bar' | 'line';
   value: (week: TrendWeek) => number | null;
@@ -283,17 +287,37 @@ type Measure = {
 const count = (value: number | null) => (value === null ? '–' : one.format(value));
 
 const measures: Measure[] = [
-  { title: 'Pipeline runs', kind: 'bar', value: (week) => week.runs, format: count },
-  { title: 'Run success rate', kind: 'line', value: (week) => week.runSuccessRate, format: formatRate },
-  { title: 'Deployments', kind: 'bar', value: (week) => week.deployments, format: count },
-  { title: 'Test pass rate', kind: 'line', value: (week) => week.testPassRate, format: formatRate },
+  { sortKey: 'runs', title: 'Pipeline runs', kind: 'bar', value: (week) => week.runs, format: count },
   {
+    sortKey: 'run-success',
+    title: 'Run success rate',
+    kind: 'line',
+    value: (week) => week.runSuccessRate,
+    format: formatRate,
+  },
+  {
+    sortKey: 'deployments',
+    title: 'Deployments',
+    kind: 'bar',
+    value: (week) => week.deployments,
+    format: count,
+  },
+  {
+    sortKey: 'test-pass',
+    title: 'Test pass rate',
+    kind: 'line',
+    value: (week) => week.testPassRate,
+    format: formatRate,
+  },
+  {
+    sortKey: 'prs-completed',
     title: 'Pull requests completed',
     kind: 'bar',
     value: (week) => week.pullRequestsCompleted,
     format: count,
   },
   {
+    sortKey: 'pr-cycle',
     title: 'Pull request cycle time',
     kind: 'line',
     value: (week) => week.pullRequestCycleTimeHours,
@@ -328,6 +352,12 @@ function WeeklyCard({ measure, weeks }: { measure: Measure; weeks: TrendWeek[] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [weeks, measure, colors],
   );
+  const { sort, toggle, ariaSort } = useTableSort(measure.sortKey, ['week', 'value']);
+  const rows = sortRows(
+    weeks.map((week, index) => ({ start: week.start, value: values[index] ?? null })),
+    sort,
+    (row, column) => (column === 'value' ? row.value : row.start),
+  );
   return (
     <GlassCard className="min-w-0">
       <section aria-label={measure.title} className="flex min-w-0 flex-col gap-3 p-5">
@@ -348,21 +378,31 @@ function WeeklyCard({ measure, weeks }: { measure: Measure; weeks: TrendWeek[] }
             <caption className="sr-only">{`${measure.title} per week`}</caption>
             <thead>
               <tr className="border-b border-glass-border">
-                <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
+                <SortHeader
+                  sorted={ariaSort('week')}
+                  onToggle={() => {
+                    toggle('week');
+                  }}
+                >
                   Week of
-                </th>
-                <th scope="col" className="px-3 py-2 font-medium text-muted-foreground">
+                </SortHeader>
+                <SortHeader
+                  sorted={ariaSort('value')}
+                  onToggle={() => {
+                    toggle('value');
+                  }}
+                >
                   {measure.title}
-                </th>
+                </SortHeader>
               </tr>
             </thead>
             <tbody>
-              {weeks.map((week, index) => (
-                <tr key={week.start} className="border-b border-glass-border last:border-0">
+              {rows.map((row) => (
+                <tr key={row.start} className="border-b border-glass-border last:border-0">
                   <th scope="row" className="px-3 py-1.5 font-normal">
-                    {week.start}
+                    {row.start}
                   </th>
-                  <td className="px-3 py-1.5 tabular-nums">{measure.format(values[index] ?? null)}</td>
+                  <td className="px-3 py-1.5 tabular-nums">{measure.format(row.value)}</td>
                 </tr>
               ))}
             </tbody>

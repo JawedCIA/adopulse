@@ -3,12 +3,14 @@ import { useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { HelpTip } from '@/components/help-tip';
+import { SortHeader } from '@/components/sort-header';
 import { GlassCard } from '@/components/ui/glass-card';
 import { durationSince } from '@/features/agents/format';
 import { overviewHelp, type HelpEntry } from '@/features/help/help-text';
 import { ErrorPanel, Loading } from '@/features/ops/board-states';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
+import { sortRows, useTableSort } from '@/lib/table-sort';
 
 import type { TimelinePoint, TimelineResponse } from './api';
 import {
@@ -136,13 +138,16 @@ function ActivityCard({ points }: { points: TimelinePoint[] }) {
       ) : null}
       {asTable ? (
         <MinuteTable
+          sortKey="activity"
           caption="Activity per minute"
           headings={[...activitySeries.map((series) => series.name), 'p95 wait (min)']}
+          columnIds={[...activitySeries.map((series) => series.key), 'p95Wait']}
           points={points}
           cells={(point) => [
             ...activitySeries.map((series) => show(point[series.key])),
             point.p95WaitSeconds === null ? '–' : (point.p95WaitSeconds / 60).toFixed(1),
           ]}
+          values={(point) => [...activitySeries.map((series) => point[series.key]), point.p95WaitSeconds]}
         />
       ) : (
         <Chart options={options} label={label} height={260} />
@@ -171,10 +176,13 @@ function ResultsCard({ points }: { points: TimelinePoint[] }) {
         <p className="text-xs text-muted-foreground">No pipeline runs collected this hour.</p>
       ) : asTable ? (
         <MinuteTable
+          sortKey="results"
           caption="Runs finished per minute"
           headings={['Succeeded', 'Failed']}
+          columnIds={['succeeded', 'failed']}
           points={points}
           cells={(point) => [show(point.succeeded), show(point.failed)]}
+          values={(point) => [point.succeeded, point.failed]}
         />
       ) : (
         <Chart
@@ -218,35 +226,64 @@ function ChartCard({
   );
 }
 
+/** A live chart as a table: newest minute first, or sorted by a column (F-080) under its own key in the address. */
 function MinuteTable({
+  sortKey,
   caption,
   headings,
+  columnIds,
   points,
   cells,
+  values,
 }: {
+  sortKey: string;
   caption: string;
   headings: string[];
+  /** Each value column's id in the address, in the order of the headings. */
+  columnIds: string[];
   points: TimelinePoint[];
   cells: (point: TimelinePoint) => string[];
+  /** Each cell's value to sort by, in the order of the headings. */
+  values: (point: TimelinePoint) => (number | null)[];
 }) {
+  const { sort, toggle, ariaSort } = useTableSort(sortKey, ['minute', ...columnIds]);
+  const rows = sortRows([...points].reverse(), sort, (point, column) =>
+    column === 'minute' ? new Date(point.minute) : values(point)[columnIds.indexOf(column)],
+  );
   return (
     <div className="max-h-72 overflow-auto">
       <table className="w-full text-left text-sm">
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-glass-border">
-            <th scope="col" className="px-2 py-1.5 font-medium text-muted-foreground">
+            <SortHeader
+              sorted={ariaSort('minute')}
+              onToggle={() => {
+                toggle('minute');
+              }}
+              className="px-2 py-1.5"
+            >
               Minute
-            </th>
-            {headings.map((heading) => (
-              <th key={heading} scope="col" className="px-2 py-1.5 font-medium text-muted-foreground">
-                {heading}
-              </th>
-            ))}
+            </SortHeader>
+            {headings.map((heading, index) => {
+              const id = columnIds[index] ?? heading;
+              return (
+                <SortHeader
+                  key={heading}
+                  sorted={ariaSort(id)}
+                  onToggle={() => {
+                    toggle(id);
+                  }}
+                  className="px-2 py-1.5"
+                >
+                  {heading}
+                </SortHeader>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {[...points].reverse().map((point) => (
+          {rows.map((point) => (
             <tr key={point.minute} className="border-b border-glass-border last:border-0">
               <th scope="row" className="px-2 py-1 font-normal tabular-nums">
                 {minuteLabel(point.minute)}

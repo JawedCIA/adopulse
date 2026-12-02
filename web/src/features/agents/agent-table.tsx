@@ -7,16 +7,16 @@ import {
   getSortedRowModel,
   useReactTable,
   type PaginationState,
-  type SortingState,
 } from '@tanstack/react-table';
-import { ArrowDown, ArrowUp } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 
 import { useShowCollectionColumn } from '@/components/collection-filter';
+import { SortHeader } from '@/components/sort-header';
 import { Button } from '@/components/ui/button';
 import type { PooledAgent } from '@/features/ops/api';
 import { poolKey } from '@/features/ops/pool-choice';
 import { inputClass } from '@/features/settings/form-field';
+import { useTableSorting, type TableSort } from '@/lib/table-sort';
 import { cn } from '@/lib/utils';
 
 import { durationSince, humanize } from './format';
@@ -25,6 +25,11 @@ const column = createColumnHelper<PooledAgent>();
 
 /** Rows per page: a large pool, or all pools, can hold hundreds of agents. */
 export const PAGE_SIZE = 25;
+
+/** The columns the table sorts by (F-080), and its own order: by name. */
+const SORT_COLUMNS = ['name', 'status', 'version', 'currentJob', 'lastJob', 'offlineFor', 'collection'];
+const SORT_COLUMNS_WITH_POOL = [...SORT_COLUMNS, 'pool'];
+const BY_NAME: TableSort = { column: 'name', direction: 'asc' };
 
 function statusLabel(agent: PooledAgent): string {
   return agent.enabled ? humanize(agent.status) : 'Disabled';
@@ -160,7 +165,12 @@ type AgentTableProps = {
 /** Agents of one pool or of all pools: sortable by each column, filterable by name, 25 per page. */
 export function AgentTable({ caption, agents, baselines, showPool }: AgentTableProps) {
   const filterId = useId();
-  const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
+  const { toggle, ariaSort, sorting, defaultColumn } = useTableSorting(
+    'agents',
+    // The Pool column sorts only while it is shown.
+    showPool ? SORT_COLUMNS_WITH_POOL : SORT_COLUMNS,
+    BY_NAME,
+  );
   const [filter, setFilter] = useState('');
   // Stable between renders: TanStack Table recomputes its filtered rows whenever this changes, so a
   // new array on every render made it recompute (and re-render) without end.
@@ -179,7 +189,7 @@ export function AgentTable({ caption, agents, baselines, showPool }: AgentTableP
     data: agents,
     columns,
     state: { sorting, columnFilters, pagination, columnVisibility: { collection: showCollection } },
-    onSortingChange: setSorting,
+    defaultColumn,
     onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
@@ -220,27 +230,18 @@ export function AgentTable({ caption, agents, baselines, showPool }: AgentTableP
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id} className="border-b border-glass-border">
-                {group.headers.map((header) => {
-                  const sorted = header.column.getIsSorted();
-                  return (
-                    <th
-                      key={header.id}
-                      scope="col"
-                      aria-sort={sorted === 'asc' ? 'ascending' : sorted === 'desc' ? 'descending' : 'none'}
-                      className="px-3 py-2 font-medium text-muted-foreground"
-                    >
-                      <button
-                        type="button"
-                        onClick={header.column.getToggleSortingHandler()}
-                        className="inline-flex items-center gap-1 rounded hover:text-foreground"
-                      >
-                        {flexRender(header.column.columnDef.header, header.getContext())}
-                        {sorted === 'asc' ? <ArrowUp aria-hidden="true" className="size-3.5" /> : null}
-                        {sorted === 'desc' ? <ArrowDown aria-hidden="true" className="size-3.5" /> : null}
-                      </button>
-                    </th>
-                  );
-                })}
+                {group.headers.map((header) => (
+                  <SortHeader
+                    key={header.id}
+                    sorted={ariaSort(header.column.id)}
+                    onToggle={() => {
+                      toggle(header.column.id);
+                      setPagination({ pageIndex: 0, pageSize: PAGE_SIZE });
+                    }}
+                  >
+                    {flexRender(header.column.columnDef.header, header.getContext())}
+                  </SortHeader>
+                ))}
               </tr>
             ))}
           </thead>
