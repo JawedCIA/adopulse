@@ -253,4 +253,6 @@ Run `/security-review` before finishing any feature that touches auth, secrets, 
 
 ## Reporting a vulnerability
 
-Report privately to the maintainer. Do not open a public issue for security problems.
+Report privately through GitHub: the repository's **Security** tab, **Report a vulnerability** (private vulnerability reporting). Only the maintainer sees the report. Do not open a public issue, discussion, or pull request for security problems.
+
+Include the version or commit, how to reproduce it, and what an attacker gains. Never include secrets, tokens, or data from a real Azure DevOps instance.
