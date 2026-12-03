@@ -117,7 +117,7 @@ public sealed partial class WorkflowTests
     }
 
     [Fact]
-    public void The_ci_workflow_only_reads()
+    public void The_ci_workflow_only_reads_and_uses_only_checkout()
     {
         var lines = Lines(CiWorkflow);
 
@@ -126,6 +126,8 @@ public sealed partial class WorkflowTests
         Assert.Equal(0, top.Indent);
         Assert.Equal(["contents: read"], Children(lines, topIndex).Select(line => line.Text));
         Assert.DoesNotContain(lines, line => line.Text.EndsWith(": write", StringComparison.Ordinal));
+        var uses = lines.Where(line => Key(line.Text.TrimStart('-', ' ')) == "uses").Select(line => Value(line.Text.TrimStart('-', ' ')));
+        Assert.All(uses, use => Assert.StartsWith("actions/checkout@", use, StringComparison.Ordinal));
     }
 
     [Theory]

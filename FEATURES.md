@@ -2660,9 +2660,17 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Phase: 6
 - Depends on: F-082
 - Acceptance:
-  - [ ] `.github/workflows/ci.yml` runs on a push to any branch and on pull requests to main, never `pull_request_target`; it builds the dev container image from deploy/dev/Dockerfile and runs the full ./verify.sh (the same steps as the Package workflow) and publishes nothing; a newer push to the same branch cancels the run still going
+  - [x] `.github/workflows/ci.yml` runs on a push to any branch and on pull requests to main, never `pull_request_target`; it builds the dev container image from deploy/dev/Dockerfile and runs the full ./verify.sh (the same steps as the Package workflow) and publishes nothing; a newer push to the same branch cancels the run still going
   - [ ] Security: its permissions are `contents: read` and nothing more; it uses only actions/checkout, pinned by full commit SHA, and no secrets; a pull request from a fork gets a read-only token and waits for the owner's approval (Actions setting); the workflow checks cover it and fail if it gains write permission or another trigger, or stops running the full gate
-  - [ ] README shows two status badges, CI (main) and Package, each linking to its workflow's page; a test checks that the badges point at the right workflow files
+  - [x] README shows two status badges, CI (main) and Package, each linking to its workflow's page; a test checks that the badges point at the right workflow files
   - [ ] One green run on main and one on a pull request (manual evidence)
 - Evidence:
+  - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::The_ci_workflow_runs_on_every_push_and_on_pull_requests_to_main
+  - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::The_ci_workflow_runs_the_full_gate_in_the_dev_container_and_publishes_nothing
+  - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::The_ci_workflow_only_reads_and_uses_only_checkout
+  - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::Every_action_is_githubs_own_and_pinned_by_full_commit
+  - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::No_secret_is_used_but_the_built_in_token
+  - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::Scripts_never_hold_an_expression
+  - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::The_readme_shows_a_status_badge_for_each_workflow
+  - manual: CI green on main at 123ddfd (2026-12-03, reported by the user)
 - Notes: Proposed and approved 2026-12-03 by the user, before making the repository public. While the repository is private each run uses about 20 to 30 of the free monthly Actions minutes; public repositories have no limit. The badges are external images in the README only; the shipped app is unaffected. No new dependencies (actions/checkout was approved with F-082).
