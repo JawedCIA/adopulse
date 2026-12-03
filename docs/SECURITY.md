@@ -220,6 +220,7 @@ The Access page shows who can reach which project and through which group. It is
 - NuGet audit and `npm audit` run in verify.sh when online.
 - An SBOM (CycloneDX) is produced for every release build (packaging phase).
 - The Package workflow (`.github/workflows/package.yml`, F-082) runs only when started by hand and builds in the dev container behind the full gate. It is read-only except its separate release job (`contents: write`), which only creates or updates a **draft** release; a published release is never changed. It uses only GitHub's own actions (checkout, upload-artifact, download-artifact), pinned by full commit SHA, and no secret but `GITHUB_TOKEN`. Inputs and ref names reach scripts only through `env:`, never as `${{ }}` inside a script, so a crafted branch or tag name cannot inject commands; a tag must be a version. `tests/AdoPulse.Architecture.Tests/WorkflowTests.cs` enforces these rules for every workflow. Each package ships with a `.sha256` file.
+- The CI workflow (`.github/workflows/ci.yml`, F-083) runs the full gate on every push and on pull requests to main. It only reads (`contents: read`), uses only actions/checkout pinned by full commit SHA, holds no secrets, and publishes nothing. It never uses `pull_request_target`, so a pull request from a fork runs with a read-only token and no secrets, and the repository's Actions setting makes it wait for the owner's approval. The same workflow tests enforce this.
 - No postinstall scripts from npm packages unless reviewed.
 
 ### Deployment

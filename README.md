@@ -12,6 +12,11 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/JawedCIA/adopulse/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/JawedCIA/adopulse/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/JawedCIA/adopulse/actions/workflows/package.yml"><img alt="Package status" src="https://github.com/JawedCIA/adopulse/actions/workflows/package.yml/badge.svg"></a>
+</p>
+
+<p align="center">
   <a href="#capabilities">Capabilities</a> ·
   <a href="#deployment">Deployment</a> ·
   <a href="#security">Security</a> ·
@@ -21,9 +26,9 @@
 </p>
 
 <p align="center">
-  <img alt="The AdoPulse Overview in the dark theme: key figures with sparklines, live activity and results charts a minute at a time, the platform flow from queue to results, health checks, and the system layer" src="docs/images/overview.png" width="900">
+  <img alt="The AdoPulse Overview in the dark theme: key figures with sparklines, the platform inventory (collections, projects, agents, pipelines, repositories, work items, tests, pull requests, active users, deployments) with a by-collection breakdown, live activity and results charts a minute at a time, and the platform flow from queue to results" src="docs/images/overview.png" width="900">
   <br>
-  <sub>The Overview against the simulated Azure DevOps Server (large scenario).</sub>
+  <sub>The Overview against the simulated Azure DevOps Server with two collections (multi scenario).</sub>
 </p>
 
 ---
@@ -118,6 +123,8 @@ Every change maps to a feature in [FEATURES.md](FEATURES.md) and must pass the q
 ```bash
 docker compose -f compose.dev.yaml run --rm dev ./verify.sh
 ```
+
+The CI workflow (`.github/workflows/ci.yml`) runs the same full gate in the same dev container on every push and on pull requests to main. Pull requests from forks wait for the maintainer's approval before they run.
 
 Start with [AGENTS.md](AGENTS.md) for the working rules, then [docs/CONVENTIONS.md](docs/CONVENTIONS.md) for code style and testing.
 

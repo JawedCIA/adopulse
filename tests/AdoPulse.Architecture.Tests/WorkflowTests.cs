@@ -3,14 +3,16 @@ using System.Text.RegularExpressions;
 namespace AdoPulse.Architecture.Tests;
 
 /// <summary>
-/// F-082: the GitHub Actions workflows. The package workflow runs only by hand, builds in the dev container behind the
-/// full gate, and writes only to a draft release from its own job. Every workflow uses only GitHub's own actions,
+/// F-082, F-083: the GitHub Actions workflows. The package workflow runs only by hand, builds in the dev container behind
+/// the full gate, and writes only to a draft release from its own job. The CI workflow runs the full gate on every push
+/// and on pull requests to main, only reads, and publishes nothing. Every workflow uses only GitHub's own actions,
 /// pinned by commit, no secret but the built-in token, and never puts an expression inside a script (inputs and ref
 /// names reach scripts through env:, so they cannot inject commands). Plain text checks: no YAML library.
 /// </summary>
 public sealed partial class WorkflowTests
 {
     private const string PackageWorkflow = ".github/workflows/package.yml";
+    private const string CiWorkflow = ".github/workflows/ci.yml";
 
     private static readonly string[] _allowedActions = ["actions/checkout", "actions/upload-artifact", "actions/download-artifact"];
 
@@ -83,6 +85,59 @@ public sealed partial class WorkflowTests
         var owner = lines.Take(jobIndex).Last(line => line.Indent == 2);
         Assert.Equal("release:", owner.Text);
         Assert.Contains(Children(lines, lines.IndexOf(owner)), line => line.Text == "if: inputs.release");
+    }
+
+    [Fact]
+    public void The_ci_workflow_runs_on_every_push_and_on_pull_requests_to_main()
+    {
+        var lines = Lines(CiWorkflow);
+
+        var triggers = Children(lines, lines.FindIndex(line => line.Text == "on:"));
+        Assert.Equal(["push", "pull_request"], triggers.Where(line => line.Indent == triggers[0].Indent).Select(line => Key(line.Text)));
+        Assert.Equal("push:", triggers[0].Text);
+        Assert.Equal(["branches: [main]"], Children(triggers, triggers.FindIndex(line => line.Text == "pull_request:")).Select(line => line.Text));
+        var concurrency = Children(lines, lines.FindIndex(line => line.Text == "concurrency:"));
+        Assert.Contains(concurrency, line => line.Text == "cancel-in-progress: true");
+    }
+
+    [Fact]
+    public void The_ci_workflow_runs_the_full_gate_in_the_dev_container_and_publishes_nothing()
+    {
+        var lines = Lines(CiWorkflow);
+        var steps = RunScripts(lines);
+
+        var build = steps.FindIndex(script => script.Contains("docker compose -f compose.dev.yaml build dev", StringComparison.Ordinal));
+        var gate = steps.FindIndex(script => script.Contains("run --rm -T dev ./verify.sh", StringComparison.Ordinal));
+        Assert.True(build >= 0 && build < gate, "the image is built, then the gate runs");
+        Assert.DoesNotContain("--quick", steps[gate], StringComparison.Ordinal);
+        Assert.DoesNotContain("--offline", steps[gate], StringComparison.Ordinal);
+        var text = File.ReadAllText(Repository.PathOf(CiWorkflow));
+        Assert.DoesNotContain("upload-artifact", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("gh release", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_ci_workflow_only_reads()
+    {
+        var lines = Lines(CiWorkflow);
+
+        var blocks = lines.Select((line, index) => (line, index)).Where(item => Key(item.line.Text) == "permissions").ToList();
+        var (top, topIndex) = Assert.Single(blocks);
+        Assert.Equal(0, top.Indent);
+        Assert.Equal(["contents: read"], Children(lines, topIndex).Select(line => line.Text));
+        Assert.DoesNotContain(lines, line => line.Text.EndsWith(": write", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("ci.yml", "CI")]
+    [InlineData("package.yml", "Package")]
+    public void The_readme_shows_a_status_badge_for_each_workflow(string file, string label)
+    {
+        var readme = File.ReadAllText(Repository.PathOf("README.md"));
+        var workflows = "https://github.com/JawedCIA/adopulse/actions/workflows/" + file;
+
+        Assert.True(File.Exists(Repository.PathOf(".github/workflows/" + file)), $"{file} is missing");
+        Assert.Contains($"<a href=\"{workflows}\"><img alt=\"{label} status\" src=\"{workflows}/badge.svg", readme, StringComparison.Ordinal);
     }
 
     [Theory]
