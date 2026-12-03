@@ -59,7 +59,7 @@ Runs on Windows or Linux in any of these ways:
 
 | Option | Notes |
 |---|---|
-| **IIS** | Self-contained package with web.config and Windows Integrated authentication; see [docs/INSTALL-IIS.md](docs/INSTALL-IIS.md) |
+| **IIS** | Self-contained package with web.config and Windows Integrated authentication; download it from the repository's Releases page or a run of the **Package** workflow (Actions), with a `.sha256` to check it with `Get-FileHash`; see [docs/INSTALL-IIS.md](docs/INSTALL-IIS.md#downloading-the-package) |
 | **Container** | Non-root Linux image with a read-only filesystem, configured through environment variables |
 | **Reverse proxy** | Behind nginx or Apache |
 

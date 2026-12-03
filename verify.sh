@@ -415,16 +415,20 @@ check_docs() {
 }
 
 # ---------------------------------------------------------------------------
-# 7. IIS package (F-064, full mode)
+# 7. Install packages (F-064, F-082; full mode)
 # ---------------------------------------------------------------------------
 check_package() {
-  step "IIS package"
-  # Builds artifacts/AdoPulse-iis-win-x64.zip and checks its contents (deploy/iis/package-tool.cs), then scans
-  # what it ships for secrets.
-  run "build and check the IIS package" ./deploy/iis/package.sh || return
-  if have gitleaks; then
-    run "gitleaks (IIS package)" gitleaks dir --no-banner --redact artifacts/iis || true
-  fi
+  step "Install packages"
+  # Each target in deploy/package-targets: its script builds artifacts/AdoPulse-<target>.zip and checks its
+  # contents (for IIS, deploy/iis/package-tool.cs), then the folder it staged is scanned for secrets.
+  local target script staged
+  while read -r -u 3 target script staged; do
+    [[ -z "$target" || "$target" == \#* ]] && continue
+    run "build and check the $target package" "./$script" || continue
+    if have gitleaks; then
+      run "gitleaks ($target package)" gitleaks dir --no-banner --redact "$staged" || true
+    fi
+  done 3< deploy/package-targets
 }
 
 # ---------------------------------------------------------------------------

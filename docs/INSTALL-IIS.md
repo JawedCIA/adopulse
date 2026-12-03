@@ -2,17 +2,36 @@
 
 This guide installs AdoPulse as an IIS website on Windows Server 2022 (2019 and 2016 work the same way), with users signing in with their Windows accounts over https. It assumes the server has **no internet access**: everything it needs is carried in.
 
-The package is `AdoPulse-iis-win-x64.zip`. It is self-contained: the .NET runtime is inside, so the server needs no .NET install, only the IIS module that hosts it.
+The package is `AdoPulse-<version>-iis-win-x64.zip` (`AdoPulse-iis-win-x64.zip` when you build it yourself; the commands below use the short name, so rename it or adjust them). It is self-contained: the .NET runtime is inside, so the server needs no .NET install, only the IIS module that hosts it.
 
 ## 1. What to carry in
 
 | Item | Where it comes from |
 |---|---|
-| `AdoPulse-iis-win-x64.zip` | Built with `deploy/iis/package.sh` (see the repository README), or from a release |
+| `AdoPulse-<version>-iis-win-x64.zip` and its `.sha256` | Downloaded from GitHub (below), or built yourself with `deploy/iis/package.sh` (see the repository README) |
 | ASP.NET Core 10.0 Windows Hosting Bundle | Microsoft's .NET download page, "ASP.NET Core Runtime 10.0", "Hosting Bundle" (an `.exe`) |
 | A TLS certificate for the site's name | Your internal certificate authority, as a `.pfx` |
 
 Check the hash of each file against its source before you carry it in.
+
+### Downloading the package
+
+The repository's **Package** workflow builds the package on GitHub (F-082). It runs only when started by hand, and only after the full quality gate passes in the dev container.
+
+- **From a release:** on the repository's Releases page, download the zip and its `.sha256` file. Releases are published by the owner; a draft is not visible to others.
+- **From a workflow run:** Actions > Package > a successful run > Artifacts, download `AdoPulse-<version>`. GitHub delivers it as a zip that holds the package zip and its `.sha256`; unpack that outer zip first. Run files are kept for 30 days.
+- **To build one:** Actions > Package > Run workflow, pick the branch or tag in "Use workflow from", and tick "release" only for a tag to also attach the files to a draft release. A tag must be a version, `v1.2.3` or `v1.2.3-rc.1`; a branch build is versioned `0.0.0-<short commit>`.
+
+Check the zip against its `.sha256` file before you carry it in. In PowerShell, in the folder holding both:
+
+```powershell
+$zip = Get-ChildItem .\AdoPulse-*-iis-win-x64.zip | Select-Object -First 1
+$expected = (Get-Content "$($zip.FullName).sha256").Split(' ')[0]
+$actual = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash
+if ($actual -eq $expected) { 'OK: the hash matches' } else { throw "Hash mismatch: $actual" }
+```
+
+`-eq` compares without regard to case, so the lowercase hash in the file matches the uppercase one from `Get-FileHash`.
 
 ## 2. Prepare the server
 

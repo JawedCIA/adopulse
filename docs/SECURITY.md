@@ -219,6 +219,7 @@ The Access page shows who can reach which project and through which group. It is
 - Avoid packages with recent license changes to commercial terms (for example FluentAssertions 8 and later).
 - NuGet audit and `npm audit` run in verify.sh when online.
 - An SBOM (CycloneDX) is produced for every release build (packaging phase).
+- The Package workflow (`.github/workflows/package.yml`, F-082) runs only when started by hand and builds in the dev container behind the full gate. It is read-only except its separate release job (`contents: write`), which only creates or updates a **draft** release; a published release is never changed. It uses only GitHub's own actions (checkout, upload-artifact, download-artifact), pinned by full commit SHA, and no secret but `GITHUB_TOKEN`. Inputs and ref names reach scripts only through `env:`, never as `${{ }}` inside a script, so a crafted branch or tag name cannot inject commands; a tag must be a version. `tests/AdoPulse.Architecture.Tests/WorkflowTests.cs` enforces these rules for every workflow. Each package ships with a `.sha256` file.
 - No postinstall scripts from npm packages unless reviewed.
 
 ### Deployment

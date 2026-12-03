@@ -1,0 +1,5 @@
+# Install packages (F-082). One line per target: <target> <package script> <folder the script stages>.
+# A package script writes artifacts/AdoPulse-<target>.zip and checks it. The full gate (verify.sh) builds every target
+# and scans its staged folder for secrets; the package workflow names and hashes the zips. Adding a target means its
+# package script and one line here.
+iis-win-x64 deploy/iis/package.sh artifacts/iis

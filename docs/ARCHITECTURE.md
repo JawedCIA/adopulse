@@ -180,7 +180,7 @@ How F-024 implements this:
 
 | Mode | How |
 |---|---|
-| IIS | `deploy/iis/package.sh` builds `artifacts/AdoPulse-iis-win-x64.zip` (F-064): a self-contained win-x64 publish with the web app, `web.config` (ASP.NET Core Module in process, WebSockets on, WebDAV removed), and a sample `appsettings.Production.json`. Windows auth on the site, AlwaysRunning settings above. Install guide: [INSTALL-IIS.md](INSTALL-IIS.md). |
+| IIS | `deploy/iis/package.sh` builds `artifacts/AdoPulse-iis-win-x64.zip` (F-064): a self-contained win-x64 publish with the web app, `web.config` (ASP.NET Core Module in process, WebSockets on, WebDAV removed), and a sample `appsettings.Production.json`. Windows auth on the site, AlwaysRunning settings above. Install guide: [INSTALL-IIS.md](INSTALL-IIS.md). The targets the gate builds are listed in `deploy/package-targets`; the hand-started Package workflow (F-082) runs the gate in the dev container and uploads `AdoPulse-<version>-<target>.zip` with a `.sha256` (30 days, and optionally a draft release) via `deploy/release-files.sh`. |
 | Container | Linux image on the chiseled ASP.NET runtime, non-root, read-only filesystem, config through environment variables (F-075) |
 | nginx / Apache | Kestrel as a service, reverse proxy with WebSocket upgrade headers, ForwardedHeaders configured with explicit known proxies (F-075) |
 

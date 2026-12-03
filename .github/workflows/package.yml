@@ -1,0 +1,111 @@
+# Builds the install packages on demand (F-082). Start it by hand: Actions > Package > Run workflow, and pick the
+# branch or tag in "Use workflow from". It builds in the dev container (deploy/dev/Dockerfile) behind the full gate,
+# then uploads AdoPulse-<version>-<target>.zip and its .sha256 as a workflow artifact kept 30 days. With "release"
+# on a tag, it also attaches them to a draft GitHub Release that the owner publishes by hand.
+#
+# Rules (checked by tests/AdoPulse.Architecture.Tests/WorkflowTests.cs): started only by hand; read-only except the
+# release job; only GitHub's own actions, pinned by full commit SHA; no secret but GITHUB_TOKEN; no expression
+# inside a script (inputs and ref names reach scripts through env:). The targets come from deploy/package-targets.
+name: Package
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Also attach the packages to a draft GitHub Release (tags only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The gate scans the whole history for secrets.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Work out the version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          version=$(./deploy/release-files.sh version "$REF_TYPE" "$REF_NAME" "$COMMIT" "$RELEASE")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building AdoPulse $version from $REF_TYPE $REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the dev container image
+        run: docker compose -f compose.dev.yaml build dev
+
+      - name: Let the container user write the working tree
+        # The container runs as its own non-root user; the checkout belongs to the runner's user.
+        run: chmod -R a+rwX .
+
+      - name: Install the web app's packages
+        run: docker compose -f compose.dev.yaml run --rm -T dev npm --prefix web ci
+
+      - name: Run the full quality gate (builds and checks every package)
+        run: docker compose -f compose.dev.yaml run --rm -T dev ./verify.sh
+
+      - name: Name the packages and write their checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: docker compose -f compose.dev.yaml run --rm -T -e VERSION dev bash -c './deploy/release-files.sh files "$VERSION"'
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: AdoPulse-${{ steps.version.outputs.version }}
+          path: artifacts/release/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Say why nothing was published
+        if: failure()
+        run: |
+          echo "::error::The run failed before the packages were uploaded, so nothing was published. See the failed step above."
+          echo "Nothing was published: see the failed step." >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: build
+    if: inputs.release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: AdoPulse-${{ needs.build.outputs.version }}
+          path: release
+
+      - name: Attach the packages to a draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            gh release create "$TAG" release/* --draft --verify-tag --title "AdoPulse $TAG" \
+              --notes "Install packages built from $TAG. Check each zip against its .sha256 file before installing (see INSTALL-IIS.md)."
+            echo "Created a draft release for $TAG. Publish it by hand." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$draft" == "true" ]]; then
+            gh release upload "$TAG" release/* --clobber
+            echo "Replaced the files of the draft release for $TAG." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::The release for $TAG is already published. It was not changed."
+            exit 1
+          fi
