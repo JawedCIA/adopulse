@@ -2656,14 +2656,14 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Proposed and approved 2026-12-02 by the user, so that end users can download a ready package instead of building it in the dev container. The user approved actions/checkout and actions/upload-artifact (GitHub's own, CI only, never shipped), and on 2026-12-03 actions/download-artifact for the separate release job; criteria refined at start the same day, and both download places: the 30-day workflow artifact and a draft release. win-x64 only for now; a win-arm64 build could be one more list entry, and a linux-x64 archive and the container image come with F-075. The release stays a draft, and the owner publishes it.
 
 ## F-083: Run the quality gate on every push and pull request
-- Status: in-progress
+- Status: done
 - Phase: 6
 - Depends on: F-082
 - Acceptance:
   - [x] `.github/workflows/ci.yml` runs on a push to any branch and on pull requests to main, never `pull_request_target`; it builds the dev container image from deploy/dev/Dockerfile and runs the full ./verify.sh (the same steps as the Package workflow) and publishes nothing; a newer push to the same branch cancels the run still going
-  - [ ] Security: its permissions are `contents: read` and nothing more; it uses only actions/checkout, pinned by full commit SHA, and no secrets; a pull request from a fork gets a read-only token and waits for the owner's approval (Actions setting); the workflow checks cover it and fail if it gains write permission or another trigger, or stops running the full gate
+  - [x] Security: its permissions are `contents: read` and nothing more; it uses only actions/checkout, pinned by full commit SHA, and no secrets; a pull request from a fork gets a read-only token and waits for the owner's approval (Actions setting); the workflow checks cover it and fail if it gains write permission or another trigger, or stops running the full gate
   - [x] README shows two status badges, CI (main) and Package, each linking to its workflow's page; a test checks that the badges point at the right workflow files
-  - [ ] One green run on main and one on a pull request (manual evidence)
+  - [x] One green run on main and one on a pull request (manual evidence)
 - Evidence:
   - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::The_ci_workflow_runs_on_every_push_and_on_pull_requests_to_main
   - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::The_ci_workflow_runs_the_full_gate_in_the_dev_container_and_publishes_nothing
@@ -2673,4 +2673,5 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::Scripts_never_hold_an_expression
   - test: tests/AdoPulse.Architecture.Tests/WorkflowTests.cs::The_readme_shows_a_status_badge_for_each_workflow
   - manual: CI green on main at 123ddfd (2026-12-03, reported by the user)
-- Notes: Proposed and approved 2026-12-03 by the user, before making the repository public. While the repository is private each run uses about 20 to 30 of the free monthly Actions minutes; public repositories have no limit. The badges are external images in the README only; the shipped app is unaffected. No new dependencies (actions/checkout was approved with F-082).
+  - manual: CI green on the pull request from feat/F-083-evidence (2026-12-03, reported by the user)
+- Notes: Proposed and approved 2026-12-03 by the user, before making the repository public. While the repository is private each run uses about 20 to 30 of the free monthly Actions minutes; public repositories have no limit. The badges are external images in the README only; the shipped app is unaffected. No new dependencies (actions/checkout was approved with F-082). Closed 2026-12-03 with the user's agreement: the Actions setting that makes fork pull requests wait for approval exists only on public repositories, so it is set when the repository goes public (with the other pre-public settings); until then fork pull requests do not run workflows at all.
