@@ -2741,3 +2741,41 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] The user reviews the page in the preview as the UI checkpoint
 - Evidence:
 - Notes: Proposed and approved 2026-12-03 by the user, who has many pipelines and cannot tell which pipeline uses which task. Timelines show the tasks that really ran, after YAML templates and conditions, for YAML and classic build pipelines alike. Out of scope: classic release pipelines (their tasks are in the release definition; a later feature), and "installed but unused" tasks: Microsoft Learn documents no 7.0 endpoint that lists a server's installed tasks, so that waits on a read-only check on the user's server. Load: one timeline read per pipeline only when it has a new run, capped per pass. No new dependencies.
+
+## F-086: Wall mode: live mission-control screen
+- Status: planned
+- Phase: 6
+- Depends on: F-026, F-037, F-076, F-084
+- Acceptance:
+  - [ ] `/wall` is a full-screen page with no sidebar or header, for a Viewer (normal sign-in; no new sign-in method): a headline status, a large clock with the data's age, the agent constellation, the platform flow, key figures, and a ticker. It fits one screen without scrolling from 1280×720 to 1920×1080 landscape and on portrait screens (panels restack), readable at 5 m on a 1080p TV (headline at least 4% of screen height, figures at least 3%); dark theme by default, the light theme follows the user's choice; a "Wall mode" link on the Overview opens it, and Esc or a small corner button goes back
+  - [ ] Agent constellation: every agent of the server as one tile, grouped by pool with the pool's name and counts, in the capacity donut's state colors with a shape or icon per state as well (never color alone): busy tiles pulse, offline tiles are red; tiles shrink to fit up to 2,000 agents on one screen; a text summary per pool for screen readers
+  - [ ] Key figures and flow from the existing endpoints (Overview, Overview timeline, inventory, agents, failed runs, alerts): success rate (24 h) as a ring, jobs queued and p95 wait, failed runs in the last hour, production deployments today, each with a one-hour sparkline; a platform strip with collections (and how many answer), team projects (and how many were active in 6 months), and active users in the last hour and today (people with a work item change, run, pull request, or push; labelled as activity, never as "online"; the inventory endpoint adds these two counts, with a test); deployments in progress and queued once F-088 provides them, until then not shown; the platform flow animated from queue to results; the ticker shows the newest failed runs and open alerts, sliding in; collection filter as on the Overview (F-077)
+  - [ ] Live and unattended: updates arrive over the existing SignalR connection with the current refetch fallback; after a network drop or server restart it reconnects and reloads by itself; when data is older than 3 collection intervals a large "Data is N min old" warning replaces the live marker and figures are dimmed, never shown as live; a slow drift of the layout (a few pixels a minute) protects screens from burn-in; when the session ends it shows "Signed out: sign in again" rather than an error
+  - [ ] Attention: when the Overview's health checks find a problem (idle-agent, queue wait, failures, collector) or an alert opens, a full-width red banner names it ("Queue backing up: Windows, p95 wait 12 min") and pulses until it clears, and the affected panel turns red with an icon; several problems rotate in the banner; with reduced motion the banner stays but does not pulse; a cleared problem leaves a short "Resolved" note
+  - [ ] Render tests for each state (loading, data, stale, problem banner, signed out, no connection); axe-clean in both themes; tests for the layout at 1280×720, 1920×1080, and portrait; the user reviews it in the preview on a TV or a large screen as the UI checkpoint
+- Evidence:
+- Notes: Proposed and approved 2026-12-04 by the user ("viewers should get hooked to that screen"). Decided with the user: normal Viewer sign-in (a display link with a key would be a new sign-in method and needs its own security design); screens mostly 1080p TVs, desktop monitors, and portrait screens; attention-grabbing alerts; one main screen with optional rotation (F-087). The user added collections, team projects, active users, and deployments in progress or queued; Azure DevOps has no API for who is signed in now, so users are counted from activity, and deployments in progress come with F-088. No new dependencies (ECharts and CSS animation). Order: after F-085 and F-088.
+
+## F-087: Wall mode: focus scenes in rotation
+- Status: planned
+- Phase: 6
+- Depends on: F-086
+- Acceptance:
+  - [ ] Optional rotation, off by default and set in the address (`/wall?rotate=30`, 15 to 300 seconds): the main screen alternates with focus scenes, each full-screen: the agent fleet (all pools, larger tiles with names), pipelines (running now with progress, and the latest failures), and deployments (today's, by environment)
+  - [ ] Scenes change with a soft cross-fade (none with reduced motion), a progress line shows the time to the next one, and a problem banner from F-086 always stays on top; a scene with nothing to show is skipped
+  - [ ] Pause and resume with the space bar or a corner button; the chosen scenes are kept in the address (`&scenes=agents,pipelines`); unknown values ignored
+  - [ ] Render tests per scene and for rotation timing (fake timers), pause, and skipping; axe-clean; the user reviews it as the UI checkpoint
+- Evidence:
+- Notes: Proposed and approved 2026-12-04 with F-086, at the user's choice of one main screen plus optional rotation.
+
+## F-088: Deployments in progress and queued
+- Status: planned
+- Phase: 6
+- Depends on: F-067
+- Acceptance:
+  - [ ] The environments job keeps, per collection, a current snapshot of deployments not yet finished: YAML environment deployment records without a finish time (in progress) and classic release deployments with status inProgress or queued (7.0 Releases and Deployments - List), with project, environment or stage, pipeline, and start or queue time; each run replaces the collection's snapshot; a read that fails keeps the previous snapshot and marks it stale
+  - [ ] `GET /api/ops/deployments/active?connectionId=&collection=` (Viewer): in progress and queued, longest running first, with the freshness of the snapshot; field errors, 404, ETag as the other Ops endpoints
+  - [ ] The Environments page shows a "Now deploying" list above the history; the wall (F-086) shows the counts and the longest running one
+  - [ ] The mock's environments and releases have deployments in progress and queued (shapes from Learn 7.0), documented in docs/MOCK-ADO.md; tests for the snapshot, replacement, failure, the endpoint, and the page states
+- Evidence:
+- Notes: Proposed and approved 2026-12-04 for the wall (F-086), which asked for deployments in progress or queued; the environments job only stored finished ones. Order: after F-085, before F-086.
