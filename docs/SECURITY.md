@@ -207,6 +207,7 @@ The Access page shows who can reach which project and through which group. It is
 
 - User activity is aggregated by default. Named detail is Admin-only.
 - Retention for activity data defaults to 30 days and is configurable.
+- Task usage (F-085) keeps only what a timeline says about tasks: each task's id, name, and version, with the pipeline and the run read. It reads timelines the builds job already may read, from the profile's own host, and stores no logs, variables, people, or task inputs.
 - Test fixtures and recorded responses are sanitized: no real names, emails, hostnames, or tokens.
 
 ### Supply chain

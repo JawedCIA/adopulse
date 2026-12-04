@@ -65,6 +65,52 @@ public sealed class RetentionTests
         Assert.Equal([2, 3], await context.AgentHours.OrderBy(hour => hour.AgentId).Select(hour => hour.AgentId).ToListAsync(TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task Deletes_task_usage_of_runs_finished_before_the_completed_build_window()
+    {
+        await using var database = await SqliteTestDatabase.CreateMigratedAsync();
+        var cutoff = _now.AddDays(-new DatabaseOptions().Retention.CompletedBuildDays);
+        await using (var seed = database.NewContext())
+        {
+            seed.TaskUsages.AddRange(Usage(1, cutoff.AddMinutes(-1)), Usage(2, cutoff.AddMinutes(1)));
+            seed.TaskUsageReads.AddRange(Read(1, cutoff.AddMinutes(-1)), Read(2, cutoff.AddMinutes(1)));
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        await using var context = database.NewContext();
+
+        var result = await Service(context, new FakeClock(_now)).PurgeAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((1, 1), (result.TaskUsagesDeleted, result.TaskUsageReadsDeleted));
+        Assert.Equal([2], await context.TaskUsages.Select(usage => usage.DefinitionId).ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal([2], await context.TaskUsageReads.Select(read => read.DefinitionId).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    private static TaskUsage Usage(int definitionId, DateTimeOffset finished) => new()
+    {
+        ProfileId = Guid.Parse("8d4f9939-c606-43e7-a12d-3cfa0393157a"),
+        Collection = "DefaultCollection",
+        Project = "Platform",
+        DefinitionId = definitionId,
+        DefinitionName = $"Pipeline {definitionId}",
+        TaskId = Guid.Parse("a0f00001-0000-4000-8000-000000000001"),
+        TaskName = "NuGetCommand",
+        TaskVersion = "2.247.1",
+        BuildId = definitionId * 10,
+        BuildNumber = $"20260601.{definitionId}",
+        FinishTime = finished,
+    };
+
+    private static TaskUsageRead Read(int definitionId, DateTimeOffset finished) => new()
+    {
+        ProfileId = Guid.Parse("8d4f9939-c606-43e7-a12d-3cfa0393157a"),
+        Collection = "DefaultCollection",
+        Project = "Platform",
+        DefinitionId = definitionId,
+        BuildId = definitionId * 10,
+        FinishTime = finished,
+        ReadAt = finished,
+    };
+
     private static AgentHour Hour(DateTimeOffset hour, int agentId) => new()
     {
         ProfileId = Guid.Parse("8d4f9939-c606-43e7-a12d-3cfa0393157a"),

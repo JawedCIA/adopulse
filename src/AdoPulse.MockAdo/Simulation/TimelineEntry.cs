@@ -1,6 +1,9 @@
 namespace AdoPulse.MockAdo.Simulation;
 
-/// <summary>One record of a build timeline at a moment in time. Times and result are null until they happen.</summary>
+/// <summary>
+/// One record of a build timeline at a moment in time. Times and result are null until they happen. A Task record may
+/// refer to the task it runs (F-085).
+/// </summary>
 public sealed record TimelineEntry(
     Guid Id,
     Guid? ParentId,
@@ -14,4 +17,5 @@ public sealed record TimelineEntry(
     DateTimeOffset LastModified,
     string? WorkerName,
     int ErrorCount,
-    int WarningCount);
+    int WarningCount,
+    TaskRef? Task = null);

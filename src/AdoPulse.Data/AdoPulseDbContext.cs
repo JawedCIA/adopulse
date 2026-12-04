@@ -12,6 +12,10 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<AgentHour> AgentHours => Set<AgentHour>();
 
+    public DbSet<TaskUsage> TaskUsages => Set<TaskUsage>();
+
+    public DbSet<TaskUsageRead> TaskUsageReads => Set<TaskUsageRead>();
+
     public DbSet<CollectorRun> CollectorRuns => Set<CollectorRun>();
 
     public DbSet<ConnectionProfile> ConnectionProfiles => Set<ConnectionProfile>();
@@ -129,6 +133,27 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             snapshot.HasIndex(s => s.CapturedAt);
             snapshot.HasIndex(s => new { s.ProfileId, s.CapturedAt });
             snapshot.HasIndex(s => new { s.ProfileId, s.PoolId, s.CapturedAt });
+        });
+
+        modelBuilder.Entity<TaskUsage>(usage =>
+        {
+            usage.Property(u => u.Collection).HasMaxLength(256);
+            usage.Property(u => u.Project).HasMaxLength(256);
+            usage.Property(u => u.DefinitionName).HasMaxLength(256);
+            usage.Property(u => u.TaskName).HasMaxLength(256);
+            usage.Property(u => u.TaskVersion).HasMaxLength(64);
+            usage.Property(u => u.BuildNumber).HasMaxLength(256);
+            usage.HasIndex(u => new { u.ProfileId, u.Collection, u.Project, u.DefinitionId, u.TaskId, u.TaskVersion }).IsUnique();
+            usage.HasIndex(u => new { u.ProfileId, u.TaskId });
+            usage.HasIndex(u => u.FinishTime);
+        });
+
+        modelBuilder.Entity<TaskUsageRead>(read =>
+        {
+            read.Property(r => r.Collection).HasMaxLength(256);
+            read.Property(r => r.Project).HasMaxLength(256);
+            read.HasIndex(r => new { r.ProfileId, r.Collection, r.Project, r.DefinitionId }).IsUnique();
+            read.HasIndex(r => r.FinishTime);
         });
 
         modelBuilder.Entity<AgentHour>(hour =>

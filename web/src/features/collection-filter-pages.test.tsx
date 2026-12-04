@@ -24,6 +24,7 @@ const pages = [
   ['/attachments', '/api/insights/attachments'],
   ['/trends', '/api/insights/dora'],
   ['/environments', '/api/insights/environments'],
+  ['/tasks', '/api/ops/tasks'],
   ['/usage', '/api/usage'],
   ['/access', '/api/admin/access/projects'],
   ['/platform', '/api/platform/health'],

@@ -700,6 +700,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every task the pipelines use (F-085), from each pipeline's latest run read: how many pipelines use it, each major version in use, and when it was last seen; with the pipelines read and the retention window.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetTasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ops/tasks/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One row per pipeline and task version (F-085), for one task (by pipeline name) or one pipeline (by task name), paged with top and the cursor, with a link to the run read.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetTaskUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/queue": {
         parameters: {
             query?: never;
@@ -2726,6 +2766,62 @@ export interface components {
             /** Format: date-time */
             lastUpdateTime: string;
         };
+        TaskMajorVersion: {
+            major: string;
+            /** Format: int32 */
+            pipelines: number;
+        };
+        TaskPipeline: {
+            collection: string;
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            pipelineName: string;
+        };
+        TasksResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            /** Format: int32 */
+            retentionDays: number;
+            /** Format: int32 */
+            pipelineCount: number;
+            tasks: components["schemas"]["TaskSummary"][];
+            pipelines: components["schemas"]["TaskPipeline"][];
+        };
+        TaskSummary: {
+            /** Format: uuid */
+            taskId: string;
+            name: string;
+            /** Format: int32 */
+            pipelines: number;
+            versions: components["schemas"]["TaskMajorVersion"][];
+            /** Format: date-time */
+            lastSeen: string;
+        };
+        TaskUsageResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            rows: components["schemas"]["TaskUsageRow"][];
+            nextCursor: null | string;
+        };
+        TaskUsageRow: {
+            collection: string;
+            project: string;
+            /** Format: int32 */
+            definitionId: number;
+            pipelineName: string;
+            /** Format: uuid */
+            taskId: string;
+            taskName: string;
+            taskVersion: string;
+            /** Format: int32 */
+            buildId: number;
+            buildNumber: string;
+            /** Format: date-time */
+            finishTime: string;
+            runUrl: string;
+        };
         TestEmailRequest: {
             to: null | string;
         };
@@ -3725,6 +3821,120 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FailedRunsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTasks: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasksResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetTaskUsage: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                taskId?: string;
+                definitionId?: string;
+                top?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskUsageResponse"];
                 };
             };
             /** @description Bad Request */

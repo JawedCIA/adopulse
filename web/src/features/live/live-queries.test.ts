@@ -29,6 +29,8 @@ const pageQueries = {
   platform: ['platform', 'health', id, '24h'],
   environments: ['environments', id, '30d', null, null, null, null, null],
   tiers: ['environments', 'tiers', id],
+  tasks: ['ops', 'tasks', id, ''],
+  taskUsage: ['ops', 'task-usage', id, '', `task:${id}`],
   collector: ['collector', 'status'],
   alerts: ['alerts', id, 'open'],
   connections: ['connections'],
@@ -70,6 +72,7 @@ describe('the queries each collector job feeds (F-026)', () => {
     ['usage', ['overview', 'usage', 'usagePeople', 'collector']],
     ['platform', ['overview', 'platform', 'collector']],
     ['environments', ['overview', 'environments', 'collector']],
+    ['taskUsage', ['overview', 'tasks', 'taskUsage', 'collector']],
   ])('a finished %s run refetches only what it feeds', async (job, expected) => {
     const invalidated = await invalidatedBy(job);
 
@@ -93,6 +96,7 @@ describe('the queries each collector job feeds (F-026)', () => {
         'usage',
         'platform',
         'environments',
+        'taskUsage',
       ].map(invalidatedBy),
     );
 

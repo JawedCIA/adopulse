@@ -153,6 +153,8 @@ export const defaultHandlers = [
   http.get('*/api/ops/agents/load', ({ request }) =>
     HttpResponse.json(emptyAgentsLoad(new URL(request.url))),
   ),
+  // The Tasks page (F-085): nothing collected unless a test says otherwise.
+  http.get('*/api/ops/tasks', ({ request }) => HttpResponse.json(notCollectedTasks(new URL(request.url)))),
   // The header's alert bell (F-061): no alerts unless a test says otherwise.
   http.get('*/api/alerts', ({ request }) =>
     HttpResponse.json({
@@ -264,5 +266,23 @@ export function emptyAgentsLoad(url: URL) {
     jobs: 0,
     notRecorded: 0,
     agents: [],
+  };
+}
+
+/** The Tasks page with nothing collected (F-085): one freshness entry per asked collection, or DefaultCollection. */
+export function notCollectedTasks(url: URL) {
+  return {
+    connectionId: url.searchParams.get('connectionId'),
+    freshness: [
+      {
+        collection: url.searchParams.get('collection') ?? 'DefaultCollection',
+        asOf: null,
+        collectorState: 'never',
+      },
+    ],
+    retentionDays: 90,
+    pipelineCount: 0,
+    tasks: [],
+    pipelines: [],
   };
 }

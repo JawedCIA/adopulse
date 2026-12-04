@@ -114,4 +114,29 @@ public sealed class BuildContractTests(MockAdoServer mock) : IClassFixture<MockA
         }
         Assert.All(records, record => Assert.True(record.WarningCount is null or >= 0));
     }
+
+    [Fact]
+    public async Task Task_records_carry_the_task_reference_they_run()
+    {
+        using var client = AdoClient.Create(mock.Connection());
+        var projects = await client.GetProjectsAsync(MockAdoServer.Collection, 100, TestContext.Current.CancellationToken)
+            .ToListAsync(TestContext.Current.CancellationToken);
+        var project = projects[0].Name!;
+        var build = await client.GetBuildsAsync(
+                MockAdoServer.Collection, project, BuildStatus.Completed, DateTimeOffset.UtcNow.AddDays(-30), 100, TestContext.Current.CancellationToken)
+            .FirstAsync(TestContext.Current.CancellationToken);
+
+        var timeline = await client.GetTimelineAsync(MockAdoServer.Collection, project, build.Id, TestContext.Current.CancellationToken);
+
+        var tasks = (timeline.Records ?? []).Where(record => record.Type == "Task").ToList();
+        var referenced = tasks.Where(record => record.Task is not null).ToList();
+        Assert.NotEmpty(referenced);
+        Assert.Contains(tasks, record => record.Task is null);
+        Assert.All(referenced, record =>
+        {
+            Assert.NotEqual(Guid.Empty, record.Task!.Id);
+            Assert.False(string.IsNullOrEmpty(record.Task.Name));
+            Assert.Matches(@"^\d+\.", record.Task.Version);
+        });
+    }
 }

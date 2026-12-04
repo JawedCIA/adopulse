@@ -1,0 +1,9 @@
+{
+  "definition": "TaskReference",
+  "source": "https://learn.microsoft.com/en-us/rest/api/azure/devops/build/timeline/get?view=azure-devops-server-rest-7.0#taskreference",
+  "properties": {
+    "id": "uuid",
+    "name": "string",
+    "version": "string"
+  }
+}

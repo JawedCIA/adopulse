@@ -17,6 +17,7 @@ const expectedAreas: [string, string][] = [
   ['/pull-requests', 'Pull requests'],
   ['/trends', 'Trends'],
   ['/environments', 'Environments'],
+  ['/tasks', 'Tasks'],
   ['/usage', 'Usage'],
   ['/platform', 'Platform'],
   ['/access', 'Access'],

@@ -241,6 +241,82 @@ public static class OpsEndpoints
             .WithSummary("Failed pipeline runs in the last 24 hours (the default) or 7 days, newest first and paged, with where each failed, a summary with the failure rate and the most failing pipelines and tasks, and the filter choices.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        ops.MapGet("/tasks", async Task<Results<Ok<TasksResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, AdoPulseDbContext db, TaskUsageQueries queries, CancellationToken cancellationToken) =>
+            {
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.TasksAsync(target.Profile!, target.Collections, cancellationToken));
+            })
+            .WithName("GetTasks")
+            .WithSummary("Every task the pipelines use (F-085), from each pipeline's latest run read: how many pipelines use it, each major version in use, and when it was last seen; with the pipelines read and the retention window.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        ops.MapGet("/tasks/usage", async Task<Results<Ok<TaskUsageResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, string? taskId, string? definitionId, string? top, string? cursor,
+                AdoPulseDbContext db, TaskUsageQueries queries, CancellationToken cancellationToken) =>
+            {
+                var errors = new Dictionary<string, string[]>();
+                Guid? task = null;
+                if (taskId is not null)
+                {
+                    if (Guid.TryParse(taskId, out var parsedTask))
+                    {
+                        task = parsedTask;
+                    }
+                    else
+                    {
+                        errors["taskId"] = ["A task is chosen by its id (a GUID)."];
+                    }
+                }
+                int? definition = null;
+                if (definitionId is not null)
+                {
+                    if (int.TryParse(definitionId, NumberStyles.None, CultureInfo.InvariantCulture, out var parsedDefinition))
+                    {
+                        definition = parsedDefinition;
+                    }
+                    else
+                    {
+                        errors["definitionId"] = ["A pipeline is chosen by its numeric id."];
+                    }
+                }
+                var count = TaskUsageQueries.DefaultTop;
+                if (top is not null && (!int.TryParse(top, NumberStyles.None, CultureInfo.InvariantCulture, out count) || count is < 1 or > TaskUsageQueries.MaxTop))
+                {
+                    errors["top"] = [$"Ask for 1 to {TaskUsageQueries.MaxTop} rows."];
+                }
+                TaskUsageQueries.Cursor? after = null;
+                if (cursor is not null && (after = TaskUsageQueries.Cursor.Decode(cursor)) is null)
+                {
+                    errors["cursor"] = ["Use the nextCursor of an earlier response."];
+                }
+                if (errors.Count > 0)
+                {
+                    return TypedResults.ValidationProblem(errors);
+                }
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.UsageAsync(target.Profile!, target.Collections, task, definition, count, after, cancellationToken));
+            })
+            .WithName("GetTaskUsage")
+            .WithSummary("One row per pipeline and task version (F-085), for one task (by pipeline name) or one pipeline (by task name), paged with top and the cursor, with a link to the run read.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         ops.MapGet("/queue", async Task<Results<Ok<QueueResponse>, ValidationProblem, ProblemHttpResult>> (
                 string? connectionId, AdoPulseDbContext db, OpsQueries queries, CancellationToken cancellationToken) =>
             {

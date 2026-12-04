@@ -209,4 +209,66 @@ public sealed class BuildTimelineTests
 
         Assert.Equal(first, second);
     }
+
+    // F-085: the tasks a pipeline uses.
+
+    private static readonly string[] _middleSteps = ["Restore", "Build", "Test", "Publish artifacts"];
+
+    private static Dictionary<string, TaskRef?> TaskRefs(int definitionId, string definitionName)
+    {
+        var build = Finished(JobOutcome.Succeeded) with { DefinitionId = definitionId, DefinitionName = definitionName };
+        return Tasks(BuildTimeline.Records(build, build.FinishTime!.Value)).ToDictionary(task => task.Name, task => task.Task);
+    }
+
+    [Fact]
+    public void Task_records_carry_a_task_reference_and_the_job_steps_do_not()
+    {
+        var tasks = TaskRefs(3, "Platform CI");
+
+        Assert.Null(tasks["Initialize job"]);
+        Assert.Null(tasks["Finalize Job"]);
+        Assert.Equal("Checkout", tasks["Checkout"]!.Name);
+        Assert.All(_middleSteps, name => Assert.NotNull(tasks[name]));
+        // A .NET pipeline that runs tests.
+        Assert.Equal(["NuGetCommand", "DotNetCoreCLI", "VSTest", "PublishBuildArtifacts"],
+            _middleSteps.Select(name => tasks[name]!.Name));
+        Assert.Equal("2", tasks["Build"]!.Version.Split('.')[0]);
+    }
+
+    [Fact]
+    public void Pending_and_skipped_tasks_carry_their_reference_too()
+    {
+        var pending = Tasks(BuildTimeline.Records(Queued(), _queued));
+        var failed = Finished(JobOutcome.Failed);
+        var skipped = Tasks(BuildTimeline.Records(failed, failed.FinishTime!.Value))
+            .Where(task => task.Result == TimelineResult.Skipped && task.Name != "Finalize Job");
+
+        Assert.NotNull(pending.Single(task => task.Name == "Build").Task);
+        Assert.All(skipped, task => Assert.NotNull(task.Task));
+    }
+
+    [Fact]
+    public void A_pipeline_always_uses_the_same_tasks_and_kinds_and_families_differ()
+    {
+        Assert.Equal(TaskRefs(7, "Web CI"), TaskRefs(7, "Web CI"));
+        // Families by definition id: .NET, Node, Java.
+        Assert.Equal("Npm", TaskRefs(4, "Web CI")["Restore"]!.Name);
+        Assert.Equal("Maven", TaskRefs(5, "Web CI")["Restore"]!.Name);
+        // A pipeline that runs no tests runs a script in its Test step; Docs pipelines build with PowerShell.
+        Assert.Equal("CmdLine", TaskRefs(3, "Platform Docs")["Test"]!.Name);
+        Assert.Equal("PowerShell", TaskRefs(3, "Platform Docs")["Build"]!.Name);
+        Assert.Equal("PublishTestResults", TaskRefs(5, "Web Nightly 2")["Test"]!.Name);
+    }
+
+    [Fact]
+    public void Some_pipelines_use_an_older_major_version_with_the_same_task_id()
+    {
+        var current = TaskRefs(3, "Platform CI")["Build"]!;
+        var older = TaskRefs(12, "Platform CI")["Build"]!;
+
+        Assert.Equal(("DotNetCoreCLI", current.Id), (older.Name, older.Id));
+        Assert.Equal(("2", "1"), (current.Version.Split('.')[0], older.Version.Split('.')[0]));
+        Assert.All(TaskCatalog.All, task => Assert.Matches(@"^\d+\.\d+\.\d+$", task.Version));
+        Assert.Equal(TaskCatalog.All.Select(task => task.Name).Distinct().Count(), TaskCatalog.All.Select(task => task.Id).Distinct().Count());
+    }
 }

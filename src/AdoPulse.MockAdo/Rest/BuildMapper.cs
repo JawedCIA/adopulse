@@ -83,7 +83,8 @@ public static class BuildMapper
 
     private static TimelineRecord Record(TimelineEntry entry) => new(entry.Id, entry.ParentId, entry.Type, entry.Name,
         entry.Order, Camel(entry.State), entry.Result is { } result ? Camel(result) : null, entry.StartTime, entry.FinishTime,
-        entry.LastModified, entry.WorkerName, entry.ErrorCount, entry.WarningCount, Attempt: 1, Issues(entry));
+        entry.LastModified, entry.WorkerName, entry.ErrorCount, entry.WarningCount, Attempt: 1, Issues(entry),
+        entry.Task is { } task ? new TaskReference(task.Id, task.Name, task.Version) : null);
 
     private static List<Issue> Issues(TimelineEntry entry) => entry.Result switch
     {

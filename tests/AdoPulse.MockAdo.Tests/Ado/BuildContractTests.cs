@@ -12,7 +12,7 @@ public sealed class BuildContractTests : AdoApiTestBase
     private static readonly string[] _definitions =
     [
         "Build", "DefinitionReference", "BuildDefinitionReference", "AgentPoolQueue", "TaskAgentPoolReference",
-        "TaskOrchestrationPlanReference", "Timeline", "TimelineRecord", "Issue",
+        "TaskOrchestrationPlanReference", "Timeline", "TimelineRecord", "Issue", "TaskReference",
     ];
 
     private static readonly Dictionary<string, string> _nested = new()
@@ -25,6 +25,7 @@ public sealed class BuildContractTests : AdoApiTestBase
         ["AgentPoolQueue.pool"] = "TaskAgentPoolReference",
         ["Timeline.records"] = "TimelineRecord",
         ["TimelineRecord.issues"] = "Issue",
+        ["TimelineRecord.task"] = "TaskReference",
     };
 
     private readonly ContractChecker _checker = new();
@@ -90,6 +91,7 @@ public sealed class BuildContractTests : AdoApiTestBase
 
         Assert.Contains("TimelineRecord.result", emitted);
         Assert.Contains("Issue.message", emitted);
+        Assert.Contains("TaskReference.version", emitted);
         Assert.Empty(unlisted);
     }
 

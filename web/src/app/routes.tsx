@@ -18,6 +18,7 @@ import { AccessPage } from '@/features/access/access-page';
 import { EnvironmentsPage } from '@/features/environments/environments-page';
 import { OverviewPage } from '@/features/overview/overview-page';
 import { TrendsPage } from '@/features/trends/trends-page';
+import { TasksPage } from '@/features/tasks/tasks-page';
 
 import { AppLayout } from './app-layout';
 import { AreaPage } from './area-page';
@@ -40,6 +41,7 @@ const builtPages: Record<string, ReactNode> = {
   '/access': <AccessPage />,
   '/trends': <TrendsPage />,
   '/environments': <EnvironmentsPage />,
+  '/tasks': <TasksPage />,
   '/tests': <TestsPage />,
   '/pull-requests': <PullRequestsPage />,
   '/settings': <SettingsPage />,

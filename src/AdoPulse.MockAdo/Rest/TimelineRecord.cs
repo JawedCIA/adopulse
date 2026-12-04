@@ -19,4 +19,8 @@ public sealed record TimelineRecord(
     int ErrorCount,
     int WarningCount,
     int Attempt,
-    IReadOnlyList<Issue> Issues);
+    IReadOnlyList<Issue> Issues,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TaskReference? Task);
+
+// Source: Microsoft Learn, Timeline - Get, api-version 7.0, definition TaskReference (F-085)
+public sealed record TaskReference(Guid Id, string Name, string Version);

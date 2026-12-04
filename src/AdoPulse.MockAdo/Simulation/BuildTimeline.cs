@@ -92,7 +92,8 @@ public static class BuildTimeline
     private static TimelineEntry Task(BuildState build, Layout layout, int index, DateTimeOffset now)
     {
         var entry = new TimelineEntry(layout.TaskIds[index], build.JobId, TaskType, TaskNames[index], index + 1,
-            TimelineState.Pending, null, null, null, build.QueueTime, null, 0, 0);
+            TimelineState.Pending, null, null, null, build.QueueTime, null, 0, 0,
+            TaskCatalog.For(build.DefinitionId, build.DefinitionName)[index]);
         if (build.StartTime is not { } start)
         {
             return entry;

@@ -40,6 +40,13 @@ public sealed class RetentionService(AdoPulseDbContext db, TimeProvider time, IO
         var completed = await DeleteInBatchesAsync(
             db.CompletedBuilds.Where(build => build.FinishTime < buildCutoff).OrderBy(build => build.Id),
             retention.BatchSize, cancellationToken);
+        // The tasks a pipeline uses (F-085) go with the run they were read from.
+        var taskUsages = await DeleteInBatchesAsync(
+            db.TaskUsages.Where(usage => usage.FinishTime < buildCutoff).OrderBy(usage => usage.Id),
+            retention.BatchSize, cancellationToken);
+        var taskUsageReads = await DeleteInBatchesAsync(
+            db.TaskUsageReads.Where(read => read.FinishTime < buildCutoff).OrderBy(read => read.Id),
+            retention.BatchSize, cancellationToken);
 
         var runningCutoff = now.AddDays(-retention.RunningBuildDays);
         var running = await DeleteInBatchesAsync(
@@ -89,7 +96,7 @@ public sealed class RetentionService(AdoPulseDbContext db, TimeProvider time, IO
             retention.BatchSize, cancellationToken);
 
         return new RetentionResult(snapshots, runs, queues, waits, completed, running, captures, testRuns, pullRequests, attachments,
-            platformMinutes, platformChecks, activities, deployments, alerts, agentHours);
+            platformMinutes, platformChecks, activities, deployments, alerts, agentHours, taskUsages, taskUsageReads);
     }
 
     private static async Task<int> DeleteInBatchesAsync<T>(IQueryable<T> expired, int batchSize, CancellationToken cancellationToken)

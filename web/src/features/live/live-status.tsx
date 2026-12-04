@@ -122,6 +122,7 @@ const jobNames: Record<string, string> = {
   platform: 'Platform health',
   environments: 'Environments',
   inventory: 'Inventory',
+  taskUsage: 'Task usage',
 };
 
 const jobStateWords: Record<CollectorJobStatus['state'], string> = {

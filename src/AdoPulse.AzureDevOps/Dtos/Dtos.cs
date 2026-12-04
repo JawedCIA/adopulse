@@ -397,6 +397,20 @@ public sealed class TimelineRecord
 
     /// <summary>The record's errors and warnings (F-033 reads the first error of a failed task).</summary>
     public IReadOnlyList<Issue>? Issues { get; init; }
+
+    /// <summary>The task a Task record runs (F-085); absent on records that run none.</summary>
+    public TaskReference? Task { get; init; }
+}
+
+/// <summary>TaskReference (build/timeline/get, api-version 7.0): the task definition a timeline record runs.</summary>
+public sealed class TaskReference
+{
+    public Guid Id { get; init; }
+
+    public string? Name { get; init; }
+
+    /// <summary>The task definition's version, such as 2.247.1.</summary>
+    public string? Version { get; init; }
 }
 
 /// <summary>Issue (build/timeline/get, api-version 7.0): only the type and message are read.</summary>

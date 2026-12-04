@@ -24,7 +24,7 @@
     "resultCode": "string",
     "startTime": "date-time",
     "state": "TimelineRecordState",
-    "task": "object",
+    "task": "TaskReference",
     "type": "string",
     "url": "string",
     "warningCount": "integer",

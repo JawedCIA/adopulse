@@ -1221,6 +1221,162 @@
         }
       }
     },
+    "/api/ops/tasks": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "Every task the pipelines use (F-085), from each pipeline's latest run read: how many pipelines use it, each major version in use, and when it was last seen; with the pipelines read and the retention window.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetTasks",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TasksResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
+    "/api/ops/tasks/usage": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "One row per pipeline and task version (F-085), for one task (by pipeline name) or one pipeline (by task name), paged with top and the cursor, with a link to the run read.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetTaskUsage",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "definitionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "top",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskUsageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/ops/queue": {
       "get": {
         "tags": [
@@ -7857,6 +8013,203 @@
           "lastUpdateTime": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "TaskMajorVersion": {
+        "required": [
+          "major",
+          "pipelines"
+        ],
+        "type": "object",
+        "properties": {
+          "major": {
+            "type": "string"
+          },
+          "pipelines": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "TaskPipeline": {
+        "required": [
+          "collection",
+          "project",
+          "definitionId",
+          "pipelineName"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineName": {
+            "type": "string"
+          }
+        }
+      },
+      "TasksResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "retentionDays",
+          "pipelineCount",
+          "tasks",
+          "pipelines"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "retentionDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskSummary"
+            }
+          },
+          "pipelines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskPipeline"
+            }
+          }
+        }
+      },
+      "TaskSummary": {
+        "required": [
+          "taskId",
+          "name",
+          "pipelines",
+          "versions",
+          "lastSeen"
+        ],
+        "type": "object",
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pipelines": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskMajorVersion"
+            }
+          },
+          "lastSeen": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TaskUsageResponse": {
+        "required": [
+          "connectionId",
+          "rows",
+          "nextCursor"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskUsageRow"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "TaskUsageRow": {
+        "required": [
+          "collection",
+          "project",
+          "definitionId",
+          "pipelineName",
+          "taskId",
+          "taskName",
+          "taskVersion",
+          "buildId",
+          "buildNumber",
+          "finishTime",
+          "runUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "definitionId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pipelineName": {
+            "type": "string"
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "taskName": {
+            "type": "string"
+          },
+          "taskVersion": {
+            "type": "string"
+          },
+          "buildId": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "buildNumber": {
+            "type": "string"
+          },
+          "finishTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "runUrl": {
+            "type": "string"
           }
         }
       },

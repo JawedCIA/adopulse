@@ -1,6 +1,7 @@
 import {
   Activity,
   BellRing,
+  Blocks,
   ClipboardList,
   FlaskConical,
   GitPullRequest,
@@ -136,6 +137,15 @@ export const areas: Area[] = [
     icon: Layers,
     summary: 'Deployments to each environment, from Dev to Production.',
     emptyDescription: 'Deployments per environment, success rates, and the last deployment will appear here.',
+  },
+  {
+    path: '/tasks',
+    title: 'Tasks',
+    group: 'Insights',
+    icon: Blocks,
+    summary: 'Which pipelines use which tasks, and at which versions.',
+    emptyDescription:
+      'Every task the pipelines use will appear here, with the pipelines using it and the versions in use.',
   },
   {
     path: '/usage',
