@@ -80,4 +80,22 @@ public sealed class EnvironmentsClientTests(MockAdoServer mock) : IClassFixture<
         Assert.Equal(records.Select(record => record.Id).OrderDescending(), records.Select(record => record.Id));
         Assert.All(records, record => Assert.Equal("Deploy to Production", record.StageName));
     }
+
+    [Fact]
+    public async Task The_newest_deployment_records_are_one_request_even_when_the_server_offers_more()
+    {
+        var fake = new FakeAdo(
+            () => FakeAdo.Json("{\"count\":1,\"value\":[{\"id\":9000000002,\"environmentId\":4,\"queueTime\":\"2026-11-21T09:40:00Z\"}]}", continuationToken: "p2"),
+            () => FakeAdo.Json("{\"count\":0,\"value\":[]}"));
+        using var client = Fake(fake);
+
+        var records = await client.GetNewestDeploymentRecordsAsync("Default Collection", "My Project", 4, 25, TestContext.Current.CancellationToken);
+
+        var record = Assert.Single(records);
+        Assert.Equal((9000000002L, (DateTimeOffset?)null, (DateTimeOffset?)null), (record.Id, record.StartTime, record.FinishTime));
+        var uri = Assert.Single(fake.Requests).RequestUri!;
+        Assert.Equal("/tfs/Default%20Collection/My%20Project/_apis/distributedtask/environments/4/environmentdeploymentrecords", uri.AbsolutePath);
+        Assert.Contains("top=25", uri.Query, StringComparison.Ordinal);
+        Assert.DoesNotContain("$top", Uri.UnescapeDataString(uri.Query), StringComparison.Ordinal);
+    }
 }

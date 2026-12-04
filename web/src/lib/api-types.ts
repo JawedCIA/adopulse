@@ -700,6 +700,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/deployments/active": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deployments in progress and waiting (F-088) at each project's last read: in progress longest running first, then waiting longest waiting first, with the counts and how many projects were read.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetActiveDeployments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/tasks": {
         parameters: {
             query?: never;
@@ -1673,6 +1693,34 @@ export interface components {
         };
         AcknowledgeRequest: {
             note: null | string;
+        };
+        ActiveDeploymentRow: {
+            collection: string;
+            project: string;
+            kind: string;
+            environment: string;
+            pipeline: string;
+            releaseName: null | string;
+            state: string;
+            operationStatus: null | string;
+            /** Format: date-time */
+            queueTime: null | string;
+            /** Format: date-time */
+            startTime: null | string;
+            /** Format: date-time */
+            capturedAt: string;
+        };
+        ActiveDeploymentsResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            /** Format: int32 */
+            projectsRead: number;
+            /** Format: int32 */
+            inProgress: number;
+            /** Format: int32 */
+            waiting: number;
+            deployments: components["schemas"]["ActiveDeploymentRow"][];
         };
         AgeBucket: {
             bucket: string;
@@ -3821,6 +3869,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FailedRunsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetActiveDeployments: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveDeploymentsResponse"];
                 };
             };
             /** @description Bad Request */

@@ -55,6 +55,13 @@ public sealed class RetentionService(AdoPulseDbContext db, TimeProvider time, IO
         var captures = await DeleteInBatchesAsync(
             db.BuildsCaptures.Where(capture => capture.CapturedAt < runningCutoff).OrderBy(capture => capture.Id),
             retention.BatchSize, cancellationToken);
+        // Snapshots of deployments in progress (F-088) last as long as those of running builds.
+        var activeDeployments = await DeleteInBatchesAsync(
+            db.ActiveDeployments.Where(deployment => deployment.CapturedAt < runningCutoff).OrderBy(deployment => deployment.Id),
+            retention.BatchSize, cancellationToken);
+        var activeDeploymentScans = await DeleteInBatchesAsync(
+            db.ActiveDeploymentScans.Where(scan => scan.TriedAt < runningCutoff).OrderBy(scan => scan.Id),
+            retention.BatchSize, cancellationToken);
 
         var testRunCutoff = now.AddDays(-retention.TestRunDays);
         var testRuns = await DeleteInBatchesAsync(
@@ -96,7 +103,8 @@ public sealed class RetentionService(AdoPulseDbContext db, TimeProvider time, IO
             retention.BatchSize, cancellationToken);
 
         return new RetentionResult(snapshots, runs, queues, waits, completed, running, captures, testRuns, pullRequests, attachments,
-            platformMinutes, platformChecks, activities, deployments, alerts, agentHours, taskUsages, taskUsageReads);
+            platformMinutes, platformChecks, activities, deployments, alerts, agentHours, taskUsages, taskUsageReads,
+            activeDeployments, activeDeploymentScans);
     }
 
     private static async Task<int> DeleteInBatchesAsync<T>(IQueryable<T> expired, int batchSize, CancellationToken cancellationToken)

@@ -35,6 +35,7 @@ public static class CollectorRegistration
         services.AddSingleton<ICollectorJob, EnvironmentsJob>();
         services.AddSingleton<ICollectorJob, InventoryJob>();
         services.AddSingleton<ICollectorJob, TaskUsageJob>();
+        services.AddSingleton<ICollectorJob, ActiveDeploymentsJob>();
         services.AddSingleton<CollectorScheduler>();
         services.AddScoped<CollectorStatusQuery>();
         if (runInBackground)

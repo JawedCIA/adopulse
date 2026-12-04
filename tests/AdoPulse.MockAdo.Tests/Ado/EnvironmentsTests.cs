@@ -40,10 +40,11 @@ public sealed class EnvironmentsTests : WorkItemApiTestBase
     {
         var dev = await IdOfAsync("Dev");
 
-        var records = await RecordsAsync(dev);
+        var all = await RecordsAsync(dev);
+        var records = all.Where(record => record.TryGetProperty("finishTime", out _)).ToArray();
 
         Assert.NotEmpty(records);
-        var ids = records.Select(record => record.GetProperty("id").GetInt64()).ToList();
+        var ids = all.Select(record => record.GetProperty("id").GetInt64()).ToList();
         Assert.Equal(ids.OrderByDescending(id => id), ids);
         Assert.All(records, record =>
         {
@@ -63,7 +64,7 @@ public sealed class EnvironmentsTests : WorkItemApiTestBase
     {
         var week = Engine.Current.Now.AddDays(-7);
         async Task<int> CountAsync(string name) =>
-            (await RecordsAsync(await IdOfAsync(name))).Count(record => record.GetProperty("finishTime").GetDateTimeOffset() >= week);
+            (await RecordsAsync(await IdOfAsync(name))).Count(record => record.TryGetProperty("finishTime", out var finished) && finished.GetDateTimeOffset() >= week);
 
         var (dev, test, production) = (await CountAsync("Dev"), await CountAsync("Test"), await CountAsync("Production"));
 
@@ -82,6 +83,39 @@ public sealed class EnvironmentsTests : WorkItemApiTestBase
 
         Assert.Equal(5, Values(JsonDocument.Parse(await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement).Length);
         Assert.Equal(all.Skip(5).Take(5).Select(record => record.GetProperty("id").GetInt64()), second.Select(record => record.GetProperty("id").GetInt64()));
+    }
+
+    [Fact]
+    public async Task A_deployment_not_finished_is_listed_first_without_a_result_or_finish_time_and_without_a_start_while_it_waits()
+    {
+        var environments = await EnvironmentsAsync();
+        var (running, waiting) = (false, false);
+        for (var step = 0; step < 24 * 12 && !(running && waiting); step++)
+        {
+            foreach (var environment in environments)
+            {
+                var records = await RecordsAsync(environment.GetProperty("id").GetInt32(), "?top=5");
+                var unfinished = records.TakeWhile(record => !record.TryGetProperty("finishTime", out _)).ToList();
+                Assert.All(records.Skip(unfinished.Count), record => Assert.True(record.TryGetProperty("finishTime", out _)));
+                foreach (var record in unfinished)
+                {
+                    Assert.False(record.TryGetProperty("result", out _));
+                    Assert.True(record.GetProperty("queueTime").GetDateTimeOffset() <= Engine.Current.Now);
+                    if (record.TryGetProperty("startTime", out _))
+                    {
+                        running = true;
+                    }
+                    else
+                    {
+                        waiting = true;
+                    }
+                }
+            }
+            Engine.Advance(TimeSpan.FromMinutes(5));
+        }
+
+        Assert.True(running, "No running deployment was listed.");
+        Assert.True(waiting, "No waiting deployment was listed.");
     }
 
     [Fact]

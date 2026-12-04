@@ -16,6 +16,10 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 
     public DbSet<TaskUsageRead> TaskUsageReads => Set<TaskUsageRead>();
 
+    public DbSet<ActiveDeployment> ActiveDeployments => Set<ActiveDeployment>();
+
+    public DbSet<ActiveDeploymentScan> ActiveDeploymentScans => Set<ActiveDeploymentScan>();
+
     public DbSet<CollectorRun> CollectorRuns => Set<CollectorRun>();
 
     public DbSet<ConnectionProfile> ConnectionProfiles => Set<ConnectionProfile>();
@@ -154,6 +158,28 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             read.Property(r => r.Project).HasMaxLength(256);
             read.HasIndex(r => new { r.ProfileId, r.Collection, r.Project, r.DefinitionId }).IsUnique();
             read.HasIndex(r => r.FinishTime);
+        });
+
+        modelBuilder.Entity<ActiveDeployment>(deployment =>
+        {
+            deployment.Property(d => d.Collection).HasMaxLength(256);
+            deployment.Property(d => d.Project).HasMaxLength(256);
+            deployment.Property(d => d.Kind).HasMaxLength(16);
+            deployment.Property(d => d.Environment).HasMaxLength(256);
+            deployment.Property(d => d.Pipeline).HasMaxLength(256);
+            deployment.Property(d => d.ReleaseName).HasMaxLength(256);
+            deployment.Property(d => d.State).HasMaxLength(16);
+            deployment.Property(d => d.OperationStatus).HasMaxLength(64);
+            deployment.HasIndex(d => new { d.ProfileId, d.Collection, d.Project });
+            deployment.HasIndex(d => d.CapturedAt);
+        });
+
+        modelBuilder.Entity<ActiveDeploymentScan>(scan =>
+        {
+            scan.Property(s => s.Collection).HasMaxLength(256);
+            scan.Property(s => s.Project).HasMaxLength(256);
+            scan.HasIndex(s => new { s.ProfileId, s.Collection, s.Project }).IsUnique();
+            scan.HasIndex(s => s.TriedAt);
         });
 
         modelBuilder.Entity<AgentHour>(hour =>

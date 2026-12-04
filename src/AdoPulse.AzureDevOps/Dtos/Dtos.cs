@@ -328,6 +328,9 @@ public sealed class ReleaseDeploymentRecord
     /// <summary>DeploymentStatus: succeeded, partiallySucceeded, failed, inProgress, notDeployed, and so on.</summary>
     public string? DeploymentStatus { get; init; }
 
+    /// <summary>DeploymentOperationStatus: queued, pending, queuedForAgent, phaseInProgress, and so on (F-088).</summary>
+    public string? OperationStatus { get; init; }
+
     public ReleaseNamedReference? ReleaseDefinition { get; init; }
 
     public ReleaseNamedReference? ReleaseEnvironment { get; init; }

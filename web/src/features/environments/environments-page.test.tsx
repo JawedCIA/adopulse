@@ -370,9 +370,10 @@ describe('environments page', () => {
 
   it('shows each project flow, stage by stage in order, and says when the order comes from names', async () => {
     serve();
-    renderApp('/environments');
+    const { user } = renderApp('/environments');
 
     const section = await screen.findByRole('region', { name: 'Pipeline flow' });
+    await user.click(within(section).getByRole('button', { name: 'Pipeline flow' }));
     const flows = within(section).getAllByRole('list');
     expect(flows).toHaveLength(3);
     const classic = within(section).getByRole('list', { name: 'Payments · Payments Release' });
@@ -403,10 +404,35 @@ describe('environments page', () => {
     expect(screen.getByLabelText('Tier')).toHaveValue('Production');
   });
 
+  it('starts the pipeline flow collapsed, below the weekly chart, and opens and closes it', async () => {
+    serve();
+    const { user } = renderApp('/environments');
+
+    const section = await screen.findByRole('region', { name: 'Pipeline flow' });
+    const weekly = screen.getByRole('region', { name: 'Deployments per week' });
+    const toggle = within(section).getByRole('button', { name: 'Pipeline flow' });
+    expect(weekly.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(section).getByText('3 flows')).toBeInTheDocument();
+    expect(within(section).queryByRole('list')).toBeNull();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(within(section).getAllByRole('list')).toHaveLength(3);
+
+    await user.click(toggle);
+    expect(within(section).queryByRole('list')).toBeNull();
+  });
+
   it('says the flow places YAML environments by their tier', async () => {
     serve();
-    renderApp('/environments');
+    const { user } = renderApp('/environments');
 
+    await user.click(
+      within(await screen.findByRole('region', { name: 'Pipeline flow' })).getByRole('button', {
+        name: 'Pipeline flow',
+      }),
+    );
     expect(
       await screen.findByText(
         /placed by their tier \(Development, Test, Staging, Production, Other\), then by name/,

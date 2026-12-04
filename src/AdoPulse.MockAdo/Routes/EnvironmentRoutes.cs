@@ -43,7 +43,7 @@ public static class EnvironmentRoutes
                     {
                         var definition = new TaskOrchestrationOwner(deployment.Definition?.Id ?? 0, deployment.Definition?.Name ?? "Deploy");
                         var owner = new TaskOrchestrationOwner(deployment.Run,
-                            string.Create(CultureInfo.InvariantCulture, $"{deployment.Finished:yyyyMMdd}.{deployment.Run}"));
+                            string.Create(CultureInfo.InvariantCulture, $"{deployment.Queued:yyyyMMdd}.{deployment.Run}"));
                         return new EnvironmentDeploymentExecutionRecord(deployment.Id, environment.Id, definition, owner, "Build",
                             new Guid((int)(deployment.Id & 0x7fffffff), (short)environment.Id, 0, [0, 0, 0, 0, 0, 0, 0, 1]), project.Id, ServiceOwner,
                             string.Create(CultureInfo.InvariantCulture, $"Deploy_{environment.Name}_{deployment.Run}"), $"Deploy to {environment.Name}", 1,

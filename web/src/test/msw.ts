@@ -155,6 +155,9 @@ export const defaultHandlers = [
   ),
   // The Tasks page (F-085): nothing collected unless a test says otherwise.
   http.get('*/api/ops/tasks', ({ request }) => HttpResponse.json(notCollectedTasks(new URL(request.url)))),
+  http.get('*/api/ops/deployments/active', ({ request }) =>
+    HttpResponse.json(notCollectedActiveDeployments(new URL(request.url))),
+  ),
   // The header's alert bell (F-061): no alerts unless a test says otherwise.
   http.get('*/api/alerts', ({ request }) =>
     HttpResponse.json({
@@ -284,5 +287,23 @@ export function notCollectedTasks(url: URL) {
     pipelineCount: 0,
     tasks: [],
     pipelines: [],
+  };
+}
+
+/** No active deployments read yet (F-088): the collector has not run for the connection. */
+export function notCollectedActiveDeployments(url: URL) {
+  return {
+    connectionId: url.searchParams.get('connectionId'),
+    freshness: [
+      {
+        collection: url.searchParams.get('collection') ?? 'DefaultCollection',
+        asOf: null,
+        collectorState: 'never',
+      },
+    ],
+    projectsRead: 0,
+    inProgress: 0,
+    waiting: 0,
+    deployments: [],
   };
 }

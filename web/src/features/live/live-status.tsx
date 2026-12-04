@@ -123,6 +123,7 @@ const jobNames: Record<string, string> = {
   environments: 'Environments',
   inventory: 'Inventory',
   taskUsage: 'Task usage',
+  activeDeployments: 'Deployments in progress',
 };
 
 const jobStateWords: Record<CollectorJobStatus['state'], string> = {

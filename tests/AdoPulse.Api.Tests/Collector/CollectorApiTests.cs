@@ -68,14 +68,14 @@ public sealed class CollectorApiTests : IDisposable
         var status = await StatusAsync(viewer);
 
         var jobs = status.EnumerateArray().ToList();
-        Assert.Equal(["agents", "attachments", "builds", "environments", "inventory", "platform", "pullRequests", "queue", "taskUsage", "tests", "usage", "workItems"], jobs.Select(job => job.GetProperty("job").GetString()).Order());
+        Assert.Equal(["activeDeployments", "agents", "attachments", "builds", "environments", "inventory", "platform", "pullRequests", "queue", "taskUsage", "tests", "usage", "workItems"], jobs.Select(job => job.GetProperty("job").GetString()).Order());
         Assert.All(jobs, job =>
         {
             Assert.Equal("Mock ADO", job.GetProperty("profileName").GetString());
             // Agents and queue are server-wide (F-081): their status row has no collection.
             Assert.Equal(job.GetProperty("job").GetString() is "agents" or "queue" ? null : "DefaultCollection", job.GetProperty("collection").GetString());
             Assert.Equal("never", job.GetProperty("state").GetString());
-            Assert.Equal(job.GetProperty("job").GetString() switch { "builds" => 60, "workItems" => 900, "tests" => 300, "pullRequests" => 300, "attachments" => 900, "platform" => 60, "usage" => 900, "environments" => 900, "inventory" => 900, "taskUsage" => 900, _ => 30 }, job.GetProperty("intervalSeconds").GetInt32());
+            Assert.Equal(job.GetProperty("job").GetString() switch { "builds" => 60, "workItems" => 900, "tests" => 300, "pullRequests" => 300, "attachments" => 900, "platform" => 60, "usage" => 900, "environments" => 900, "inventory" => 900, "taskUsage" => 900, "activeDeployments" => 60, _ => 30 }, job.GetProperty("intervalSeconds").GetInt32());
         });
     }
 
@@ -106,7 +106,7 @@ public sealed class CollectorApiTests : IDisposable
         {
             Assert.Equal(["Archive", "DefaultCollection"], rows.Where(row => row.Job == job).Select(row => row.Collection).Order());
         }
-        Assert.Equal(2 + (10 * 2), rows.Count);
+        Assert.Equal(2 + (11 * 2), rows.Count);
     }
 
     [Fact]

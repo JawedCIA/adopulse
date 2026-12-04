@@ -14,6 +14,7 @@ public sealed class ReleasesTests : WorkItemApiTestBase
     private const string Payments = "/DefaultCollection/Payments/_apis/release";
     private static readonly string[] _finished = ["succeeded", "partiallySucceeded", "failed"];
     private static readonly string[] _definitions = ["Deployment", "ReleaseDefinition"];
+    private static readonly string[] _notDeployed = ["rejected", "queued", "pending", "queuedForAgent"];
 
     private async Task<JsonElement[]> DeploymentsAsync(string query = "") =>
         Values(await GetJsonAsync($"{Payments}/deployments?$top=100000{query}"));
@@ -56,7 +57,8 @@ public sealed class ReleasesTests : WorkItemApiTestBase
             }
             else
             {
-                Assert.Equal(("notDeployed", "rejected"), (status, deployment.GetProperty("operationStatus").GetString()));
+                Assert.Equal("notDeployed", status);
+                Assert.Contains(deployment.GetProperty("operationStatus").GetString(), _notDeployed);
                 Assert.False(deployment.TryGetProperty("startedOn", out _));
             }
         });
@@ -88,9 +90,34 @@ public sealed class ReleasesTests : WorkItemApiTestBase
         Assert.True(descending[0].GetProperty("id").GetInt32() > descending[2].GetProperty("id").GetInt32());
     }
 
+    [Fact]
+    public async Task Deployments_filter_by_deployment_status_operation_status_and_modified_time()
+    {
+        var all = await DeploymentsAsync();
+        var since = Engine.Current.Now.AddDays(-1);
+        string Time(DateTimeOffset time) => Uri.EscapeDataString(time.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        static string Status(JsonElement deployment) => deployment.GetProperty("deploymentStatus").GetString()!;
+        static string Operation(JsonElement deployment) => deployment.GetProperty("operationStatus").GetString()!;
+        static DateTimeOffset Modified(JsonElement deployment) => deployment.GetProperty("lastModifiedOn").GetDateTimeOffset();
+
+        var failed = await DeploymentsAsync("&deploymentStatus=Failed");
+        var rejected = await DeploymentsAsync($"&deploymentStatus=notDeployed&operationStatus=rejected&minModifiedTime={Time(since)}");
+        var everyStatus = await DeploymentsAsync("&deploymentStatus=all&operationStatus=all");
+
+        Assert.Equal(all.Where(deployment => Status(deployment) == "failed").Select(deployment => deployment.GetProperty("id").GetInt32()),
+            failed.Select(deployment => deployment.GetProperty("id").GetInt32()));
+        Assert.Equal(all.Count(deployment => Status(deployment) == "notDeployed" && Operation(deployment) == "rejected" && Modified(deployment) >= since),
+            rejected.Length);
+        Assert.All(rejected, deployment => Assert.True(Modified(deployment) >= since));
+        Assert.Equal(all.Length, everyStatus.Length);
+    }
+
     [Theory]
     [InlineData("queryOrder=sideways")]
     [InlineData("minStartedTime=yesterday")]
+    [InlineData("minModifiedTime=yesterday")]
+    [InlineData("deploymentStatus=queued")]
+    [InlineData("operationStatus=waiting")]
     [InlineData("$top=0")]
     public async Task Bad_parameters_are_a_placeholder_400(string query)
     {

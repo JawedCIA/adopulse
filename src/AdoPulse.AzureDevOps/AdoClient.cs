@@ -180,6 +180,16 @@ public sealed class AdoClient : IDisposable
             $"{Escape(collection)}/{Escape(project)}/_apis/distributedtask/environments/{environmentId}/environmentdeploymentrecords",
             pageSize, cancellationToken, topName: "top");
 
+    /// <summary>
+    /// An environment's newest deployment records (F-088): one request of <paramref name="top"/> in the server's order,
+    /// never a next page. Records not finished yet have no finishTime (and no startTime while they wait).
+    /// </summary>
+    public async Task<IReadOnlyList<EnvironmentDeploymentRecord>> GetNewestDeploymentRecordsAsync(
+        string collection, string project, int environmentId, int top, CancellationToken cancellationToken) =>
+        (await GetAsync<ListEnvelope<EnvironmentDeploymentRecord>>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/distributedtask/environments/{environmentId}/environmentdeploymentrecords?top={top}",
+            cancellationToken)).Value ?? [];
+
     /// <summary>A project's classic release pipelines with their stages (Release Definitions - List, $expand=Environments; F-067).</summary>
     public async Task<IReadOnlyList<ReleaseDefinition>> GetReleaseDefinitionsAsync(string collection, string project, CancellationToken cancellationToken)
     {
@@ -203,6 +213,23 @@ public sealed class AdoClient : IDisposable
         var since = Uri.EscapeDataString(minStartedTime.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
         return (await GetAsync<ListEnvelope<ReleaseDeploymentRecord>>(
             $"{Escape(collection)}/{Escape(project)}/_apis/release/deployments?queryOrder=ascending&minStartedTime={since}&{Uri.EscapeDataString("$top")}={top}",
+            cancellationToken)).Value ?? [];
+    }
+
+    /// <summary>
+    /// One page of a project's classic release deployments with a DeploymentStatus (F-088), newest first, optionally only
+    /// those modified from <paramref name="minModifiedTime"/>. Not paged on: Learn does not say how a next continuation
+    /// token is returned.
+    /// </summary>
+    public async Task<IReadOnlyList<ReleaseDeploymentRecord>> GetActiveReleaseDeploymentsAsync(
+        string collection, string project, string deploymentStatus, DateTimeOffset? minModifiedTime, int top, CancellationToken cancellationToken)
+    {
+        var since = minModifiedTime is { } time
+            ? "&minModifiedTime=" + Uri.EscapeDataString(time.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture))
+            : "";
+        return (await GetAsync<ListEnvelope<ReleaseDeploymentRecord>>(
+            $"{Escape(collection)}/{Escape(project)}/_apis/release/deployments?deploymentStatus={Uri.EscapeDataString(deploymentStatus)}{since}" +
+            $"&queryOrder=descending&{Uri.EscapeDataString("$top")}={top}",
             cancellationToken)).Value ?? [];
     }
 

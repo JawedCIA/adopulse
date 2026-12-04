@@ -1,5 +1,13 @@
-import { ArrowRight, CircleCheck, CircleSlash, CircleX, Layers, TriangleAlert } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  ChevronDown,
+  CircleCheck,
+  CircleSlash,
+  CircleX,
+  Layers,
+  TriangleAlert,
+} from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
 
 import { ApiError } from '@/lib/api-client';
 import { Link } from 'react-router';
@@ -37,6 +45,7 @@ import {
   type EnvironmentWindow,
 } from './api';
 import { environmentChartOptions, environmentSeries } from './environment-chart-options';
+import { NowDeploying } from './now-deploying';
 
 const title = 'Environments';
 const summary = 'Deployments to each environment, from Dev to Production.';
@@ -44,7 +53,8 @@ const windowLabel: Record<EnvironmentWindow, string> = { '30d': 'Last 30 days', 
 const kindLabel: Record<EnvironmentKind, string> = { all: 'All', yaml: 'YAML', release: 'Classic release' };
 
 /**
- * Deployments per environment (F-067) for the connection chosen in the header: a tile per environment name across
+ * Deployments per environment (F-067) for the connection chosen in the header: deployments in progress and waiting
+ * (F-088) above the history, a tile per environment name across
  * projects, weekly deployments per name as a chart with a table view, and every environment in a table. The window,
  * project, and environment are kept in the address.
  */
@@ -77,6 +87,11 @@ export function EnvironmentsPage() {
         summary={summary}
         actions={<CollectionFilter filter={collectionFilter} resets={['project']} />}
       />
+      {current !== undefined && (
+        <div className="mb-6">
+          <NowDeploying connectionId={current.id} collection={collection} />
+        </div>
+      )}
       {render()}
     </div>
   );
@@ -255,8 +270,8 @@ export function EnvironmentsPage() {
               names={groups}
               label={view === 'tier' ? 'Environments by tier' : 'Environments by name'}
             />
-            <FlowSection flows={data.flows} />
             <WeeklyChart weeks={data.weeks} names={groups} />
+            <FlowSection flows={data.flows} />
             <EnvironmentTable environments={data.environments} />
           </>
         )}
@@ -439,63 +454,97 @@ function WeeklyChart({ weeks, names }: { weeks: string[]; names: EnvironmentName
  * Each project's stages in order, Dev to Production: one row per project for its YAML environments and one per
  * classic release pipeline, each stage with its deployments, success rate, and last deployment.
  */
+/** Each project's flow, stage by stage; collapsed by default (the user's choice at the F-088 review). */
 function FlowSection({ flows }: { flows: EnvironmentFlow[] }) {
+  const [open, setOpen] = useState(false);
+  const bodyId = useId();
   return (
     <GlassCard className="min-w-0">
       <section aria-label="Pipeline flow" className="flex min-w-0 flex-col gap-4 p-5">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-base font-semibold">Pipeline flow</h2>
-          {flows.some((flow) => flow.orderFromNames) ? (
-            <p className="text-xs text-muted-foreground">
-              Classic release stages follow their pipeline&apos;s order. YAML environments have no order in
-              Azure DevOps, so they are placed by their tier (Development, Test, Staging, Production, Other),
-              then by name.
-            </p>
-          ) : null}
-        </div>
-        {flows.map((flow) => {
-          const label = `${flow.project} · ${flow.kind === 'release' ? (flow.pipeline ?? 'Classic release') : 'YAML environments'}`;
-          return (
-            <div
-              key={`${flow.collection}/${flow.project}/${flow.kind}/${flow.pipeline ?? ''}`}
-              className="flex min-w-0 flex-col gap-2"
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls={bodyId}
+              onClick={() => {
+                setOpen((value) => !value);
+              }}
+              className="inline-flex items-center gap-2 rounded-md hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <p className="text-sm font-medium">{label}</p>
-              <ol aria-label={label} className="flex min-w-0 flex-wrap items-stretch gap-2">
-                {flow.stages.map((stage, index) => (
-                  <li
-                    key={`${stage.kind}/${String(stage.environmentId)}`}
-                    className="flex items-center gap-2"
-                  >
-                    {index > 0 ? (
-                      <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-                    ) : null}
-                    <div className="flex min-w-32 flex-col gap-0.5 rounded-md border border-glass-border px-3 py-2">
-                      <span className="flex items-center justify-between gap-2 text-sm font-medium">
-                        <span className="truncate" title={stage.name}>
-                          {stage.name}
-                        </span>
-                        <RateIcon rate={stage.successRate} />
-                      </span>
-                      <span className="text-lg font-semibold tabular-nums">{stage.deployments}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {stage.successRate === null
-                          ? 'no deployments'
-                          : `${formatRate(stage.successRate)} · ${
-                              stage.lastDeployment === null
-                                ? 'none yet'
-                                : `${durationSince(stage.lastDeployment.finishTime)} ago`
-                            }`}
-                      </span>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          );
-        })}
+              <ChevronDown
+                aria-hidden="true"
+                className={cn(
+                  'size-4 transition-transform motion-reduce:transition-none',
+                  open ? '' : '-rotate-90',
+                )}
+              />
+              Pipeline flow
+            </button>
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {flows.length === 1 ? '1 flow' : `${String(flows.length)} flows`}
+          </p>
+        </div>
+        <div id={bodyId} hidden={!open} className="flex min-w-0 flex-col gap-4">
+          {open ? <FlowList flows={flows} /> : null}
+        </div>
       </section>
     </GlassCard>
+  );
+}
+
+function FlowList({ flows }: { flows: EnvironmentFlow[] }) {
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        {flows.some((flow) => flow.orderFromNames) ? (
+          <p className="text-xs text-muted-foreground">
+            Classic release stages follow their pipeline&apos;s order. YAML environments have no order in
+            Azure DevOps, so they are placed by their tier (Development, Test, Staging, Production, Other),
+            then by name.
+          </p>
+        ) : null}
+      </div>
+      {flows.map((flow) => {
+        const label = `${flow.project} · ${flow.kind === 'release' ? (flow.pipeline ?? 'Classic release') : 'YAML environments'}`;
+        return (
+          <div
+            key={`${flow.collection}/${flow.project}/${flow.kind}/${flow.pipeline ?? ''}`}
+            className="flex min-w-0 flex-col gap-2"
+          >
+            <p className="text-sm font-medium">{label}</p>
+            <ol aria-label={label} className="flex min-w-0 flex-wrap items-stretch gap-2">
+              {flow.stages.map((stage, index) => (
+                <li key={`${stage.kind}/${String(stage.environmentId)}`} className="flex items-center gap-2">
+                  {index > 0 ? (
+                    <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  ) : null}
+                  <div className="flex min-w-32 flex-col gap-0.5 rounded-md border border-glass-border px-3 py-2">
+                    <span className="flex items-center justify-between gap-2 text-sm font-medium">
+                      <span className="truncate" title={stage.name}>
+                        {stage.name}
+                      </span>
+                      <RateIcon rate={stage.successRate} />
+                    </span>
+                    <span className="text-lg font-semibold tabular-nums">{stage.deployments}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {stage.successRate === null
+                        ? 'no deployments'
+                        : `${formatRate(stage.successRate)} · ${
+                            stage.lastDeployment === null
+                              ? 'none yet'
+                              : `${durationSince(stage.lastDeployment.finishTime)} ago`
+                          }`}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        );
+      })}
+    </>
   );
 }
 

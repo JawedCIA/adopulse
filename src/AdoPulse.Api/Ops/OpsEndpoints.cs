@@ -241,6 +241,24 @@ public static class OpsEndpoints
             .WithSummary("Failed pipeline runs in the last 24 hours (the default) or 7 days, newest first and paged, with where each failed, a summary with the failure rate and the most failing pipelines and tasks, and the filter choices.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        ops.MapGet("/deployments/active", async Task<Results<Ok<ActiveDeploymentsResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, AdoPulseDbContext db, ActiveDeploymentQueries queries, CancellationToken cancellationToken) =>
+            {
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.ActiveAsync(target.Profile!, target.Collections, cancellationToken));
+            })
+            .WithName("GetActiveDeployments")
+            .WithSummary("Deployments in progress and waiting (F-088) at each project's last read: in progress longest running first, then waiting longest waiting first, with the counts and how many projects were read.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         ops.MapGet("/tasks", async Task<Results<Ok<TasksResponse>, ValidationProblem, ProblemHttpResult>> (
                 string? connectionId, string? collection, AdoPulseDbContext db, TaskUsageQueries queries, CancellationToken cancellationToken) =>
             {

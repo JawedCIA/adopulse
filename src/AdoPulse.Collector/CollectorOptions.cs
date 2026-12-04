@@ -78,6 +78,12 @@ public sealed class CollectorJobsOptions
     /// and at most every <see cref="TaskUsageJobSettings.MinHoursBetweenReads"/>.
     /// </summary>
     public TaskUsageJobSettings TaskUsage { get; set; } = new() { IntervalSeconds = 900 };
+
+    /// <summary>
+    /// Collector:Jobs:ActiveDeployments: deployments in progress and waiting (F-088). It ticks every minute, as most
+    /// deployments start and finish within a few minutes.
+    /// </summary>
+    public ActiveDeploymentsJobSettings ActiveDeployments { get; set; } = new() { IntervalSeconds = 60 };
 }
 
 public class JobSettings
@@ -132,6 +138,18 @@ public sealed class TaskUsageJobSettings : JobSettings
 
     /// <summary>Hours before a pipeline already read is read again for a newer run (default 6, at least 1).</summary>
     public int MinHoursBetweenReads { get; set; } = 6;
+}
+
+/// <summary>Collector:Jobs:ActiveDeployments (F-088).</summary>
+public sealed class ActiveDeploymentsJobSettings : JobSettings
+{
+    public const int MinimumReadsPerRun = 10;
+
+    /// <summary>
+    /// Requests per collection in one run (default 200); the projects not reached wait for the next run. A run never
+    /// stops inside a project, and the first project of a run is read whole even when it needs more.
+    /// </summary>
+    public int MaxReadsPerRun { get; set; } = 200;
 }
 
 /// <summary>Collector:Jobs:Inventory (F-076).</summary>
@@ -208,7 +226,7 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         {
             errors.Add("Collector:MaxConcurrentRuns must be between 1 and 64.");
         }
-        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments), ("Platform", options.Jobs.Platform), ("Usage", (JobSettings)options.Jobs.Usage), ("Environments", (JobSettings)options.Jobs.Environments), ("Inventory", (JobSettings)options.Jobs.Inventory), ("TaskUsage", (JobSettings)options.Jobs.TaskUsage) })
+        foreach (var (job, settings) in new[] { ("Agents", options.Jobs.Agents), ("Queue", options.Jobs.Queue), ("Builds", (JobSettings)options.Jobs.Builds), ("WorkItems", (JobSettings)options.Jobs.WorkItems), ("Tests", options.Jobs.Tests), ("PullRequests", (JobSettings)options.Jobs.PullRequests), ("Attachments", (JobSettings)options.Jobs.Attachments), ("Platform", options.Jobs.Platform), ("Usage", (JobSettings)options.Jobs.Usage), ("Environments", (JobSettings)options.Jobs.Environments), ("Inventory", (JobSettings)options.Jobs.Inventory), ("TaskUsage", (JobSettings)options.Jobs.TaskUsage), ("ActiveDeployments", (JobSettings)options.Jobs.ActiveDeployments) })
         {
             if (settings.IntervalSeconds is < JobSettings.MinimumIntervalSeconds or > JobSettings.MaximumIntervalSeconds)
             {
@@ -242,6 +260,10 @@ public sealed class CollectorOptionsValidator : IValidateOptions<CollectorOption
         if (options.Jobs.TaskUsage.MaxTimelinesPerRun < TaskUsageJobSettings.MinimumTimelinesPerRun)
         {
             errors.Add($"Collector:Jobs:TaskUsage:MaxTimelinesPerRun must be at least {TaskUsageJobSettings.MinimumTimelinesPerRun}.");
+        }
+        if (options.Jobs.ActiveDeployments.MaxReadsPerRun < ActiveDeploymentsJobSettings.MinimumReadsPerRun)
+        {
+            errors.Add($"Collector:Jobs:ActiveDeployments:MaxReadsPerRun must be at least {ActiveDeploymentsJobSettings.MinimumReadsPerRun}.");
         }
         if (options.Jobs.TaskUsage.MinHoursBetweenReads < 1)
         {

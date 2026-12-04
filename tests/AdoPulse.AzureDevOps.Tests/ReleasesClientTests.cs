@@ -73,4 +73,45 @@ public sealed class ReleasesClientTests(MockAdoServer mock) : IClassFixture<Mock
         Assert.Equal(deployments.Select(deployment => deployment.StartedOn).Order(), deployments.Select(deployment => deployment.StartedOn));
         Assert.Empty(await client.GetReleaseDefinitionsAsync(MockAdoServer.Collection, "Platform", token));
     }
+
+    [Fact]
+    public async Task Active_deployments_are_one_page_newest_first_by_status_with_the_operation_status()
+    {
+        var fake = new FakeAdo(() => FakeAdo.Json(
+            "{\"count\":1,\"value\":[{\"id\":81,\"definitionEnvironmentId\":44,\"deploymentStatus\":\"notDeployed\",\"operationStatus\":\"QueuedForAgent\"," +
+            "\"queuedOn\":\"2026-11-21T09:40:00Z\"}]}"));
+        using var client = Fake(fake);
+        var token = TestContext.Current.CancellationToken;
+
+        var waiting = await client.GetActiveReleaseDeploymentsAsync("Default Collection", "My Project", "notDeployed",
+            new DateTimeOffset(2026, 11, 20, 9, 0, 0, TimeSpan.Zero), 100, token);
+        await client.GetActiveReleaseDeploymentsAsync("Default Collection", "My Project", "inProgress", null, 100, token);
+
+        var deployment = Assert.Single(waiting);
+        Assert.Equal((81, "notDeployed", "QueuedForAgent", (DateTimeOffset?)null), (deployment.Id, deployment.DeploymentStatus, deployment.OperationStatus, deployment.StartedOn));
+        Assert.Equal(2, fake.Requests.Count);
+        var first = Uri.UnescapeDataString(fake.Requests[0].RequestUri!.Query);
+        var second = Uri.UnescapeDataString(fake.Requests[1].RequestUri!.Query);
+        Assert.Equal("/tfs/Default%20Collection/My%20Project/_apis/release/deployments", fake.Requests[0].RequestUri!.AbsolutePath);
+        Assert.Contains("deploymentStatus=notDeployed", first, StringComparison.Ordinal);
+        Assert.Contains("minModifiedTime=2026-11-20T09:00:00.0000000Z", first, StringComparison.Ordinal);
+        Assert.Contains("queryOrder=descending", first, StringComparison.Ordinal);
+        Assert.Contains("$top=100", first, StringComparison.Ordinal);
+        Assert.Contains("deploymentStatus=inProgress", second, StringComparison.Ordinal);
+        Assert.DoesNotContain("minModifiedTime", second, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_mock_serves_active_deployments_by_status()
+    {
+        using var client = AdoClient.Create(mock.Connection());
+        var token = TestContext.Current.CancellationToken;
+
+        var running = await client.GetActiveReleaseDeploymentsAsync(MockAdoServer.Collection, "Payments", "inProgress", null, 100, token);
+        var notDeployed = await client.GetActiveReleaseDeploymentsAsync(MockAdoServer.Collection, "Payments", "notDeployed", DateTimeOffset.UtcNow.AddDays(-30), 100, token);
+
+        Assert.All(running, deployment => Assert.Equal("inProgress", deployment.DeploymentStatus));
+        Assert.All(notDeployed, deployment => Assert.Equal("notDeployed", deployment.DeploymentStatus));
+        Assert.All(notDeployed, deployment => Assert.False(string.IsNullOrEmpty(deployment.OperationStatus)));
+    }
 }

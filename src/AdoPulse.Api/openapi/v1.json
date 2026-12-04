@@ -1221,6 +1221,70 @@
         }
       }
     },
+    "/api/ops/deployments/active": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "Deployments in progress and waiting (F-088) at each project's last read: in progress longest running first, then waiting longest waiting first, with the counts and how many projects were read.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetActiveDeployments",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveDeploymentsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/ops/tasks": {
       "get": {
         "tags": [
@@ -3775,6 +3839,113 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ActiveDeploymentRow": {
+        "required": [
+          "collection",
+          "project",
+          "kind",
+          "environment",
+          "pipeline",
+          "releaseName",
+          "state",
+          "operationStatus",
+          "queueTime",
+          "startTime",
+          "capturedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "pipeline": {
+            "type": "string"
+          },
+          "releaseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "operationStatus": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "queueTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "startTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ActiveDeploymentsResponse": {
+        "required": [
+          "connectionId",
+          "freshness",
+          "projectsRead",
+          "inProgress",
+          "waiting",
+          "deployments"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "projectsRead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waiting": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "deployments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActiveDeploymentRow"
+            }
           }
         }
       },

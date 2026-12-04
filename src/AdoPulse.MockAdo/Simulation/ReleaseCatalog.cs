@@ -17,12 +17,16 @@ public sealed record ReleaseDeploymentPlan(
 /// whose stages are the collection's environments. The first stage deploys about every two hours, the second every
 /// four, the third every ten, any later one less, from <see cref="PullRequestCatalog.History"/> before the scenario
 /// started. Statuses: about 85% succeeded, 5% partiallySucceeded, 7% failed, and 3% notDeployed (rejected at approval,
-/// never started); a deployment that has started but not finished is inProgress.
+/// never started); a deployment that has started but not finished is inProgress, and one queued but not started is
+/// notDeployed with the operation status queued, pending, or queuedForAgent (F-088).
 /// </summary>
 public static class ReleaseCatalog
 {
     private static readonly double[] _rates = [0.5, 0.25, 0.1];
     private const long ReleaseSalt = 0x7265_6c73; // "rels"
+
+    /// <summary>The operation status of a deployment queued but not started (F-088): DeploymentOperationStatus values.</summary>
+    private static readonly string[] _waiting = ["queued", "pending", "queuedForAgent"];
 
     public static IReadOnlyList<ReleasePipelineState> Pipelines(CollectionState collection)
     {
@@ -59,8 +63,10 @@ public static class ReleaseCatalog
                     continue;
                 }
                 var roll = random.NextDouble();
+                // Drawn last so the earlier draws, and so every finished deployment, stay as they were before F-088.
+                var waiting = _waiting[random.Next(_waiting.Length)];
                 var (status, operation) = completed > state.Now
-                    ? started <= state.Now ? ("inProgress", "phaseInProgress") : ("notDeployed", "queued")
+                    ? started <= state.Now ? ("inProgress", "phaseInProgress") : ("notDeployed", waiting)
                     : roll < 0.85 ? ("succeeded", "phaseSucceeded")
                     : roll < 0.90 ? ("partiallySucceeded", "phasePartiallySucceeded")
                     : roll < 0.97 ? ("failed", "phaseFailed")

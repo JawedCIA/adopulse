@@ -85,6 +85,45 @@ public sealed class RetentionTests
         Assert.Equal([2], await context.TaskUsageReads.Select(read => read.DefinitionId).ToListAsync(TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task Deletes_active_deployment_snapshots_and_scans_older_than_the_running_build_window()
+    {
+        await using var database = await SqliteTestDatabase.CreateMigratedAsync();
+        var cutoff = _now.AddDays(-new DatabaseOptions().Retention.RunningBuildDays);
+        var profile = Guid.Parse("8d4f9939-c606-43e7-a12d-3cfa0393157a");
+        ActiveDeployment Active(string project, DateTimeOffset captured) => new()
+        {
+            ProfileId = profile,
+            Collection = "DefaultCollection",
+            Project = project,
+            Environment = "Production",
+            Pipeline = "Deploy",
+            State = ActiveDeploymentStates.InProgress,
+            CapturedAt = captured,
+        };
+        ActiveDeploymentScan Scan(string project, DateTimeOffset tried) => new()
+        {
+            ProfileId = profile,
+            Collection = "DefaultCollection",
+            Project = project,
+            TriedAt = tried,
+            ReadAt = tried,
+        };
+        await using (var seed = database.NewContext())
+        {
+            seed.ActiveDeployments.AddRange(Active("Old", cutoff.AddMinutes(-1)), Active("New", cutoff.AddMinutes(1)));
+            seed.ActiveDeploymentScans.AddRange(Scan("Old", cutoff.AddMinutes(-1)), Scan("New", cutoff.AddMinutes(1)));
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        await using var context = database.NewContext();
+
+        var result = await Service(context, new FakeClock(_now)).PurgeAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal((1, 1), (result.ActiveDeploymentsDeleted, result.ActiveDeploymentScansDeleted));
+        Assert.Equal(["New"], await context.ActiveDeployments.Select(deployment => deployment.Project).ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(["New"], await context.ActiveDeploymentScans.Select(scan => scan.Project).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
     private static TaskUsage Usage(int definitionId, DateTimeOffset finished) => new()
     {
         ProfileId = Guid.Parse("8d4f9939-c606-43e7-a12d-3cfa0393157a"),

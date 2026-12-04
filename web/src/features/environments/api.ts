@@ -156,3 +156,51 @@ export function useSaveEnvironmentTiers(connectionId: string | undefined) {
     onSuccess: () => client.invalidateQueries({ queryKey: ['environments'] }),
   });
 }
+
+// Deployments in progress and waiting (F-088).
+
+const activeDeploymentSchema = z.object({
+  collection: z.string(),
+  project: z.string(),
+  kind: z.enum(['yaml', 'release']),
+  environment: z.string(),
+  pipeline: z.string(),
+  releaseName: z.string().nullable(),
+  state: z.enum(['inProgress', 'waiting']),
+  operationStatus: z.string().nullable(),
+  queueTime: z.string().nullable(),
+  startTime: z.string().nullable(),
+  capturedAt: z.string(),
+});
+
+export const activeDeploymentsSchema = z.object({
+  connectionId: z.uuid(),
+  freshness: z.array(collectionFreshnessSchema),
+  projectsRead: z.number(),
+  inProgress: z.number(),
+  waiting: z.number(),
+  deployments: z.array(activeDeploymentSchema),
+});
+
+export type ActiveDeployment = z.infer<typeof activeDeploymentSchema>;
+export type ActiveDeploymentsResponse = z.infer<typeof activeDeploymentsSchema>;
+
+/** Deployments in progress and waiting (GET /api/ops/deployments/active); the collector reads them every minute. */
+export function useActiveDeployments(connectionId: string | undefined, collection: string) {
+  const search = new URLSearchParams({ connectionId: connectionId ?? '' });
+  if (collection !== '') {
+    search.set('collection', collection);
+  }
+  return useQuery({
+    queryKey: ['ops', 'deployments-active', connectionId, collection],
+    queryFn: ({ signal }) =>
+      apiRequest(`/api/ops/deployments/active?${search.toString()}`, {
+        schema: activeDeploymentsSchema,
+        signal,
+      }),
+    enabled: connectionId !== undefined,
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+    placeholderData: (previous) => previous,
+  });
+}
