@@ -620,6 +620,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/agents/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Busy, idle, offline, and disabled agents per time slice, averaged over the slice's snapshots, for one pool or all: 1h, 24h (the default), or 7d.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetAgentsTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ops/agents/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Per agent over the range, most jobs first: jobs taken and busy share, with the jobs recorded without an agent.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetAgentsLoad"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/runs/running": {
         parameters: {
             query?: never;
@@ -1599,6 +1639,34 @@ export interface components {
             /** Format: int32 */
             count: number;
         };
+        AgentLoad: {
+            /** Format: int32 */
+            poolId: number;
+            poolName: string;
+            /** Format: int32 */
+            agentId: number;
+            agentName: string;
+            /** Format: int32 */
+            jobs: number;
+            /** Format: double */
+            busyShare: null | number;
+        };
+        AgentLoadResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            range: string;
+            /** Format: int32 */
+            poolId: null | number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** Format: int32 */
+            jobs: number;
+            /** Format: int32 */
+            notRecorded: number;
+            agents: components["schemas"]["AgentLoad"][];
+        };
         AgentsResponse: {
             /** Format: uuid */
             connectionId: string;
@@ -1629,6 +1697,34 @@ export interface components {
             /** Format: date-time */
             statusChangedAt: null | string;
             versionDrift: null | string;
+        };
+        AgentTimelineResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            range: string;
+            /** Format: int32 */
+            poolId: null | number;
+            /** Format: int32 */
+            sliceSeconds: number;
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            to: string;
+            /** Format: date-time */
+            asOf: null | string;
+            slices: components["schemas"]["AgentTimelineSlice"][];
+        };
+        AgentTimelineSlice: {
+            /** Format: date-time */
+            start: string;
+            /** Format: double */
+            busy: null | number;
+            /** Format: double */
+            idle: null | number;
+            /** Format: double */
+            offline: null | number;
+            /** Format: double */
+            disabled: null | number;
         };
         AlertItem: {
             /** Format: int64 */
@@ -3401,6 +3497,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AllAgentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAgentsTimeline: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                range?: string;
+                poolId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTimelineResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAgentsLoad: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                range?: string;
+                poolId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentLoadResponse"];
                 };
             };
             /** @description Bad Request */

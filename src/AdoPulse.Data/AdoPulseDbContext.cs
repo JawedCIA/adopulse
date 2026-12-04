@@ -10,6 +10,8 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
 {
     public DbSet<AgentSnapshot> AgentSnapshots => Set<AgentSnapshot>();
 
+    public DbSet<AgentHour> AgentHours => Set<AgentHour>();
+
     public DbSet<CollectorRun> CollectorRuns => Set<CollectorRun>();
 
     public DbSet<ConnectionProfile> ConnectionProfiles => Set<ConnectionProfile>();
@@ -129,6 +131,15 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
             snapshot.HasIndex(s => new { s.ProfileId, s.PoolId, s.CapturedAt });
         });
 
+        modelBuilder.Entity<AgentHour>(hour =>
+        {
+            hour.Property(h => h.PoolName).HasMaxLength(256);
+            hour.Property(h => h.AgentName).HasMaxLength(256);
+            hour.HasIndex(h => new { h.ProfileId, h.PoolId, h.AgentId, h.Hour }).IsUnique();
+            hour.HasIndex(h => new { h.ProfileId, h.Hour });
+            hour.HasIndex(h => h.Hour);
+        });
+
         modelBuilder.Entity<ConnectionProfile>(profile =>
         {
             profile.Property(p => p.Name).HasMaxLength(100);
@@ -177,6 +188,8 @@ public abstract class AdoPulseDbContext(DbContextOptions options) : DbContext(op
         {
             wait.HasIndex(w => new { w.ProfileId, w.PoolId, w.RequestId }).IsUnique();
             wait.HasIndex(w => new { w.ProfileId, w.AssignedAt });
+            wait.HasIndex(w => new { w.ProfileId, w.PoolId, w.AssignedAt });
+            wait.Property(w => w.AgentName).HasMaxLength(256);
             wait.HasIndex(w => w.AssignedAt);
         });
 

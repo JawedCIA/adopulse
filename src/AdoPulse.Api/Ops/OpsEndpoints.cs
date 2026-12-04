@@ -133,6 +133,44 @@ public static class OpsEndpoints
             .WithSummary("Every agent of the latest snapshot with its pool, sorted by pool and agent name, each once per connection.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        ops.MapGet("/agents/timeline", async Task<Results<Ok<AgentTimelineResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? range, string? poolId,
+                AdoPulseDbContext db, AgentHistoryQueries queries, CancellationToken cancellationToken) =>
+            {
+                var history = await ResolveHistoryAsync(db, connectionId, range, poolId, cancellationToken);
+                if (history.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (history.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.TimelineAsync(history.Profile!, history.Range!, history.PoolId, cancellationToken));
+            })
+            .WithName("GetAgentsTimeline")
+            .WithSummary("Busy, idle, offline, and disabled agents per time slice, averaged over the slice's snapshots, for one pool or all: 1h, 24h (the default), or 7d.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        ops.MapGet("/agents/load", async Task<Results<Ok<AgentLoadResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? range, string? poolId,
+                AdoPulseDbContext db, AgentHistoryQueries queries, CancellationToken cancellationToken) =>
+            {
+                var history = await ResolveHistoryAsync(db, connectionId, range, poolId, cancellationToken);
+                if (history.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (history.Missing is { } missing)
+                {
+                    return missing;
+                }
+                return TypedResults.Ok(await queries.LoadAsync(history.Profile!, history.Range!, history.PoolId, cancellationToken));
+            })
+            .WithName("GetAgentsLoad")
+            .WithSummary("Per agent over the range, most jobs first: jobs taken and busy share, with the jobs recorded without an agent.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         ops.MapGet("/runs/running", async Task<Results<Ok<RunningPipelinesResponse>, ValidationProblem, ProblemHttpResult>> (
                 string? connectionId, string? collection, string? project,
                 AdoPulseDbContext db, PipelineQueries queries, CancellationToken cancellationToken) =>
@@ -283,6 +321,36 @@ public static class OpsEndpoints
             return Invalid("collection", "This connection has several collections: name one as collection.");
         }
         return new Target(profile, profile.Collections, null, null);
+    }
+
+    /// <summary>The profile, range, and optional pool of an agents history request (F-084), or why not.</summary>
+    internal sealed record History(ConnectionProfile? Profile, WaitSlices.RangeSpec? Range, int? PoolId, ValidationProblem? Invalid, ProblemHttpResult? Missing);
+
+    /// <summary>An unknown range or a pool id that is not a positive number is a field error; then the connection as for every Ops endpoint.</summary>
+    private static async Task<History> ResolveHistoryAsync(
+        AdoPulseDbContext db, string? connectionId, string? range, string? poolId, CancellationToken cancellationToken)
+    {
+        if (!AgentHistoryQueries.TryGetRange(range, out var spec))
+        {
+            return new History(null, null, null, TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["range"] = [$"Choose a range: {string.Join(", ", AgentHistoryQueries.RangeNames)}."],
+            }), null);
+        }
+        int? pool = null;
+        if (poolId is not null)
+        {
+            if (!int.TryParse(poolId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed) || parsed < 1)
+            {
+                return new History(null, null, null, TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["poolId"] = ["Send a pool's id, a positive number, as poolId."],
+                }), null);
+            }
+            pool = parsed;
+        }
+        var target = await ResolveAsync(db, connectionId, null, requireOne: false, cancellationToken);
+        return new History(target.Profile, spec, pool, target.Invalid, target.Missing);
     }
 
     private static Target Invalid(string field, string message) =>

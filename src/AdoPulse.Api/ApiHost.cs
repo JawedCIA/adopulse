@@ -48,6 +48,7 @@ public static class ApiHost
         services.AddScoped<OverviewQueries>();
         services.AddScoped<InventoryQueries>();
         services.AddScoped<TimelineQueries>();
+        services.AddScoped<AgentHistoryQueries>();
         services.AddOptions<AdoPulse.Api.Alerting.AlertingOptions>().BindConfiguration(AdoPulse.Api.Alerting.AlertingOptions.SectionName).ValidateOnStart();
         services.AddSingleton<Microsoft.Extensions.Options.IValidateOptions<AdoPulse.Api.Alerting.AlertingOptions>, AdoPulse.Api.Alerting.AlertingOptionsValidator>();
         services.AddScoped<AdoPulse.Api.Alerting.AlertFindings>();

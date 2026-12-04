@@ -113,6 +113,26 @@ public sealed class QueueJobTests
     }
 
     [Fact]
+    public async Task Stores_the_agent_that_took_each_job_and_none_when_no_agent_is_reserved()
+    {
+        await using var harness = await StartAsync();
+        await harness.AddProfileAsync("Busy");
+        var reserved = Request(3, _t.AddMinutes(-20), _t.AddMinutes(-19))
+            .Replace("}", ",\"reservedAgent\":{\"id\":7,\"name\":\"build-07\",\"status\":\"online\"}}", StringComparison.Ordinal);
+        harness.Clients.Serve("Busy", () => Server(pool => pool == 1
+            ? [reserved, Request(4, _t.AddMinutes(-40), _t.AddMinutes(-39))]
+            : []));
+
+        await harness.TickAsync();
+        var (_, waits) = await StoredAsync(harness);
+
+        var three = waits.Single(w => w.RequestId == 3);
+        Assert.Equal((7, "build-07"), (three.AgentId, three.AgentName));
+        var four = waits.Single(w => w.RequestId == 4);
+        Assert.Equal(((int?)null, (string?)null), (four.AgentId, four.AgentName));
+    }
+
+    [Fact]
     public async Task A_queued_job_gets_its_wait_once_an_agent_takes_it()
     {
         var assigned = false;

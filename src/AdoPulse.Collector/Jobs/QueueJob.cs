@@ -68,6 +68,8 @@ public sealed class QueueJob(IOptions<CollectorOptions> options) : ICollectorJob
                     AssignedAt = assignedAt,
                     // Clocks on the server can put an assignment a moment before the queue time; that is no wait.
                     WaitSeconds = Math.Max(0, (assignedAt - queuedAt).TotalSeconds),
+                    AgentId = request.ReservedAgent?.Id,
+                    AgentName = request.ReservedAgent is null ? null : request.ReservedAgent.Name ?? $"Agent {request.ReservedAgent.Id}",
                 });
                 count++;
             }

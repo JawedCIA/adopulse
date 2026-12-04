@@ -19,4 +19,9 @@ public sealed class JobWait
     public DateTimeOffset AssignedAt { get; set; }
 
     public double WaitSeconds { get; set; }
+
+    /// <summary>The agent that took the job (the request's reservedAgent, F-084); null when none was reserved or the wait was recorded before F-084.</summary>
+    public int? AgentId { get; set; }
+
+    public string? AgentName { get; set; }
 }

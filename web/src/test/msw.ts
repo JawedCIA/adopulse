@@ -146,6 +146,13 @@ export const defaultHandlers = [
   http.get('*/api/ops/overview', ({ request }) =>
     HttpResponse.json(notCollectedOverview(new URL(request.url).searchParams.get('connectionId'))),
   ),
+  // The Agents page's history (F-084): nothing collected unless a test says otherwise.
+  http.get('*/api/ops/agents/timeline', ({ request }) =>
+    HttpResponse.json(emptyAgentsTimeline(new URL(request.url))),
+  ),
+  http.get('*/api/ops/agents/load', ({ request }) =>
+    HttpResponse.json(emptyAgentsLoad(new URL(request.url))),
+  ),
   // The header's alert bell (F-061): no alerts unless a test says otherwise.
   http.get('*/api/alerts', ({ request }) =>
     HttpResponse.json({
@@ -218,5 +225,44 @@ export function notCollectedInventory(connectionId: string | null) {
     activeCommitThreshold: 5,
     totals: { ...counts, pools: none, agents: none, agentsOnline: none },
     byCollection: [],
+  };
+}
+
+/** The Agents page's timeline with nothing collected (F-084): 24 hourly gaps, or as many as the range asks. */
+export function emptyAgentsTimeline(url: URL) {
+  const range = url.searchParams.get('range') ?? '24h';
+  const [count, sliceSeconds] = range === '1h' ? [12, 300] : range === '7d' ? [28, 21_600] : [24, 3_600];
+  const to = Date.parse('2026-11-17T10:00:00Z');
+  const from = to - count * sliceSeconds * 1000;
+  return {
+    connectionId: url.searchParams.get('connectionId'),
+    range,
+    poolId: url.searchParams.has('poolId') ? Number(url.searchParams.get('poolId')) : null,
+    sliceSeconds,
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+    asOf: null,
+    slices: Array.from({ length: count }, (_, i) => ({
+      start: new Date(from + i * sliceSeconds * 1000).toISOString(),
+      busy: null,
+      idle: null,
+      offline: null,
+      disabled: null,
+    })),
+  };
+}
+
+/** The Agents page's load with nothing collected (F-084). */
+export function emptyAgentsLoad(url: URL) {
+  const timeline = emptyAgentsTimeline(url);
+  return {
+    connectionId: timeline.connectionId,
+    range: timeline.range,
+    poolId: timeline.poolId,
+    from: timeline.from,
+    to: timeline.to,
+    jobs: 0,
+    notRecorded: 0,
+    agents: [],
   };
 }

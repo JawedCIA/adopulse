@@ -15,6 +15,11 @@ public sealed class RetentionService(AdoPulseDbContext db, TimeProvider time, IO
         var snapshots = await DeleteInBatchesAsync(
             db.AgentSnapshots.Where(snapshot => snapshot.CapturedAt < snapshotCutoff).OrderBy(snapshot => snapshot.Id),
             retention.BatchSize, cancellationToken);
+        // The agents' hourly summary (F-084) is kept as long as the snapshots it sums up: an hour goes once it has ended before the cutoff.
+        var hourCutoff = AgentHour.HourOf(snapshotCutoff);
+        var agentHours = await DeleteInBatchesAsync(
+            db.AgentHours.Where(hour => hour.Hour < hourCutoff).OrderBy(hour => hour.Id),
+            retention.BatchSize, cancellationToken);
 
         var runCutoff = now.AddDays(-retention.CollectorRunDays);
         var runs = await DeleteInBatchesAsync(
@@ -84,7 +89,7 @@ public sealed class RetentionService(AdoPulseDbContext db, TimeProvider time, IO
             retention.BatchSize, cancellationToken);
 
         return new RetentionResult(snapshots, runs, queues, waits, completed, running, captures, testRuns, pullRequests, attachments,
-            platformMinutes, platformChecks, activities, deployments, alerts);
+            platformMinutes, platformChecks, activities, deployments, alerts, agentHours);
     }
 
     private static async Task<int> DeleteInBatchesAsync<T>(IQueryable<T> expired, int batchSize, CancellationToken cancellationToken)

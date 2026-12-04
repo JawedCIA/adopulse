@@ -17,6 +17,61 @@ namespace AdoPulse.Data.Migrations.Sqlite
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("AdoPulse.Data.AgentHour", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AgentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AgentName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Busy")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Captures")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Disabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("Hour")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Idle")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Offline")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PoolId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PoolName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ProfileId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Hour");
+
+                    b.HasIndex("ProfileId", "Hour");
+
+                    b.HasIndex("ProfileId", "PoolId", "AgentId", "Hour")
+                        .IsUnique();
+
+                    b.ToTable("AgentHours");
+                });
+
             modelBuilder.Entity("AdoPulse.Data.AgentSnapshot", b =>
                 {
                     b.Property<long>("Id")
@@ -1169,6 +1224,13 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("AgentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AgentName")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("AssignedAt")
                         .HasColumnType("INTEGER");
 
@@ -1192,6 +1254,8 @@ namespace AdoPulse.Data.Migrations.Sqlite
                     b.HasIndex("AssignedAt");
 
                     b.HasIndex("ProfileId", "AssignedAt");
+
+                    b.HasIndex("ProfileId", "PoolId", "AssignedAt");
 
                     b.HasIndex("ProfileId", "PoolId", "RequestId")
                         .IsUnique();

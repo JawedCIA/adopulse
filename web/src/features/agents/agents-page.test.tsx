@@ -7,6 +7,15 @@ import { writeConnectionPreference } from '@/lib/preferences';
 import { agent, minutesAgo, pool, problem, server, viewerUser } from '@/test/msw';
 import { renderApp } from '@/test/render-app';
 
+/** The item at an index, failing the test when there is none. */
+function nth<T>(items: readonly T[], index: number): T {
+  const item = items[index];
+  if (item === undefined) {
+    throw new Error(`no item at ${String(index)}`);
+  }
+  return item;
+}
+
 const connectionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const otherConnectionId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
@@ -662,3 +671,315 @@ async function waitForNote(): Promise<HTMLElement> {
   }
   return found;
 }
+
+/** A timeline response with the given slices' busy and idle; the rest offline 0 and disabled 0 (F-084). */
+function timeline(range: string, values: ({ busy: number; idle: number } | null)[], sliceSeconds = 3_600) {
+  const to = Date.parse('2026-11-17T10:00:00Z');
+  const from = to - values.length * sliceSeconds * 1000;
+  return {
+    connectionId,
+    range,
+    poolId: null,
+    sliceSeconds,
+    from: new Date(from).toISOString(),
+    to: new Date(to).toISOString(),
+    asOf: values.some((value) => value !== null) ? new Date(to - 60_000).toISOString() : null,
+    slices: values.map((value, i) => ({
+      start: new Date(from + i * sliceSeconds * 1000).toISOString(),
+      busy: value?.busy ?? null,
+      idle: value?.idle ?? null,
+      offline: value === null ? null : 0,
+      disabled: value === null ? null : 0,
+    })),
+  };
+}
+
+function load(
+  agents: {
+    agentId: number;
+    agentName: string;
+    jobs: number;
+    busyShare: number | null;
+    poolId?: number;
+    poolName?: string;
+  }[],
+  notRecorded = 0,
+) {
+  return {
+    connectionId,
+    range: '24h',
+    poolId: null,
+    from: '2026-11-16T10:00:00Z',
+    to: '2026-11-17T10:00:00Z',
+    jobs: agents.reduce((total, item) => total + item.jobs, 0) + notRecorded,
+    notRecorded,
+    agents: agents.map((item) => ({ poolId: 1, poolName: 'Linux', ...item })),
+  };
+}
+
+function section(name: string) {
+  return within(screen.getByRole('region', { name }));
+}
+
+describe('agents page history (F-084)', () => {
+  it('reads top to bottom: summary, pool chips, capacity beside agents over time, load per agent, then the agents', async () => {
+    board([pool()], { 1: [agent({ name: 'agent-01' })] });
+    renderApp('/agents');
+    await screen.findByText('agent-01');
+
+    const order = [
+      screen.getByRole('region', { name: 'All agents on the server' }),
+      screen.getByRole('radiogroup', { name: 'Pool' }),
+      screen.getByRole('heading', { name: 'Capacity' }),
+      screen.getByRole('heading', { name: 'Agents over time' }),
+      screen.getByRole('heading', { name: 'Load per agent' }),
+      screen.getByRole('heading', { name: 'All agents' }),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        nth(order, i - 1).compareDocumentPosition(nth(order, i)) === Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it('sums the whole server in the summary, busy as a share of online, and keeps it when a pool is chosen', async () => {
+    board(
+      [
+        pool({
+          poolId: 1,
+          poolName: 'Linux',
+          total: 10,
+          online: 8,
+          busy: 6,
+          idle: 2,
+          offline: 1,
+          disabled: 1,
+        }),
+        pool({
+          poolId: 2,
+          poolName: 'Windows',
+          total: 6,
+          online: 4,
+          busy: 3,
+          idle: 1,
+          offline: 2,
+          disabled: 0,
+        }),
+      ],
+      { 1: [agent({ name: 'agent-01' })] },
+    );
+    const { user } = renderApp('/agents');
+    await screen.findByText('agent-01');
+
+    const tiles = () =>
+      within(screen.getByRole('region', { name: 'All agents on the server' }))
+        .getAllByText(/./, { selector: 'span.text-2xl' })
+        .map((tile) => tile.textContent);
+    expect(tiles()).toEqual(['2', '16', '12', '9', '3', '1']);
+    expect(screen.getByText('75% of online')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'All agents on the server' })).getAllByText(/^as of/),
+    ).toHaveLength(6);
+
+    await user.click(chip(/^Windows/));
+    expect(tiles()).toEqual(['2', '16', '12', '9', '3', '1']);
+  });
+
+  it('draws agents over time with a label, and lists every slice as a table', async () => {
+    board([pool()], { 1: [agent({ name: 'agent-01' })] });
+    server.use(
+      http.get('*/api/ops/agents/timeline', () =>
+        HttpResponse.json(timeline('24h', [null, { busy: 2.5, idle: 1 }])),
+      ),
+    );
+    const { user } = renderApp('/agents');
+
+    expect(
+      await screen.findByRole('img', {
+        name: 'Agents over the last 24 hours for all pools, stacked by state; latest: 2.5 busy, 1 idle, 0 offline, 0 disabled',
+      }),
+    ).toBeInTheDocument();
+    await user.click(section('Agents over time').getByRole('button', { name: 'Show as table' }));
+
+    const rows = section('Agents over time').getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    expect(
+      within(nth(rows, 0))
+        .getAllByRole('cell')
+        .slice(1)
+        .map((cell) => cell.textContent),
+    ).toEqual(['–', '–', '–', '–']);
+    expect(
+      within(nth(rows, 1))
+        .getAllByRole('cell')
+        .slice(1)
+        .map((cell) => cell.textContent),
+    ).toEqual(['2.5', '1', '0', '0']);
+  });
+
+  it('says when no agents were collected in the range, and shows loading and errors with a retry', async () => {
+    board([pool()], { 1: [agent({ name: 'agent-01' })] });
+    let mode: 'slow' | 'fail' | 'empty' = 'slow';
+    server.use(
+      http.get('*/api/ops/agents/timeline', async ({ request }) => {
+        if (mode === 'slow') {
+          await delay('infinite');
+        }
+        return mode === 'fail'
+          ? problem(500, 'An error occurred while processing your request.')
+          : HttpResponse.json(
+              timeline(new URL(request.url).searchParams.get('range') ?? '24h', [null, null]),
+            );
+      }),
+      http.get('*/api/ops/agents/load', async () => {
+        if (mode === 'slow') {
+          await delay('infinite');
+        }
+        return mode === 'fail'
+          ? problem(500, 'An error occurred while processing your request.')
+          : HttpResponse.json(load([]));
+      }),
+    );
+    const view = renderApp('/agents');
+
+    expect(await screen.findByRole('status', { name: 'Loading agents over time' })).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Loading load per agent' })).toBeInTheDocument();
+    view.unmount();
+
+    mode = 'fail';
+    const { user } = renderApp('/agents');
+    await screen.findByRole('heading', { name: 'Load per agent' });
+    expect(await section('Agents over time').findByRole('alert')).toHaveTextContent(
+      'Agents over time could not be loaded.',
+    );
+    expect(await section('Load per agent').findByRole('alert')).toHaveTextContent(
+      'Load per agent could not be loaded.',
+    );
+
+    mode = 'empty';
+    await user.click(section('Agents over time').getByRole('button', { name: 'Try again' }));
+    await user.click(section('Load per agent').getByRole('button', { name: 'Try again' }));
+    expect(
+      await section('Agents over time').findByText('No agents collected in the last 24 hours.'),
+    ).toBeInTheDocument();
+    expect(
+      await section('Load per agent').findByText('No agents collected in the last 24 hours.'),
+    ).toBeInTheDocument();
+  });
+
+  it('asks for the chosen pool and range in both history requests', async () => {
+    board([pool({ poolId: 1, poolName: 'Linux' }), pool({ poolId: 2, poolName: 'Windows' })], {
+      1: [agent({ name: 'agent-01' })],
+    });
+    const timelineUrls: string[] = [];
+    const loadUrls: string[] = [];
+    server.use(
+      http.get('*/api/ops/agents/timeline', ({ request }) => {
+        timelineUrls.push(request.url);
+        return HttpResponse.json(timeline(new URL(request.url).searchParams.get('range') ?? '24h', [null]));
+      }),
+      http.get('*/api/ops/agents/load', ({ request }) => {
+        loadUrls.push(request.url);
+        return HttpResponse.json({
+          ...load([]),
+          range: new URL(request.url).searchParams.get('range') ?? '24h',
+        });
+      }),
+    );
+    const { user } = renderApp('/agents');
+    await screen.findByText('agent-01');
+    await waitFor(() => {
+      expect(timelineUrls.at(-1)).toContain('range=24h');
+    });
+    expect(timelineUrls.at(-1)).not.toContain('poolId');
+    expect(loadUrls.at(-1)).not.toContain('poolId');
+
+    await user.click(chip(/^Windows/));
+    await waitFor(() => {
+      expect(timelineUrls.at(-1)).toContain('poolId=2');
+    });
+    expect(loadUrls.at(-1)).toContain('poolId=2');
+
+    await user.click(section('Agents over time').getByRole('button', { name: '7d' }));
+    await waitFor(() => {
+      expect(timelineUrls.at(-1)).toContain('range=7d');
+    });
+    await user.click(section('Load per agent').getByRole('button', { name: '1h' }));
+    await waitFor(() => {
+      expect(loadUrls.at(-1)).toContain('range=1h');
+    });
+    expect(loadUrls.at(-1)).toContain('poolId=2');
+  });
+
+  it('ranks the busiest agents in a chart, lists every agent as a sortable table, and notes jobs not recorded', async () => {
+    board([pool()], { 1: [agent({ name: 'agent-01' })] });
+    const many = Array.from({ length: 17 }, (_, i) => ({
+      agentId: i + 1,
+      agentName: `build-${String(i + 1).padStart(2, '0')}`,
+      jobs: 20 - i,
+      busyShare: i === 16 ? null : 0.5,
+    }));
+    server.use(http.get('*/api/ops/agents/load', () => HttpResponse.json(load(many, 4))));
+    const { user } = renderApp('/agents');
+
+    const chart = await screen.findByRole('img', {
+      name: /^Jobs per agent over the last 24 hours for all pools, the 15 busiest: build-01 20, build-02 19/,
+    });
+    expect(chart.getAttribute('aria-label')).not.toContain('build-16');
+    expect(
+      section('Load per agent').getByText(
+        /^208 jobs in the last 24 hours; 4 of them ran before AdoPulse recorded/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      section('Load per agent').getByText('The 15 agents with most jobs; Show as table lists all 17.'),
+    ).toBeInTheDocument();
+
+    await user.click(section('Load per agent').getByRole('button', { name: 'Show as table' }));
+    const table = within(
+      section('Load per agent').getByRole('table', { name: 'Jobs and busy share per agent' }),
+    );
+    expect(table.getAllByRole('row')).toHaveLength(18);
+    expect(
+      within(nth(table.getAllByRole('row'), 17))
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['build-17', 'Linux', '4', '–']);
+    expect(
+      within(nth(table.getAllByRole('row'), 1))
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['build-01', 'Linux', '20', '50%']);
+
+    await user.click(table.getByRole('button', { name: /Jobs/ }));
+    expect(within(nth(table.getAllByRole('row'), 1)).getAllByRole('cell')[0]).toHaveTextContent('build-17');
+  });
+
+  it('is accessible with the history as charts and as tables', async () => {
+    board([pool()], { 1: [agent({ name: 'agent-01' })] });
+    server.use(
+      http.get('*/api/ops/agents/timeline', () => HttpResponse.json(timeline('24h', [{ busy: 1, idle: 0 }]))),
+      http.get('*/api/ops/agents/load', () =>
+        HttpResponse.json(load([{ agentId: 1, agentName: 'agent-01', jobs: 3, busyShare: 0.25 }])),
+      ),
+    );
+    const { user } = renderApp('/agents');
+    await screen.findByRole('img', { name: /^Jobs per agent/ });
+    await screen.findByRole('img', { name: /^Agents over the last/ });
+
+    const serious = async () =>
+      (
+        await axe.run(document.body, {
+          resultTypes: ['violations'],
+          rules: { 'color-contrast': { enabled: false } },
+        })
+      ).violations
+        .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+        .map((v) => v.id);
+    expect(await serious()).toEqual([]);
+
+    await user.click(section('Agents over time').getByRole('button', { name: 'Show as table' }));
+    await user.click(section('Load per agent').getByRole('button', { name: 'Show as table' }));
+    expect(await serious()).toEqual([]);
+  });
+});

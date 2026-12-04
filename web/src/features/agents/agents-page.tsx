@@ -20,14 +20,16 @@ import { poolKey, usePoolChoice } from '@/features/ops/pool-choice';
 import { PoolChips } from '@/features/ops/pool-chips';
 
 import { AgentTable } from './agent-table';
+import { AgentLoadPanel, AgentSummary, AgentsOverTime } from './agents-history';
 import { CapacityPanel } from './capacity-panel';
 
 const title = 'Agents';
 const summary = 'Agent health across every pool.';
 
 /**
- * The agents board (F-030) for the connection chosen in the header: a card per pool and the chosen
- * pool's agents. Refreshes every 15 seconds; a banner warns when the collector is late or failing.
+ * The agents board (F-030, F-084) for the connection chosen in the header, top to bottom: the whole server's
+ * summary, the pool chips, the chosen pools' capacity beside their agents over time, load per agent, and the
+ * agents. Refreshes every 15 seconds; a banner warns when the collector is late or failing.
  */
 export function AgentsPage() {
   const user = useCurrentUser();
@@ -98,13 +100,16 @@ function Board({ connectionId, data }: { connectionId: string; data: PoolsRespon
           </EmptyState>
         )
       ) : (
-        <PoolsView connectionId={connectionId} data={data} />
+        <>
+          <AgentSummary pools={data.pools} freshness={data.freshness} />
+          <PoolsView connectionId={connectionId} data={data} />
+        </>
       )}
     </div>
   );
 }
 
-/** Pool chips, the chosen pools' capacity, and their agents (F-036). */
+/** Pool chips, the chosen pools' capacity and history, and their agents (F-036, F-084). */
 function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsResponse }) {
   const { selected, pool, missing, choose } = usePoolChoice(data.pools);
   const all = useAllAgents(connectionId);
@@ -145,12 +150,16 @@ function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsRe
         <ErrorPanel message="Agents could not be loaded." onRetry={() => void all.refetch()} />
       ) : (
         <>
-          <CapacityPanel
-            scope={scope}
-            agents={agents}
-            freshness={data.freshness}
-            driftedAgents={chosenPools.reduce((total, candidate) => total + candidate.driftedAgents, 0)}
-          />
+          <div className="grid gap-6 lg:grid-cols-2">
+            <CapacityPanel
+              scope={scope}
+              agents={agents}
+              freshness={data.freshness}
+              driftedAgents={chosenPools.reduce((total, candidate) => total + candidate.driftedAgents, 0)}
+            />
+            <AgentsOverTime connectionId={connectionId} pool={pool} scope={scope} />
+          </div>
+          <AgentLoadPanel connectionId={connectionId} pool={pool} scope={scope} />
           <GlassCard>
             <section aria-labelledby="agents-heading" className="flex flex-col gap-4 p-6">
               <h2 id="agents-heading" className="text-lg font-semibold">

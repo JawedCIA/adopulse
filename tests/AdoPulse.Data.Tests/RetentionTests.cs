@@ -47,6 +47,37 @@ public sealed class RetentionTests
     }
 
     [Fact]
+    public async Task Deletes_agent_hours_that_ended_before_the_snapshot_window_and_keeps_the_hour_it_starts_in()
+    {
+        await using var database = await SqliteTestDatabase.CreateMigratedAsync();
+        // The cutoff is 90 days before 00:00 on 1 June, so 00:00 on 3 March: the hour before it goes, that hour stays.
+        var cutoff = _now.AddDays(-90);
+        await using (var seed = database.NewContext())
+        {
+            seed.AgentHours.AddRange(Hour(cutoff.AddHours(-1), 1), Hour(cutoff, 2), Hour(_now.AddDays(-1), 3));
+            await seed.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+        await using var context = database.NewContext();
+
+        var result = await Service(context, new FakeClock(_now.AddMinutes(30))).PurgeAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, result.AgentHoursDeleted);
+        Assert.Equal([2, 3], await context.AgentHours.OrderBy(hour => hour.AgentId).Select(hour => hour.AgentId).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    private static AgentHour Hour(DateTimeOffset hour, int agentId) => new()
+    {
+        ProfileId = Guid.Parse("8d4f9939-c606-43e7-a12d-3cfa0393157a"),
+        PoolId = 1,
+        PoolName = "Linux",
+        AgentId = agentId,
+        AgentName = $"agent-{agentId}",
+        Hour = hour,
+        Captures = 1,
+        Idle = 1,
+    };
+
+    [Fact]
     public async Task Cutoff_follows_the_clock()
     {
         await using var database = await SqliteTestDatabase.CreateMigratedAsync();

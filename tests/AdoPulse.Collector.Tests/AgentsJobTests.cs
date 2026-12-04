@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -92,6 +93,33 @@ public sealed class AgentsJobTests : IAsyncLifetime
         var snapshots = await harness.SnapshotsAsync();
 
         Assert.Equal([true, false, false], snapshots.OrderBy(snapshot => snapshot.AgentId).Select(snapshot => snapshot.Busy));
+    }
+
+    [Fact]
+    public async Task Adds_each_capture_to_the_agents_hour_and_starts_a_new_row_each_hour()
+    {
+        await using var harness = await CollectorHarness.StartAsync(configure: CollectorHarness.AgentsJobOnly);
+        var profile = await harness.AddProfileAsync("Fake");
+        harness.Clients.Serve("Fake", () => FakeAdo.OnePool(3));
+
+        await harness.TickAsync();                              // 09:00:00
+        harness.Clock.Advance(TimeSpan.FromSeconds(30));
+        await harness.TickAsync();                              // 09:00:30, the same hour
+        harness.Clock.Advance(TimeSpan.FromHours(1));
+        await harness.TickAsync();                              // 10:00:30, the next hour
+        await using var scope = harness.Services.CreateAsyncScope();
+        var hours = await scope.ServiceProvider.GetRequiredService<AdoPulseDbContext>().AgentHours.AsNoTracking()
+            .OrderBy(hour => hour.Hour).ThenBy(hour => hour.AgentId).ToListAsync(TestContext.Current.CancellationToken);
+
+        var nine = new DateTimeOffset(2026, 11, 16, 9, 0, 0, TimeSpan.Zero);
+        Assert.Equal(6, hours.Count);
+        Assert.All(hours, hour => Assert.Equal(profile.Id, hour.ProfileId));
+        Assert.Equal([nine, nine, nine, nine.AddHours(1), nine.AddHours(1), nine.AddHours(1)], hours.Select(hour => hour.Hour));
+        Assert.Equal([2, 2, 2, 1, 1, 1], hours.Select(hour => hour.Captures));
+        // Agent 1 is busy (it has an assigned request), the others idle; the states add up to the captures.
+        Assert.Equal([2, 0, 0, 1, 0, 0], hours.Select(hour => hour.Busy));
+        Assert.Equal([0, 2, 2, 0, 1, 1], hours.Select(hour => hour.Idle));
+        Assert.All(hours, hour => Assert.Equal(hour.Captures, hour.Busy + hour.Idle + hour.Offline + hour.Disabled));
     }
 
     [Fact]
