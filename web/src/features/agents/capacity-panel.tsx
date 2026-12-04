@@ -6,7 +6,13 @@ import type { CollectionFreshness, PooledAgent } from '@/features/ops/api';
 import { themeColor } from '@/lib/charts';
 import { Chart, useThemeValues } from '@/lib/charts/chart';
 
-import { capacityOptions, capacityOrder, capacityStates, type CapacityColors } from './capacity-options';
+import {
+  capacityOptions,
+  capacityOrder,
+  capacityStates,
+  type CapacityColors,
+  type CapacityState,
+} from './capacity-options';
 
 function readColors(): CapacityColors {
   return {
@@ -48,19 +54,26 @@ function LiveBadge({ freshness }: { freshness: CollectionFreshness[] }) {
 
 /**
  * The capacity of the chosen pools (F-036): a donut of busy, idle, offline, and disabled agents with
- * the total in the middle, and a legend list that gives the same numbers as text.
+ * the total in the middle, and a legend list that gives the same numbers as text. Each legend row is a
+ * toggle button that filters the agent table to that state (F-038); the donut itself is never filtered.
  */
 export function CapacityPanel({
   scope,
   agents,
   freshness,
   driftedAgents,
+  chosenState,
+  onChooseState,
 }: {
   /** "all pools" or the pool's name. */
   scope: string;
   agents: PooledAgent[];
   freshness: CollectionFreshness[];
   driftedAgents: number;
+  /** The state the agent table is filtered to, if any (F-038). */
+  chosenState: CapacityState | null;
+  /** Choosing the chosen state again clears it. */
+  onChooseState: (state: CapacityState) => void;
 }) {
   const colors = useThemeValues(readColors);
   const capacity = useMemo(() => capacityStates(agents), [agents]);
@@ -98,23 +111,37 @@ export function CapacityPanel({
                   const count = capacity[state.key];
                   const share = capacity.total === 0 ? 0 : (count / capacity.total) * 100;
                   return (
-                    <li key={state.key} className="flex flex-col gap-1">
-                      <span className="flex items-center justify-between gap-3 text-sm">
-                        <span className="flex items-center gap-2">
-                          <span aria-hidden="true" className={`size-2.5 rounded-full ${swatch[state.key]}`} />
-                          {state.name}
-                        </span>
-                        <span className="font-medium tabular-nums">{count}</span>
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="h-1.5 w-full overflow-hidden rounded-full bg-glass-border"
+                    <li key={state.key}>
+                      <button
+                        type="button"
+                        aria-pressed={chosenState === state.key}
+                        onClick={() => {
+                          onChooseState(state.key);
+                        }}
+                        className={`-mx-2 flex w-[calc(100%+1rem)] flex-col gap-1 rounded-md px-2 py-1 text-left transition-colors hover:bg-glass-border/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                          chosenState === state.key ? 'bg-accent/10 ring-1 ring-accent/60' : ''
+                        }`}
                       >
+                        <span className="flex items-center justify-between gap-3 text-sm">
+                          <span className="flex items-center gap-2">
+                            <span
+                              aria-hidden="true"
+                              className={`size-2.5 rounded-full ${swatch[state.key]}`}
+                            />
+                            {state.name}
+                          </span>
+                          <span className="font-medium tabular-nums">{count}</span>
+                        </span>
                         <span
-                          className={`block h-full rounded-full ${swatch[state.key]}`}
-                          style={{ width: `${String(share)}%` }}
-                        />
-                      </span>
+                          aria-hidden="true"
+                          className="h-1.5 w-full overflow-hidden rounded-full bg-glass-border"
+                        >
+                          <span
+                            className={`block h-full rounded-full ${swatch[state.key]}`}
+                            style={{ width: `${String(share)}%` }}
+                          />
+                        </span>
+                      </button>
                     </li>
                   );
                 })}

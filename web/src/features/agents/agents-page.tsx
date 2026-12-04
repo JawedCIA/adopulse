@@ -1,9 +1,10 @@
-import { Server } from 'lucide-react';
+import { Server, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link } from 'react-router';
 
 import { PageHeader } from '@/app/page-header';
 import { EmptyState } from '@/components/empty-state';
+import { Button } from '@/components/ui/button';
 import { GlassCard } from '@/components/ui/glass-card';
 import { isAdmin, useCurrentUser } from '@/features/auth/current-user';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
@@ -18,9 +19,11 @@ import {
 import { FreshnessNote } from '@/features/ops/freshness';
 import { poolKey, usePoolChoice } from '@/features/ops/pool-choice';
 import { PoolChips } from '@/features/ops/pool-chips';
+import { useSearchValue } from '@/lib/use-search-value';
 
 import { AgentTable } from './agent-table';
 import { AgentLoadPanel, AgentSummary, AgentsOverTime } from './agents-history';
+import { capacityOrder, capacityState, type CapacityState } from './capacity-options';
 import { CapacityPanel } from './capacity-panel';
 
 const title = 'Agents';
@@ -123,6 +126,17 @@ function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsRe
   );
   const chosenPools = pool === undefined ? data.pools : [pool];
   const scope = pool === undefined ? 'all pools' : pool.poolName;
+  // The capacity state the table is filtered to (F-038), kept in the address; an unknown value is no filter.
+  const [stateParam, setStateParam] = useSearchValue('state');
+  const chosenState = capacityOrder.find((state) => state.key === stateParam);
+  const shown = useMemo(
+    () =>
+      chosenState === undefined ? agents : agents.filter((item) => capacityState(item) === chosenState.key),
+    [agents, chosenState],
+  );
+  const chooseState = (state: CapacityState) => {
+    setStateParam(chosenState?.key === state ? '' : state);
+  };
 
   return (
     <>
@@ -156,27 +170,59 @@ function PoolsView({ connectionId, data }: { connectionId: string; data: PoolsRe
               agents={agents}
               freshness={data.freshness}
               driftedAgents={chosenPools.reduce((total, candidate) => total + candidate.driftedAgents, 0)}
+              chosenState={chosenState?.key ?? null}
+              onChooseState={chooseState}
             />
             <AgentsOverTime connectionId={connectionId} pool={pool} scope={scope} />
           </div>
           <AgentLoadPanel connectionId={connectionId} pool={pool} scope={scope} />
           <GlassCard>
             <section aria-labelledby="agents-heading" className="flex flex-col gap-4 p-6">
-              <h2 id="agents-heading" className="text-lg font-semibold">
-                {pool === undefined ? 'All agents' : `${pool.poolName} agents`}
-              </h2>
-              {agents.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id="agents-heading" className="text-lg font-semibold">
+                  {chosenState !== undefined
+                    ? `${chosenState.name} agents in ${scope}`
+                    : pool === undefined
+                      ? 'All agents'
+                      : `${pool.poolName} agents`}
+                </h2>
+                {chosenState === undefined ? null : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label="Clear the state filter"
+                    onClick={() => {
+                      setStateParam('');
+                    }}
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                    Clear
+                  </Button>
+                )}
+              </div>
+              {shown.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
-                  {pool === undefined ? 'No agents in any pool.' : 'No agents in this pool.'}
+                  {chosenState !== undefined
+                    ? `No ${chosenState.name.toLowerCase()} agents in ${pool === undefined ? 'any pool' : 'this pool'}.`
+                    : pool === undefined
+                      ? 'No agents in any pool.'
+                      : 'No agents in this pool.'}
                 </p>
               ) : (
                 <AgentTable
                   // A fresh table per choice: never reuse one table's paging across pools.
                   key={selected}
-                  caption={pool === undefined ? 'Agents in all pools' : `${pool.poolName} agents`}
-                  agents={agents}
+                  caption={
+                    chosenState !== undefined
+                      ? `${chosenState.name} agents in ${scope}`
+                      : pool === undefined
+                        ? 'Agents in all pools'
+                        : `${pool.poolName} agents`
+                  }
+                  agents={shown}
                   baselines={baselines}
                   showPool={pool === undefined}
+                  pageResetKey={chosenState?.key ?? ''}
                 />
               )}
             </section>

@@ -983,3 +983,177 @@ describe('agents page history (F-084)', () => {
     expect(await serious()).toEqual([]);
   });
 });
+
+function stateButton(name: RegExp) {
+  return within(screen.getByRole('list', { name: 'Agents by state' })).getByRole('button', { name });
+}
+
+/** Two pools: Linux has a busy, an idle, an offline, and a disabled agent; Windows one busy and one idle. */
+function mixedBoard() {
+  return board(
+    [
+      pool({ poolId: 1, poolName: 'Linux', total: 4, online: 3, busy: 1, idle: 1, offline: 1, disabled: 1 }),
+      pool({ poolId: 2, poolName: 'Windows', total: 2, online: 2, busy: 1, idle: 1 }),
+    ],
+    {
+      1: [
+        agent({ id: 1, name: 'linux-busy', busy: true }),
+        agent({ id: 2, name: 'linux-idle' }),
+        agent({ id: 3, name: 'linux-offline', status: 'offline' }),
+        // Disabled wins over offline and busy, as on the donut.
+        agent({ id: 4, name: 'linux-disabled', enabled: false, status: 'offline', busy: true }),
+      ],
+      2: [agent({ id: 5, name: 'windows-busy', busy: true }), agent({ id: 6, name: 'windows-idle' })],
+    },
+  );
+}
+
+describe('agents page capacity filter (F-038)', () => {
+  it('filters the agents to the chosen state with the donut rule, and clears it when chosen again', async () => {
+    mixedBoard();
+    const { user } = renderApp('/agents');
+    await screen.findByText('linux-busy');
+
+    await user.click(stateButton(/^Busy/));
+    expect(rowNames().sort()).toEqual(['linux-busy', 'windows-busy']);
+    expect(stateButton(/^Busy/)).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(stateButton(/^Disabled/));
+    expect(rowNames()).toEqual(['linux-disabled']);
+
+    await user.click(stateButton(/^Disabled/));
+    expect(rowNames()).toHaveLength(6);
+    expect(stateButton(/^Disabled/)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('leaves the donut, the summary, and the history unfiltered', async () => {
+    mixedBoard();
+    const timelineUrls: string[] = [];
+    server.use(
+      http.get('*/api/ops/agents/timeline', ({ request }) => {
+        timelineUrls.push(request.url);
+        return HttpResponse.json(timeline('24h', [null]));
+      }),
+    );
+    const { user } = renderApp('/agents');
+    const donut = 'Agent capacity for all pools: 6 agents, 2 busy, 2 idle, 1 offline, 1 disabled';
+    await screen.findByRole('img', { name: donut });
+    const requests = timelineUrls.length;
+
+    await user.click(stateButton(/^Idle/));
+
+    expect(screen.getByRole('img', { name: donut })).toBeInTheDocument();
+    expect(stateButton(/^Busy/)).toHaveTextContent('2');
+    expect(
+      within(screen.getByRole('region', { name: 'All agents on the server' })).getAllByText('6'),
+    ).not.toHaveLength(0);
+    expect(timelineUrls.slice(requests).every((url) => !url.includes('state'))).toBe(true);
+  });
+
+  it('combines with the pool and the name filter, and keeps the state when the pool changes', async () => {
+    mixedBoard();
+    const { user } = renderApp('/agents');
+    await screen.findByText('linux-busy');
+
+    await user.click(stateButton(/^Busy/));
+    await user.click(chip(/^Windows/));
+    expect(rowNames()).toEqual(['windows-busy']);
+    expect(stateButton(/^Busy/)).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(chip(/^All/));
+    await user.type(screen.getByLabelText('Filter agents by name'), 'linux');
+    expect(rowNames()).toEqual(['linux-busy']);
+  });
+
+  it('goes back to the first page when the state changes', async () => {
+    const many = Array.from({ length: 60 }, (_, index) =>
+      agent({ id: index + 1, name: `agent-${String(index + 1).padStart(2, '0')}`, busy: index < 30 }),
+    );
+    board([pool({ total: 60 })], { 1: many });
+    const { user } = renderApp('/agents');
+    await screen.findByText('agent-01');
+
+    await user.click(stateButton(/^Busy/));
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(rowNames()[0]).toBe('agent-26');
+
+    await user.click(stateButton(/^Idle/));
+    expect(rowNames()[0]).toBe('agent-31');
+    expect(screen.getByText('1–25 of 30')).toBeInTheDocument();
+  });
+
+  it('keeps the state in the address with the pool, reads it back, and ignores an unknown one', async () => {
+    mixedBoard();
+    const first = renderApp('/agents?pool=1');
+    await screen.findByText('linux-busy');
+
+    await first.user.click(stateButton(/^Offline/));
+    await waitFor(() => {
+      expect(first.router.state.location.search).toBe('?pool=1&state=offline');
+    });
+    first.unmount();
+
+    const second = renderApp('/agents?pool=1&state=offline');
+    await screen.findByText('linux-offline');
+    expect(rowNames()).toEqual(['linux-offline']);
+    second.unmount();
+
+    renderApp('/agents?state=sleeping');
+    await screen.findByText('linux-busy');
+    expect(rowNames()).toHaveLength(6);
+    expect(stateButton(/^Busy/)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('names the state in the heading with a clear button, and says when no agent is in it', async () => {
+    mixedBoard();
+    const { user } = renderApp('/agents');
+    await screen.findByText('linux-busy');
+
+    await user.click(stateButton(/^Busy/));
+    expect(screen.getByRole('heading', { name: 'Busy agents in all pools' })).toBeInTheDocument();
+    await user.click(chip(/^Linux/));
+    expect(screen.getByRole('heading', { name: 'Busy agents in Linux' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear the state filter' }));
+    expect(screen.getByRole('heading', { name: 'Linux agents' })).toBeInTheDocument();
+    expect(rowNames()).toHaveLength(4);
+
+    await user.click(chip(/^Windows/));
+    await user.click(stateButton(/^Offline/));
+    expect(screen.getByText('No offline agents in this pool.')).toBeInTheDocument();
+  });
+
+  it('says when no agent in any pool is in the state', async () => {
+    board([pool({ total: 1 })], { 1: [agent({ name: 'only-idle' })] });
+    const { user } = renderApp('/agents');
+    await screen.findByText('only-idle');
+
+    await user.click(stateButton(/^Disabled/));
+
+    expect(screen.getByText('No disabled agents in any pool.')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: /agents/i })).not.toBeInTheDocument();
+  });
+
+  it('is usable by keyboard and accessible while filtered', async () => {
+    mixedBoard();
+    const { user } = renderApp('/agents');
+    await screen.findByText('linux-busy');
+
+    stateButton(/^Busy/).focus();
+    await user.keyboard('{Enter}');
+    expect(rowNames().sort()).toEqual(['linux-busy', 'windows-busy']);
+    await user.tab();
+    expect(stateButton(/^Idle/)).toHaveFocus();
+    await user.keyboard(' ');
+    expect(rowNames().sort()).toEqual(['linux-idle', 'windows-idle']);
+
+    const results = await axe.run(document.body, {
+      resultTypes: ['violations'],
+      rules: { 'color-contrast': { enabled: false } },
+    });
+    expect(
+      results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id),
+    ).toEqual([]);
+  });
+});

@@ -158,10 +158,12 @@ type AgentTableProps = {
   /** Each pool's baseline version, by pool key. */
   baselines: Record<string, string | null>;
   showPool: boolean;
+  /** When this changes (the capacity state filter, F-038), the table goes back to its first page. */
+  pageResetKey?: string;
 };
 
 /** Agents of one pool or of all pools: sortable by each column, filterable by name, 25 per page. */
-export function AgentTable({ caption, agents, baselines, showPool }: AgentTableProps) {
+export function AgentTable({ caption, agents, baselines, showPool, pageResetKey = '' }: AgentTableProps) {
   const filterId = useId();
   const { toggle, ariaSort, sorting, defaultColumn } = useTableSorting(
     'agents',
@@ -175,6 +177,13 @@ export function AgentTable({ caption, agents, baselines, showPool }: AgentTableP
   const columnFilters = useMemo(() => [{ id: 'name', value: filter }], [filter]);
 
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: PAGE_SIZE });
+  // A new outside filter starts again at the first page, adjusted during render as React recommends for
+  // state that follows a prop.
+  const [resetFor, setResetFor] = useState(pageResetKey);
+  if (resetFor !== pageResetKey) {
+    setResetFor(pageResetKey);
+    setPagination({ pageIndex: 0, pageSize: PAGE_SIZE });
+  }
 
   const columns = useMemo(() => columnsFor(baselines, showPool), [baselines, showPool]);
 

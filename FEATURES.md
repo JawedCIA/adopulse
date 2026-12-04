@@ -1445,15 +1445,25 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Built: OverviewQueries composes the queries of the pages it links to (OpsQueries pools, queue, and waits; the builds capture; PlatformQueries; TrendsQueries DORA), so the figures agree; the production name rule moved to EnvironmentTiers, shared with F-067. The flow is HTML stage cards (real links) with small SVG connectors; the dots use CSS classes in theme.css (the content security policy allows no inline styles), 0 to 4 per link by activity, hidden under reduced motion. Every area now has its own page, so the glass UI test checks the icon ring on the Overview's no-connection state. Mutation check: 16 of 16 caught, after three survivors led to stronger tests (a run 90 minutes ago, the jobs-ok count with a skipped job, one collection's failing job not marking another). No new dependencies. Approved 2026-11-17, from the Ref/UIRef screenshots ("Live Flow" system map with animated connectors, outcome checklist, and KPI bars). Adapted to the AdoPulse brand and to real collected data only, not copied. "System Layer" chips (Build & Release, Code, Work & Tests, Platform) are left for when F-040 to F-051 add those areas. Suggested order: F-036, F-035, F-032, F-033, F-034, then F-037. Refined and approved 2026-11-22: exact windows (24 hours, not "today"), health check edge cases with reasons, the collection filter, skipped versus not collected, and System layer chips for F-043, F-051, F-060, and F-067.
 
 ## F-038: Filter agents by capacity state
-- Status: planned
+- Status: done
 - Phase: 3
 - Depends on: F-036
 - Acceptance:
-  - [ ] Choosing a state in the capacity legend (or its donut slice) filters the agent table to agents in that state, using the same state rule as the donut (disabled, then offline, then busy, otherwise idle); choosing it again clears it
-  - [ ] It combines with the pool chip and the name filter, and is kept in the address (`?state=busy|idle|offline|disabled`); an unknown value is ignored
-  - [ ] The legend rows are toggle buttons (aria-pressed); the table heading names the state, a clear button removes it, and an empty result says so ("No busy agents in this pool."); keyboard-usable and axe-clean in both themes
+  - [x] Choosing a state in the capacity legend filters the agent table to agents in that state, using the same state rule as the donut (disabled, then offline, then busy, otherwise idle); choosing it again clears it. The donut, the summary tiles, Agents over time, and Load per agent are not filtered
+  - [x] It combines with the pool chip and the name filter; switching pools keeps the chosen state, and changing the state takes the table back to its first page. It is kept in the address (`?state=busy|idle|offline|disabled`, alongside `?pool=` and the table's sort), so a reload or shared link keeps it; an unknown value is ignored (no filter, no error)
+  - [x] The legend rows are toggle buttons (aria-pressed) showing each state's count; the table heading names the state ("Busy agents in Linux", "Busy agents in all pools") with a clear button that removes it; an empty result says so ("No busy agents in this pool.", "No busy agents in any pool."); keyboard-usable and axe-clean in both themes
 - Evidence:
-- Notes: Suggested by the user while reviewing F-036 (2026-11-17) and kept as a later enhancement, after the main features.
+  - test: web/src/features/agents/agents-page.test.tsx::filters the agents to the chosen state with the donut rule, and clears it when chosen again
+  - test: web/src/features/agents/agents-page.test.tsx::leaves the donut, the summary, and the history unfiltered
+  - test: web/src/features/agents/agents-page.test.tsx::combines with the pool and the name filter, and keeps the state when the pool changes
+  - test: web/src/features/agents/agents-page.test.tsx::goes back to the first page when the state changes
+  - test: web/src/features/agents/agents-page.test.tsx::keeps the state in the address with the pool, reads it back, and ignores an unknown one
+  - test: web/src/features/agents/agents-page.test.tsx::names the state in the heading with a clear button, and says when no agent is in it
+  - test: web/src/features/agents/agents-page.test.tsx::says when no agent in any pool is in the state
+  - test: web/src/features/agents/agents-page.test.tsx::is usable by keyboard and accessible while filtered
+  - test: web/src/features/agents/agents-page.test.tsx::draws the capacity donut with a label and a legend that give the same numbers
+  - manual: the user tried the filter in the preview (multi scenario) on 2026-12-04 and asked to close it
+- Notes: Suggested by the user while reviewing F-036 (2026-11-17) and kept as a later enhancement, after the main features. Criteria refined and approved 2026-12-04 at start: the donut-slice click was dropped (the donut stays an image with a text label; the legend is the control, reachable by keyboard and screen readers), and pool switching, paging, and what stays unfiltered were added. Built 2026-12-04, web only: the legend rows are toggle buttons (capacity-panel.tsx); the page keeps `state` in the address with useSearchValue and filters with the donut's own capacityState; the agent table takes a pageResetKey so a new state starts at page 1 while the name filter stays. Security: no new endpoint or data; names rendered as text.
 
 # Phase 4 and later (refine at start)
 
