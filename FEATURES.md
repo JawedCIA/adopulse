@@ -2954,3 +2954,29 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] ADR 0008 records the decision (why a flag on a Viewer account rather than a display key in a link or a longer lifetime for everyone), its risk (a screen stays signed in indefinitely) and its mitigations (read-only, revoked at once by disable, password reset, or clearing the flag); docs/SECURITY.md and the session settings table are updated
 - Evidence:
 - Notes: Proposed and approved 2026-12-04 by the user for the wall (F-086): "leave it open without signing out" in every mode. Windows auth has no session to end, so only LocalAccounts needs this. The Users page (F-028) shows and sets the flag once it is built; until then Admins use the users API. No new dependencies.
+
+## F-090: Say "Organization" for Azure DevOps Services connections
+- Status: planned
+- Phase: 6
+- Depends on: F-077
+- Acceptance:
+  - [ ] `GET /api/connections` (every signed-in user) includes each connection's `kind` (`Server` or `Services`), as the admin connections API already does; API test for both kinds, and the OpenAPI document and generated types updated
+  - [ ] One shared helper gives the words for a connection's kind: Server → "Collection" / "Collections" / "collection", Services → "Organization" / "Organizations" / "organization", unit-tested for both kinds and for a connection whose kind is unknown (falls back to "Collection")
+  - [ ] Every place the web app names a collection uses the helper for the chosen connection: the Collection filter on each page and its "All collections" choice, the Collection column in tables, the Overview's inventory band and "by collection" table, Platform, Settings → Connections (the collections field and its help), the wall's inventory ribbon and server band ("Organizations answering"), and the help texts; render tests show both wordings on the filter, a table column, the inventory band, Settings, and the wall
+  - [ ] Nothing else changes: API field names, query parameters (`collection=`), stored data, and addresses stay `collection`, so bookmarks and links keep working; a test checks a bookmarked `?collection=` address still applies the filter under the Services wording
+  - [ ] docs/CONVENTIONS.md records the rule (UI says Organization for Services and Collection for Server; code and API always say collection)
+- Evidence:
+- Notes: Proposed 2026-12-04 by the user while reviewing the wall (F-086): "rename Collection to Organisation". Azure DevOps Server calls them project collections; Azure DevOps Services calls the equivalent organizations, so the word follows the connection's kind rather than changing for everyone. American spelling "Organization", matching Microsoft's product wording. No new dependencies.
+
+## F-091: Wall mode: choose what the wall shows
+- Status: planned
+- Phase: 6
+- Depends on: F-086
+- Acceptance:
+  - [ ] A "Customize" corner button on the wall (shown on hover or keyboard focus, like the leave button) opens a panel to show or hide each part: Azure DevOps server band, inventory ribbon, people active, key figures, platform flow, deployments, agents, and ticker; the inventory ribbon also lets you pick which of its 12 figures to show. The headline, clock, and attention banner are always shown and cannot be hidden, so a problem is never missed
+  - [ ] The choice is kept in the wall's address (`/wall?hide=ribbon,people&ribbon=pipelines,repositories`), so each TV keeps its own wall across reloads and restarts, and a "Copy link" button gives the address to set up another screen; unknown names are ignored, and an address with nothing to show still shows the headline and the agents. No server storage and no new endpoint
+  - [ ] The remaining parts share the freed space (the agents and the right column grow; with every right-hand part hidden, agents take the full width), and the layout rules stay tested functions at 1280×720, 1920×1080, and portrait
+  - [ ] When a hidden part has a problem (for example idle agents with agents hidden), the attention banner still names it
+  - [ ] Render tests for the panel (open, toggle, copy link), for addresses with parts hidden, unknown names, and nothing left to show, and for the banner with the affected part hidden; keyboard-usable and axe-clean in both themes; Esc closes the panel before it leaves the wall; works with F-087's `rotate` and `scenes` in the same address; the user reviews it in the preview
+- Evidence:
+- Notes: Proposed and approved 2026-12-05 by the user when closing F-086 ("a feature through which we can configure or choose what all things we want on wall"), after finding the full wall a bit crowded. Settings live in the address, like F-087, so a wall is set up once per screen and needs no sign-in change, database, or Admin step. No new dependencies.
