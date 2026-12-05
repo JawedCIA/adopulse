@@ -64,6 +64,7 @@ public static class ApiHost
         services.AddScoped<FailureQueries>();
         services.AddScoped<TaskUsageQueries>();
         services.AddScoped<ActiveDeploymentQueries>();
+        services.AddScoped<WallQueries>();
         services.AddScoped<AdoPulse.Api.Insights.WorkItemQueries>();
         services.AddScoped<AdoPulse.Api.Insights.TestQueries>();
         services.AddScoped<AdoPulse.Api.Insights.PullRequestQueries>();

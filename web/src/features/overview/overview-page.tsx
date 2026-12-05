@@ -6,6 +6,7 @@ import {
   GitPullRequest,
   LayoutDashboard,
   ListOrdered,
+  MonitorPlay,
   Rocket,
   Server,
   ShieldAlert,
@@ -66,7 +67,19 @@ export function OverviewPage() {
 
   return (
     <div className="mx-auto min-w-0 max-w-6xl">
-      <PageHeader title={title} summary={summary} />
+      <PageHeader
+        title={title}
+        summary={summary}
+        actions={
+          <Link
+            to="/wall"
+            className="inline-flex items-center gap-2 rounded-md border border-control-border px-3 py-1.5 text-sm font-medium hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <MonitorPlay aria-hidden="true" className="size-4" />
+            Wall mode
+          </Link>
+        }
+      />
       {render()}
     </div>
   );

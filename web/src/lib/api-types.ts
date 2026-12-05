@@ -720,6 +720,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ops/wall/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The wall's figures since the viewer's local midnight and for the last hour (F-086): people active (counts only, each person once) and production deployments finished.
+         * @description Requires the Viewer role.
+         */
+        get: operations["GetWallToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ops/tasks": {
         parameters: {
             query?: never;
@@ -3097,6 +3117,21 @@ export interface components {
             freshness: components["schemas"]["CollectionFreshness"][];
             slices: components["schemas"]["WaitSlice"][];
         };
+        WallTodayResponse: {
+            /** Format: uuid */
+            connectionId: string;
+            /** Format: date-time */
+            since: string;
+            freshness: components["schemas"]["CollectionFreshness"][];
+            /** Format: int32 */
+            activeUsersLastHour: null | number;
+            /** Format: int32 */
+            activeUsersToday: null | number;
+            /** Format: int32 */
+            productionDeploymentsToday: null | number;
+            /** Format: date-time */
+            deploymentsAsOf: null | string;
+        };
         WorkItemsResponse: {
             /** Format: uuid */
             connectionId: string;
@@ -3924,6 +3959,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActiveDeploymentsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Signed in without the required role. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetWallToday: {
+        parameters: {
+            query?: {
+                connectionId?: string;
+                collection?: string;
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WallTodayResponse"];
                 };
             };
             /** @description Bad Request */

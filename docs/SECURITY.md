@@ -208,6 +208,7 @@ The Access page shows who can reach which project and through which group. It is
 - User activity is aggregated by default. Named detail is Admin-only.
 - Retention for activity data defaults to 30 days and is configurable.
 - Deployments in progress (F-088) keep the environment or stage, pipeline, release name, state, and times of each deployment not finished yet, from the profile's own host; no person (requestedBy, requestedFor, approvers) is stored or returned.
+- The wall (F-086) shows people active as counts only (`/api/ops/wall/today` never returns a name or account), so a TV in a shared room shows no one's activity; it is a normal page behind the normal sign-in, with no display key or other sign-in method.
 - Task usage (F-085) keeps only what a timeline says about tasks: each task's id, name, and version, with the pipeline and the run read. It reads timelines the builds job already may read, from the profile's own host, and stores no logs, variables, people, or task inputs.
 - Test fixtures and recorded responses are sanitized: no real names, emails, hostnames, or tokens.
 

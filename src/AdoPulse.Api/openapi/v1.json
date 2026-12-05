@@ -1285,6 +1285,77 @@
         }
       }
     },
+    "/api/ops/wall/today": {
+      "get": {
+        "tags": [
+          "Ops"
+        ],
+        "summary": "The wall's figures since the viewer's local midnight and for the last hour (F-086): people active (counts only, each person once) and production deployments finished.",
+        "description": "Requires the Viewer role.",
+        "operationId": "GetWallToday",
+        "parameters": [
+          {
+            "name": "connectionId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WallTodayResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in."
+          },
+          "403": {
+            "description": "Signed in without the required role."
+          }
+        }
+      }
+    },
     "/api/ops/tasks": {
       "get": {
         "tags": [
@@ -9214,6 +9285,62 @@
             "items": {
               "$ref": "#/components/schemas/WaitSlice"
             }
+          }
+        }
+      },
+      "WallTodayResponse": {
+        "required": [
+          "connectionId",
+          "since",
+          "freshness",
+          "activeUsersLastHour",
+          "activeUsersToday",
+          "productionDeploymentsToday",
+          "deploymentsAsOf"
+        ],
+        "type": "object",
+        "properties": {
+          "connectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "freshness": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionFreshness"
+            }
+          },
+          "activeUsersLastHour": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "activeUsersToday": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "productionDeploymentsToday": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "deploymentsAsOf": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

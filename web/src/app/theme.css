@@ -225,3 +225,28 @@
     }
   }
 }
+
+/*
+ * The wall's ticker (F-086): the line, drawn twice, slides left by one copy and starts again, so it never jumps.
+ * It stands still under reduced motion.
+ */
+@keyframes app-ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@layer components {
+  .app-ticker {
+    animation: app-ticker var(--ticker-duration, 60s) linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-ticker {
+      animation: none;
+    }
+  }
+}

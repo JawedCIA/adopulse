@@ -19,6 +19,8 @@ import { EnvironmentsPage } from '@/features/environments/environments-page';
 import { OverviewPage } from '@/features/overview/overview-page';
 import { TrendsPage } from '@/features/trends/trends-page';
 import { TasksPage } from '@/features/tasks/tasks-page';
+import { WallPage } from '@/features/wall/wall-page';
+import { SelectedConnectionProvider } from '@/features/connections/selected-connection';
 
 import { AppLayout } from './app-layout';
 import { AreaPage } from './area-page';
@@ -52,9 +54,20 @@ export const areaRoutes: RouteObject[] = areas.map((area) => {
   return area.path === '/' ? { index: true, element } : { path: area.path.slice(1), element };
 });
 
-/** The app's route tree: the shell layout around the given pages, plus a not-found page. */
+/** The app's route tree: the shell layout around the given pages, a not-found page, and the wall (F-086), full screen. */
 export function buildRoutes(pages: RouteObject[]): RouteObject[] {
   return [
+    {
+      path: '/wall',
+      element: (
+        <AuthGate>
+          <SelectedConnectionProvider>
+            <WallPage />
+          </SelectedConnectionProvider>
+        </AuthGate>
+      ),
+      errorElement: <RootError />,
+    },
     {
       path: '/',
       element: (

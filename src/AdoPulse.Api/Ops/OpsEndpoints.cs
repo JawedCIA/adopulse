@@ -259,6 +259,34 @@ public static class OpsEndpoints
             .WithSummary("Deployments in progress and waiting (F-088) at each project's last read: in progress longest running first, then waiting longest waiting first, with the counts and how many projects were read.")
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        ops.MapGet("/wall/today", async Task<Results<Ok<WallTodayResponse>, ValidationProblem, ProblemHttpResult>> (
+                string? connectionId, string? collection, string? since, AdoPulseDbContext db, WallQueries queries, TimeProvider time,
+                CancellationToken cancellationToken) =>
+            {
+                var target = await ResolveAsync(db, connectionId, collection, requireOne: false, cancellationToken);
+                if (target.Invalid is { } invalid)
+                {
+                    return invalid;
+                }
+                if (target.Missing is { } missing)
+                {
+                    return missing;
+                }
+                var now = time.GetUtcNow();
+                if (!DateTimeOffset.TryParse(since, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var start)
+                    || start > now || start < now - WallQueries.LongestDay)
+                {
+                    return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                    {
+                        ["since"] = ["Send since as the viewer's local midnight: a date and time with its offset, at most 24 hours ago and not in the future."],
+                    });
+                }
+                return TypedResults.Ok(await queries.TodayAsync(target.Profile!, target.Collections, start, cancellationToken));
+            })
+            .WithName("GetWallToday")
+            .WithSummary("The wall's figures since the viewer's local midnight and for the last hour (F-086): people active (counts only, each person once) and production deployments finished.")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         ops.MapGet("/tasks", async Task<Results<Ok<TasksResponse>, ValidationProblem, ProblemHttpResult>> (
                 string? connectionId, string? collection, AdoPulseDbContext db, TaskUsageQueries queries, CancellationToken cancellationToken) =>
             {
