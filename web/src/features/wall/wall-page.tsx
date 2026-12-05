@@ -1,16 +1,17 @@
-import { CircleAlert, CircleCheck, CircleHelp, TriangleAlert, X } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleHelp, Pause, Play, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { applyTheme, DARK_SCHEME_QUERY, resolveTheme } from '@/app/theme';
 import { durationSince } from '@/features/agents/format';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { useLiveUpdates, type LiveState } from '@/features/live/live-updates';
 import { useAlerts } from '@/features/alerts/api';
-import { useActiveDeployments } from '@/features/environments/api';
+import { useActiveDeployments, useEnvironments } from '@/features/environments/api';
 import { useFailedRuns } from '@/features/failures/api';
 import { useAllAgents } from '@/features/ops/api';
 import { useInventory, useOverview, useTimeline, type OverviewResponse } from '@/features/overview/api';
+import { useRunningPipelines } from '@/features/pipelines/api';
 import { usePlatformHealth, type PlatformHealth } from '@/features/platform/api';
 import { readThemePreference } from '@/lib/preferences';
 import { cn } from '@/lib/utils';
@@ -24,6 +25,8 @@ import { useDrift } from './drift';
 import { KeyFigures } from './key-figures';
 import { InventoryRibbon } from './inventory-ribbon';
 import { PlatformStrip } from './platform-strip';
+import { playlist, rotationOf, sceneNames, useRotation, type SceneId } from './rotation';
+import { DeploymentsScene, lastDeployments, PipelinesScene } from './scenes';
 import { ServerBand } from './server-band';
 import { serverStatus } from './server-status';
 import { isSignedOut, SignedOut, useRetryWhileSignedOut } from './signed-out';
@@ -47,6 +50,33 @@ export function WallPage() {
   const deployments = useActiveDeployments(current?.id, '');
   const failed = useFailedRuns(current?.id, recentFailures);
   const alerts = useAlerts(current?.id, 'open');
+  // Read through the location, not useSearchParams: that hook's bundle carries an external address the air-gapped
+  // build check refuses (see lib/use-search-value.ts).
+  const rotation = rotationOf(new URLSearchParams(useLocation().search));
+  const rotating = rotation.seconds !== null;
+  // The focus scenes' own data is read only when the address asks for them.
+  const running = useRunningPipelines(
+    rotating && rotation.scenes.includes('pipelines') ? current?.id : undefined,
+    '',
+  );
+  const environments = useEnvironments(
+    rotating && rotation.scenes.includes('deployments') ? current?.id : undefined,
+    '30d',
+    allEnvironments,
+  );
+  const failedRuns = failed.data?.pages[0]?.runs ?? [];
+  const runningRuns = running.data?.runs ?? [];
+  const activeDeployments = deployments.data?.deployments ?? [];
+  const environmentList = environments.data?.environments ?? [];
+  const rotationState = useRotation(
+    rotation.seconds,
+    playlist(rotation.scenes, {
+      agents: (agents.data?.agents.length ?? 0) > 0,
+      pipelines: runningRuns.length > 0 || failedRuns.length > 0,
+      deployments: activeDeployments.length > 0 || lastDeployments(environmentList).length > 0,
+    }),
+  );
+  const scene = rotationState.scene;
   const { width, height } = useWindowSize();
   const orientation = orientationOf(width, height);
   const drift = useDrift();
@@ -62,6 +92,7 @@ export function WallPage() {
   useRetryWhileSignedOut(signedOut);
   useWallTheme();
   useEscapeToLeave();
+  useSpaceToPause(rotating, rotationState.toggle);
   useEffect(() => {
     document.title = 'Wall · AdoPulse';
   }, []);
@@ -78,6 +109,16 @@ export function WallPage() {
       >
         <X aria-hidden="true" className="size-5" />
       </Link>
+      {rotation.seconds !== null && (
+        <RotationControls
+          seconds={rotation.seconds}
+          scene={scene}
+          paused={rotationState.paused}
+          endsAt={rotationState.endsAt}
+          left={rotationState.left}
+          onToggle={rotationState.toggle}
+        />
+      )}
       <main
         className="flex min-h-0 flex-1 flex-col gap-[1.5vh]"
         data-drift={`${String(drift.x)},${String(drift.y)}`}
@@ -127,62 +168,173 @@ export function WallPage() {
           asOf={asOf}
           live={live}
           stale={stale}
+          controls={rotating}
         />
         <AttentionBanner problems={problems} />
-        <WallServer
-          platform={platform.data}
-          freshness={data.freshness}
-          collections={inventory.data?.collections ?? current.collections.length}
-          collectionsAnswering={inventory.data?.collectionsAnswering ?? 0}
-        />
-        <InventoryRibbon data={inventory.data} />
         <div
-          data-stale={stale ? 'true' : undefined}
-          className={cn(
-            'grid min-h-0 flex-1 gap-[1.5vh] transition-opacity',
-            stale && 'opacity-50',
-            orientation === 'landscape'
-              ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
-              : 'grid-rows-[minmax(0,1fr)_auto]',
-          )}
+          key={scene}
+          data-scene={scene}
+          className={cn('flex min-h-0 flex-1 flex-col gap-[1.5vh]', rotating && 'app-scene-in')}
         >
-          <div
-            data-alert={affected.has('agents') ? 'true' : undefined}
-            className={cn(
-              'relative min-h-0 rounded-2xl border bg-glass p-[2vh]',
-              affected.has('agents') ? 'border-2 border-failure' : 'border-glass-border',
-            )}
-          >
-            {affected.has('agents') && (
-              <TriangleAlert
-                aria-label="Agents need attention"
-                role="img"
-                className="absolute top-[1vh] right-[1vh] size-[3vh] text-failure"
-              />
-            )}
-            <Constellation agents={agents.data?.agents ?? []} viewportHeight={height} />
-          </div>
-          <div className="flex min-h-0 flex-col gap-[1.5vh] overflow-hidden *:shrink-0 *:last:min-h-0 *:last:shrink">
-            <PlatformStrip today={today.data} />
-            <KeyFigures
-              overview={data}
-              points={timeline.data?.points ?? []}
-              alerted={{ queue: affected.has('queue'), failures: affected.has('failures') }}
-            />
-            <WallFlow overview={data} />
-            <DeploymentsCard
-              active={deployments.data}
-              productionToday={today.data?.productionDeploymentsToday}
-              now={Date.now()}
-            />
-          </div>
+          {scene === 'main' ? mainScreen(data, current.collections.length) : focusScene(scene, stale)}
         </div>
-        <Ticker
-          items={tickerItems(alerts.data?.alerts ?? [], failed.data?.pages[0]?.runs ?? [], Date.now())}
-        />
       </>
     );
+
+    function mainScreen(shown: OverviewResponse, configured: number) {
+      return (
+        <>
+          <WallServer
+            platform={platform.data}
+            freshness={shown.freshness}
+            collections={inventory.data?.collections ?? configured}
+            collectionsAnswering={inventory.data?.collectionsAnswering ?? 0}
+          />
+          <InventoryRibbon data={inventory.data} />
+          <div
+            data-stale={stale ? 'true' : undefined}
+            className={cn(
+              'grid min-h-0 flex-1 gap-[1.5vh] transition-opacity',
+              stale && 'opacity-50',
+              orientation === 'landscape'
+                ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
+                : 'grid-rows-[minmax(0,1fr)_auto]',
+            )}
+          >
+            <div
+              data-alert={affected.has('agents') ? 'true' : undefined}
+              className={cn(
+                'relative min-h-0 rounded-2xl border bg-glass p-[2vh]',
+                affected.has('agents') ? 'border-2 border-failure' : 'border-glass-border',
+              )}
+            >
+              {affected.has('agents') && (
+                <TriangleAlert
+                  aria-label="Agents need attention"
+                  role="img"
+                  className="absolute top-[1vh] right-[1vh] size-[3vh] text-failure"
+                />
+              )}
+              <Constellation agents={agents.data?.agents ?? []} viewportHeight={height} />
+            </div>
+            <div className="flex min-h-0 flex-col gap-[1.5vh] overflow-hidden *:shrink-0 *:last:min-h-0 *:last:shrink">
+              <PlatformStrip today={today.data} />
+              <KeyFigures
+                overview={shown}
+                points={timeline.data?.points ?? []}
+                alerted={{ queue: affected.has('queue'), failures: affected.has('failures') }}
+              />
+              <WallFlow overview={shown} />
+              <DeploymentsCard
+                active={deployments.data}
+                productionToday={today.data?.productionDeploymentsToday}
+                now={Date.now()}
+              />
+            </div>
+          </div>
+          <Ticker items={tickerItems(alerts.data?.alerts ?? [], failedRuns, Date.now())} />
+        </>
+      );
+    }
   }
+
+  function focusScene(id: Exclude<SceneId, 'main'>, stale: boolean) {
+    const now = Date.now();
+    return (
+      <div
+        data-stale={stale ? 'true' : undefined}
+        className={cn('min-h-0 flex-1 transition-opacity', stale && 'opacity-50')}
+      >
+        {id === 'agents' && (
+          <div className="h-full rounded-2xl border border-glass-border bg-glass p-[2vh]">
+            <Constellation
+              agents={agents.data?.agents ?? []}
+              viewportHeight={height}
+              chipSizes={sceneChipSizes}
+            />
+          </div>
+        )}
+        {id === 'pipelines' && (
+          <PipelinesScene running={runningRuns} failed={failedRuns} orientation={orientation} now={now} />
+        )}
+        {id === 'deployments' && (
+          <DeploymentsScene
+            active={activeDeployments}
+            environments={environmentList}
+            orientation={orientation}
+            now={now}
+          />
+        )}
+      </div>
+    );
+  }
+}
+
+/** The agent fleet scene tries bigger chips first, and smaller ones before it gives up names for tiles. */
+const sceneChipSizes = ['1.6vh', '1.4vh', '1.2vh', '1.1vh', '1vh', '0.9vh'];
+
+const allEnvironments = { collection: '', project: '', environment: '', kind: 'all', tier: '' } as const;
+
+/**
+ * The rotation's corner controls (F-087): the scene's name, pause and resume, and a thin line along the bottom
+ * showing the time to the next scene. The paused state is announced.
+ */
+function RotationControls({
+  seconds,
+  scene,
+  paused,
+  endsAt,
+  left,
+  onToggle,
+}: {
+  seconds: number;
+  scene: SceneId;
+  paused: boolean;
+  endsAt: number;
+  left: number | null;
+  onToggle: () => void;
+}) {
+  const now = useNow();
+  const remaining = Math.max(0, Math.min(seconds * 1000, left ?? endsAt - now));
+  const Icon = paused ? Play : Pause;
+  return (
+    <>
+      <div className="absolute top-[1vh] right-[6vh] z-10 flex items-center gap-2 text-muted-foreground">
+        <p role="status" className="text-sm">
+          {paused ? (
+            `Paused on ${sceneNames[scene]}`
+          ) : (
+            <span className="sr-only">{`Showing ${sceneNames[scene]}`}</span>
+          )}
+        </p>
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={paused ? 'Resume rotation' : 'Pause rotation'}
+          className={cn(
+            'rounded-full p-2 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent',
+            paused ? 'opacity-100' : 'opacity-40',
+          )}
+        >
+          <Icon aria-hidden="true" className="size-5" />
+        </button>
+      </div>
+      <div
+        role="progressbar"
+        aria-label="Time to the next scene"
+        aria-valuemin={0}
+        aria-valuemax={seconds}
+        aria-valuenow={Math.round(remaining / 1000)}
+        aria-valuetext={`${String(Math.ceil(remaining / 1000))} seconds to the next scene`}
+        className="absolute inset-x-0 bottom-0 h-[0.4vh] bg-glass-border"
+      >
+        <div
+          className={cn('h-full', paused ? 'bg-muted-foreground' : 'bg-accent')}
+          style={{ width: `${String(100 - (remaining / (seconds * 1000)) * 100)}%` }}
+        />
+      </div>
+    </>
+  );
 }
 
 /** The server band, ticking every second so "last heard" and the stale rule follow the clock. */
@@ -238,16 +390,24 @@ function WallHeader({
   asOf,
   live,
   stale,
+  controls,
 }: {
   title: Headline;
   asOf: string | null;
   live: LiveState;
   stale: boolean;
+  /** The rotation's pause button sits in the corner too, so the clock moves further in. */
+  controls: boolean;
 }) {
   const now = useNow();
   const Icon = headlineIcon[title.tone];
   return (
-    <header className="flex flex-wrap items-center justify-between gap-[2vh] pr-[4vh]">
+    <header
+      className={cn(
+        'flex flex-wrap items-center justify-between gap-[2vh]',
+        controls ? 'pr-[11vh]' : 'pr-[4vh]',
+      )}
+    >
       <h1
         className={cn('flex items-center gap-[1.5vh] font-bold', headlineTone[title.tone])}
         style={{ fontSize: wallType.headline }}
@@ -350,6 +510,30 @@ function useWallTheme() {
       applyTheme(resolveTheme(readThemePreference(), window.matchMedia(DARK_SCHEME_QUERY).matches));
     };
   }, []);
+}
+
+/** The space bar pauses and resumes the rotation, unless a button or field has the focus (it has its own). */
+function useSpaceToPause(enabled: boolean, toggle: () => void) {
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        event.key !== ' ' ||
+        (target instanceof HTMLElement && target.closest('button, a, input, select, textarea'))
+      ) {
+        return;
+      }
+      event.preventDefault();
+      toggle();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [enabled, toggle]);
 }
 
 function useEscapeToLeave() {

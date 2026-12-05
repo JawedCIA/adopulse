@@ -2870,16 +2870,40 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: Proposed and approved 2026-12-04 by the user ("viewers should get hooked to that screen"). Decided with the user: normal Viewer sign-in (a display link with a key would be a new sign-in method and needs its own security design); screens mostly 1080p TVs, desktop monitors, and portrait screens; attention-grabbing alerts; one main screen with optional rotation (F-087). The user added collections, team projects, active users, and deployments in progress or queued; Azure DevOps has no API for who is signed in now, so users are counted from activity, and deployments in progress come with F-088. No new dependencies (ECharts and CSS animation). Order: after F-085 and F-088. Criteria revised and approved 2026-12-04 against the existing endpoints: production deployments are counted over 7 days on the Overview, so "today" needs the new endpoint; active users are stored per clock hour, so "the last hour" is this hour and the previous one; the Overview timeline has no production deployments, so that figure has no sparkline; layout is tested by the layout choice and sizing rules, the real fit by the user; deployments in progress come from F-088; and the wall never signs itself out (display accounts for LocalAccounts mode are F-089).
 
 ## F-087: Wall mode: focus scenes in rotation
-- Status: planned
+- Status: done
 - Phase: 6
 - Depends on: F-086
 - Acceptance:
-  - [ ] Optional rotation, off by default and set in the address (`/wall?rotate=30`, 15 to 300 seconds): the main screen alternates with focus scenes, each full-screen: the agent fleet (all pools, larger tiles with names), pipelines (running now with progress, and the latest failures), and deployments (today's, by environment)
-  - [ ] Scenes change with a soft cross-fade (none with reduced motion), a progress line shows the time to the next one, and a problem banner from F-086 always stays on top; a scene with nothing to show is skipped
-  - [ ] Pause and resume with the space bar or a corner button; the chosen scenes are kept in the address (`&scenes=agents,pipelines`); unknown values ignored
-  - [ ] Render tests per scene and for rotation timing (fake timers), pause, and skipping; axe-clean; the user reviews it as the UI checkpoint
+  - [x] Optional rotation, off by default and set in the address (`/wall?rotate=30`, 15 to 300 seconds; a value outside that range or not a number leaves rotation off): the main screen alternates with focus scenes, each full-screen under the wall's header (headline, clock, data age) and attention banner: the agent fleet (all pools, larger tiles or chips with names, and the offline and disabled list), pipelines (running now with stage progress, and the 10 newest failed runs of the last 24 h), and deployments (in progress and waiting from F-088, and each environment's last deployment with its pipeline, result, and when, newest first, Production tier first)
+  - [x] Scenes change with a soft fade-in of the new scene (none with reduced motion; a fade-in rather than a cross-fade, accepted by the user 2026-12-05), a progress line shows the time to the next one, and a problem banner from F-086 always stays on top; a scene with nothing to show is skipped (no agents; nothing running and no failures; nothing deploying and no environment ever deployed), and the main screen always stays in the rotation; stale data and "Signed out" behave as on the main screen
+  - [x] Pause and resume with the space bar or a corner button (labelled for screen readers, with the paused state announced); the chosen scenes are kept in the address (`&scenes=agents,pipelines`); unknown values ignored, and a list with no known scene shows all scenes
+  - [x] Render tests per scene and for rotation timing (fake timers), pause, skipping, and bad `rotate` and `scenes` values; axe-clean in both themes; the user reviews it as the UI checkpoint
 - Evidence:
-- Notes: Proposed and approved 2026-12-04 with F-086, at the user's choice of one main screen plus optional rotation.
+  - test: web/src/features/wall/rotation.test.ts::is off without rotate
+  - test: web/src/features/wall/rotation.test.ts::rotates every %s seconds
+  - test: web/src/features/wall/rotation.test.ts::leaves rotation off for rotate=%s
+  - test: web/src/features/wall/rotation.test.ts::keeps the chosen scenes in their order, ignoring unknown ones and repeats
+  - test: web/src/features/wall/rotation.test.ts::shows every scene when scenes=%s names none it knows
+  - test: web/src/features/wall/rotation.test.ts::starts with the main screen and skips scenes with nothing to show
+  - test: web/src/features/wall/rotation.test.ts::keeps the main screen when every scene is empty
+  - test: web/src/features/wall/rotation.test.ts::goes round in order and back to the main screen
+  - test: web/src/features/wall/rotation.test.ts::changes scene when its time is up, and goes round
+  - test: web/src/features/wall/rotation.test.ts::stays on the main screen when rotation is off
+  - test: web/src/features/wall/rotation.test.ts::holds the scene while paused and keeps the time that was left
+  - test: web/src/features/wall/rotation.test.ts::shows the main screen when the current scene empties out
+  - test: web/src/features/wall/wall-page.test.tsx::stays on the main screen without a valid rotate: %s
+  - test: web/src/features/wall/wall-page.test.tsx::goes from the main screen to the agent fleet, pipelines, and deployments, and back, with a progress line
+  - test: web/src/features/wall/wall-page.test.tsx::names the agents on the fleet scene in bigger chips than the main screen has room for
+  - test: web/src/features/wall/wall-page.test.tsx::skips scenes with nothing to show
+  - test: web/src/features/wall/wall-page.test.tsx::shows only the scenes the address names, ignoring unknown ones
+  - test: web/src/features/wall/wall-page.test.tsx::pauses and resumes with the corner button and the space bar, and says so
+  - test: web/src/features/wall/wall-page.test.tsx::keeps the header and the attention banner over a scene, and dims a scene on stale data
+  - test: web/src/features/wall/wall-page.test.tsx::shows "Signed out: sign in again" instead of any scene when the server refuses it
+  - test: web/src/features/wall/wall-page.test.tsx::fades each scene in with an animation that reduced motion turns off
+  - test: web/src/features/wall/wall-page.test.tsx::has no serious accessibility violations on the scenes in the %s theme
+  - review: the user reviewed screenshots of the main screen with rotation and each scene from the preview (mock, large scenario, 1920×1080) on 2026-12-05 and closed it ("fade-in is fine, close F-087")
+  - gate: ./verify.sh (full mode) VERIFIED on 2026-12-05
+- Notes: Proposed and approved 2026-12-04 with F-086, at the user's choice of one main screen plus optional rotation. Criteria revised and approved 2026-12-05: no endpoint lists today's deployments by environment, so the deployments scene uses F-088's active deployments and each environment's last deployment (F-068); bad address values, what stays on screen, and what "nothing to show" means were spelled out.
 
 ## F-088: Deployments in progress and waiting
 - Status: done

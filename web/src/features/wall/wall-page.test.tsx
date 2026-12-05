@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { delay, http, HttpResponse } from 'msw';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { PooledAgent } from '@/features/ops/api';
 import type { OverviewResponse, TimelinePoint } from '@/features/overview/api';
@@ -748,6 +748,345 @@ describe('wall page', () => {
 
       const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
       expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    },
+  );
+});
+
+// F-087: focus scenes in rotation, set in the address.
+
+function runningRun(id: number, pipelineName: string) {
+  return {
+    collection: 'DefaultCollection',
+    project: 'Payments',
+    definitionId: 9,
+    pipelineName,
+    buildId: id,
+    buildNumber: `20261205.${String(id)}`,
+    startTime: minutesAgo(7),
+    elapsedSeconds: 420,
+    typicalSeconds: 600,
+    stuck: false,
+    url: 'http://ado.example.local/build',
+    stages: [
+      { name: 'Build', order: 1, state: 'completed', result: 'succeeded' },
+      { name: 'Test', order: 2, state: 'inProgress', result: null },
+      { name: 'Publish', order: 3, state: 'pending', result: null },
+    ],
+  };
+}
+
+function environment(
+  id: number,
+  name: string,
+  tier: string,
+  finishedMinutesAgo: number | null,
+  result = 'succeeded',
+) {
+  return {
+    collection: 'DefaultCollection',
+    project: 'Payments',
+    kind: 'yaml',
+    environmentId: id,
+    name,
+    deployments: 4,
+    successRate: 1,
+    lastDeployment:
+      finishedMinutesAgo === null
+        ? null
+        : { finishTime: minutesAgo(finishedMinutesAgo), pipeline: `${name} pipeline`, result },
+    medianHoursBetween: null,
+    rank: null,
+    releasePipeline: null,
+    tier,
+  };
+}
+
+function serveScenes({
+  running = [runningRun(31, 'Payments CI')],
+  failures = [failedRun(1, 'Checkout CI', 'Run tests')],
+  active = 1,
+  environments = [
+    environment(1, 'qa', 'Test', 5),
+    environment(2, 'prod-eu', 'Production', 300, 'failed'),
+    environment(3, 'staging', 'Staging', 60),
+    environment(4, 'sandbox', 'Development', null),
+  ],
+}: {
+  running?: ReturnType<typeof runningRun>[];
+  failures?: ReturnType<typeof failedRun>[];
+  active?: number;
+  environments?: ReturnType<typeof environment>[];
+} = {}) {
+  const freshness = [{ collection: 'DefaultCollection', asOf: minutesAgo(0), collectorState: 'ok' }];
+  server.use(
+    http.get('*/api/ops/runs/running', () =>
+      HttpResponse.json({ connectionId, freshness, projects: ['Payments'], runs: running }),
+    ),
+    http.get('*/api/ops/runs/failed', () => HttpResponse.json(failedRuns(failures))),
+    http.get('*/api/ops/deployments/active', () =>
+      HttpResponse.json({
+        connectionId,
+        freshness,
+        projectsRead: 4,
+        inProgress: active,
+        waiting: 0,
+        deployments: Array.from({ length: active }, (_, index) => ({
+          collection: 'DefaultCollection',
+          project: 'Payments',
+          kind: 'release',
+          environment: 'Production',
+          pipeline: 'Payments release',
+          releaseName: `Release-${String(40 + index)}`,
+          state: 'inProgress',
+          operationStatus: null,
+          queueTime: minutesAgo(13),
+          startTime: minutesAgo(12),
+          capturedAt: minutesAgo(0),
+        })),
+      }),
+    ),
+    http.get('*/api/insights/environments', () =>
+      HttpResponse.json({
+        connectionId,
+        freshness,
+        window: '30d',
+        environments,
+        names: [],
+        weeks: [],
+        environmentNames: [],
+        projects: [],
+        flows: [],
+        collections: ['DefaultCollection'],
+        tiers: [],
+      }),
+    ),
+  );
+}
+
+function shownScene() {
+  return document.querySelector('[data-scene]')?.getAttribute('data-scene');
+}
+
+function waitSeconds(seconds: number) {
+  act(() => {
+    vi.advanceTimersByTime(seconds * 1000);
+  });
+}
+
+/** Waits for the agents and the scenes' data, so the first change of scene knows which scenes have something. */
+async function dataLoaded() {
+  await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.');
+  await new Promise((resolve) => {
+    setTimeout(resolve, 50);
+  });
+}
+
+describe('wall rotation', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(['/wall', '/wall?rotate=5', '/wall?rotate=abc', '/wall?rotate=301'])(
+    'stays on the main screen without a valid rotate: %s',
+    async (address) => {
+      serve();
+      serveScenes();
+      renderApp(address);
+      await screen.findByRole('heading', { level: 1 });
+
+      expect(screen.queryByRole('button', { name: 'Pause rotation' })).toBeNull();
+      expect(screen.queryByRole('progressbar')).toBeNull();
+      expect(document.querySelector('.app-scene-in')).toBeNull();
+      waitSeconds(301);
+      expect(shownScene()).toBe('main');
+    },
+  );
+
+  it('goes from the main screen to the agent fleet, pipelines, and deployments, and back, with a progress line', async () => {
+    serve();
+    serveScenes();
+    renderApp('/wall?rotate=15');
+    await dataLoaded();
+    expect(shownScene()).toBe('main');
+    const progress = screen.getByRole('progressbar', { name: 'Time to the next scene' });
+    expect(progress).toHaveAttribute('aria-valuemax', '15');
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('agents');
+    expect(
+      await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Offline or disabled: 2')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Azure DevOps server' })).toBeNull();
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('pipelines');
+    const pipelines = await screen.findByRole('region', { name: 'Pipelines' });
+    expect(within(pipelines).getByText('Running now: 1')).toBeInTheDocument();
+    expect(within(pipelines).getByText('Payments CI #20261205.31')).toBeInTheDocument();
+    expect(within(pipelines).getByText(': Running')).toBeInTheDocument();
+    expect(within(pipelines).getByText('Checkout CI #20261204.1')).toBeInTheDocument();
+    expect(within(pipelines).getByText(/Run tests/)).toBeInTheDocument();
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('deployments');
+    const deployments = await screen.findByRole('region', { name: 'Deployments' });
+    expect(await within(deployments).findByText('prod-eu')).toBeInTheDocument();
+    expect(within(deployments).getByText('Deploying now: 1')).toBeInTheDocument();
+    expect(within(deployments).getByText('Release-40')).toBeInTheDocument();
+    // Production first, then the newest; an environment never deployed to is left out.
+    const names = within(deployments)
+      .getAllByRole('listitem')
+      .map((item) => item.firstElementChild?.textContent);
+    expect(names.slice(1)).toEqual(['prod-eu', 'qa', 'staging']);
+    expect(within(deployments).getByText('Failed')).toBeInTheDocument();
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('main');
+  });
+
+  it('names the agents on the fleet scene in bigger chips than the main screen has room for', async () => {
+    serve();
+    serveScenes();
+    renderApp('/wall?rotate=15&scenes=agents');
+    await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.');
+    const chipSize = () =>
+      parseFloat(document.querySelector<HTMLElement>('[data-mode="chips"] ul')?.style.fontSize ?? '0');
+    const main = chipSize();
+    expect(main).toBeGreaterThan(0);
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('agents');
+    expect(chipSize()).toBeGreaterThan(main);
+    expect(document.querySelector('[data-mode="chips"] li[data-state="offline"]')).toHaveTextContent(
+      'linux-3',
+    );
+  });
+
+  it('skips scenes with nothing to show', async () => {
+    serve();
+    serveScenes({
+      running: [],
+      failures: [],
+      active: 0,
+      environments: [environment(4, 'sandbox', 'Development', null)],
+    });
+    renderApp('/wall?rotate=15');
+    await dataLoaded();
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('agents');
+    waitSeconds(15);
+    await waitFor(() => {
+      expect(shownScene()).toBe('main');
+    });
+  });
+
+  it('shows only the scenes the address names, ignoring unknown ones', async () => {
+    serve();
+    serveScenes();
+    renderApp('/wall?rotate=20&scenes=deployments,bogus');
+    await dataLoaded();
+
+    waitSeconds(20);
+    expect(shownScene()).toBe('deployments');
+    expect(await screen.findByText('Deploying now: 1')).toBeInTheDocument();
+    waitSeconds(20);
+    expect(shownScene()).toBe('main');
+  });
+
+  it('pauses and resumes with the corner button and the space bar, and says so', async () => {
+    serve();
+    serveScenes();
+    const { user } = renderApp('/wall?rotate=15');
+    await dataLoaded();
+
+    await user.click(screen.getByRole('button', { name: 'Pause rotation' }));
+    expect(screen.getByText('Paused on Main screen')).toBeInTheDocument();
+    waitSeconds(60);
+    expect(shownScene()).toBe('main');
+
+    // The space bar resumes (with nothing focused), and pauses again.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await user.keyboard(' ');
+    expect(screen.getByRole('button', { name: 'Pause rotation' })).toBeInTheDocument();
+    waitSeconds(15);
+    expect(shownScene()).toBe('agents');
+    await user.keyboard(' ');
+    expect(screen.getByText('Paused on Agent fleet')).toBeInTheDocument();
+  });
+
+  it('keeps the header and the attention banner over a scene, and dims a scene on stale data', async () => {
+    serve(
+      overview({
+        freshness: [{ collection: 'DefaultCollection', asOf: minutesAgo(12), collectorState: 'late' }],
+        checks: [
+          {
+            id: 'idleAgents',
+            label: 'Idle agents',
+            status: 'warning',
+            value: '0 idle',
+            reason: 'No idle agents in Linux',
+          },
+        ],
+      }),
+    );
+    serveScenes();
+    renderApp('/wall?rotate=15&scenes=pipelines');
+    await screen.findByRole('heading', { level: 1 });
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('pipelines');
+    expect(await screen.findByRole('region', { name: 'Pipelines' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Attention' })).toHaveTextContent('No idle agents in Linux');
+    expect(screen.getByText('Data is 12 min old')).toBeInTheDocument();
+    expect(document.querySelector('[data-scene] [data-stale]')).toHaveClass('opacity-50');
+  });
+
+  it('shows "Signed out: sign in again" instead of any scene when the server refuses it', async () => {
+    serve();
+    serveScenes();
+    server.use(http.get('*/api/ops/overview', () => problem(401, 'Unauthorized')));
+    renderApp('/wall?rotate=15');
+
+    expect(await screen.findByText('Signed out: sign in again')).toBeInTheDocument();
+    waitSeconds(15);
+    expect(screen.getByText('Signed out: sign in again')).toBeInTheDocument();
+    expect(document.querySelector('[data-scene]')).toBeNull();
+  });
+
+  it('fades each scene in with an animation that reduced motion turns off', async () => {
+    serve();
+    serveScenes();
+    renderApp('/wall?rotate=15');
+    await dataLoaded();
+
+    waitSeconds(15);
+    // .app-scene-in has no animation under prefers-reduced-motion (theme.css).
+    expect(document.querySelector('[data-scene="agents"]')).toHaveClass('app-scene-in');
+  });
+
+  it.each<ThemePreference>(['light', 'dark'])(
+    'has no serious accessibility violations on the scenes in the %s theme',
+    async (theme) => {
+      writeThemePreference(theme);
+      serve();
+      serveScenes();
+      renderApp('/wall?rotate=15&scenes=pipelines,deployments');
+      await dataLoaded();
+
+      for (const name of ['Pipelines', 'Deployments']) {
+        waitSeconds(15);
+        await screen.findByRole('region', { name });
+        const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
+        expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
+          [],
+        );
+      }
     },
   );
 });

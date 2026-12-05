@@ -49,7 +49,16 @@ const stateWords: Record<CapacityState, string> = {
  * Every agent of the server, grouped by pool with its counts and a state bar (F-086). Agents are named chips where
  * they all fit; otherwise small tiles (fitting up to 2,000), with the offline and disabled agents named below.
  */
-export function Constellation({ agents, viewportHeight }: { agents: PooledAgent[]; viewportHeight: number }) {
+export function Constellation({
+  agents,
+  viewportHeight,
+  chipSizes = [wallType.chip],
+}: {
+  agents: PooledAgent[];
+  viewportHeight: number;
+  /** Chip text sizes to try, largest first (vh); the focus scene (F-087) tries several before falling back to tiles. */
+  chipSizes?: string[];
+}) {
   const area = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 960, height: 520 });
   useLayoutEffect(() => {
@@ -93,12 +102,18 @@ export function Constellation({ agents, viewportHeight }: { agents: PooledAgent[
     [agents],
   );
 
-  const fontPx = (viewportHeight * parseFloat(wallType.chip)) / 100;
-  const fits = chipsFit({ names: agents.map((agent) => agent.name), pools: pools.length, ...box, fontPx });
-  // The estimate can be off for unusual names: if the chips overflow once drawn, use tiles for this size.
   const size = `${String(agents.length)}:${String(box.width)}x${String(box.height)}`;
-  const [overflowedAt, setOverflowedAt] = useState<string | null>(null);
-  const chips = fits && overflowedAt !== size;
+  // The estimate can be off for unusual names: if the chips overflow once drawn, the next smaller size is tried for
+  // this size of area, and tiles after the last.
+  const [overflowed, setOverflowed] = useState({ at: size, count: 0 });
+  const skipped = overflowed.at === size ? overflowed.count : 0;
+  const names = agents.map((agent) => agent.name);
+  const fontPx =
+    chipSizes
+      .slice(skipped)
+      .map((chipSize) => (viewportHeight * parseFloat(chipSize)) / 100)
+      .find((px) => chipsFit({ names, pools: pools.length, ...box, fontPx: px })) ?? null;
+  const chips = fontPx !== null;
   // Tiles: each pool's heading, counts, and bar take about 5.5 vh; the tiles share the rest. If they still overflow
   // once drawn (each pool ends on a part row), they shrink a pixel at a time until every agent shows.
   const [shrunk, setShrunk] = useState({ at: size, by: 0 });
@@ -116,12 +131,15 @@ export function Constellation({ agents, viewportHeight }: { agents: PooledAgent[
     }
     // Measured after drawing: only the drawn layout says whether the chips or tiles fit.
     if (chips) {
+      const failedAt = chipSizes.findIndex(
+        (chipSize) => (viewportHeight * parseFloat(chipSize)) / 100 === fontPx,
+      );
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setOverflowedAt(size);
+      setOverflowed({ at: size, count: failedAt + 1 });
     } else if (tilePx > 4) {
       setShrunk({ at: size, by: shrinkBy + 1 });
     }
-  }, [chips, size, tilePx, shrinkBy]);
+  }, [chips, size, tilePx, shrinkBy, chipSizes, viewportHeight, fontPx]);
 
   return (
     <section aria-labelledby="wall-agents" className="flex h-full min-h-0 flex-col gap-[1vh]">

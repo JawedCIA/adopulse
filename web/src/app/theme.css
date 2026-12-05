@@ -250,3 +250,27 @@
     }
   }
 }
+
+/*
+ * The wall's scenes (F-087): each scene fades in over the one before. Under reduced motion it simply appears.
+ */
+@keyframes app-scene-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@layer components {
+  .app-scene-in {
+    animation: app-scene-in 0.9s ease-out 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-scene-in {
+      animation: none;
+    }
+  }
+}
