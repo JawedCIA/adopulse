@@ -3037,3 +3037,21 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] Existing connections keep working with no migration (they are all 7.0); docs/ARCHITECTURE.md (connections) and docs/MOCK-ADO.md say where the supported list lives and how a version is added
 - Evidence:
 - Notes: Split out of F-062 on 2026-12-07 at the user's request, so the version choice is visible in Settings before 7.1 arrives. Adding 7.1 itself (its Microsoft Learn reference, fixtures, mock routes, and adapters) stays in F-062, which adds 7.1 to the supported list. No new dependencies.
+
+## F-094: Fix the Dependabot alerts in the web build tools
+- Status: done
+- Phase: 6
+- Acceptance:
+  - [x] cross-spawn is 7.1.2 in web/package-lock.json (fixes GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f), by a lock-file refresh within ESLint's existing `^7.0.6` range
+  - [x] typescript-eslint is 8.74.0 in web/package.json and the lock file, so its minimatch resolves to 11.0.8 or later (fixes GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4); no other direct dependency changes, and the only new package is @isaacs/nonrecursive-glob-match 1.1.0 (BlueOak-1.0.0, no dependencies), which minimatch 11 needs
+  - [x] No copy of cross-spawn or minimatch left in the lock file is in an affected range of those five advisories, checked against the lock file
+  - [x] Lint, typecheck, unit tests, and the full ./verify.sh pass with the new versions
+- Evidence:
+  - test: tests/AdoPulse.Architecture.Tests/WebLockAdvisoryTests.cs::No_copy_of_cross_spawn_or_minimatch_is_in_an_affected_range
+  - test: tests/AdoPulse.Architecture.Tests/WebLockAdvisoryTests.cs::The_cross_spawn_ranges_match_the_advisories
+  - test: tests/AdoPulse.Architecture.Tests/WebLockAdvisoryTests.cs::The_minimatch_ranges_match_the_advisories
+  - manual: `npm ls cross-spawn minimatch typescript-eslint` in the dev container on 2026-12-07: cross-spawn 7.1.2 (under eslint 9.39.5), typescript-eslint 8.74.0 with minimatch 11.0.10, and the other minimatch copies 3.1.5 and 5.1.9; `npm audit` found 0 vulnerabilities
+  - manual: the web/package.json diff changes only typescript-eslint (8.72.2 to 8.74.0); the lock file adds only @isaacs/nonrecursive-glob-match 1.1.0
+  - manual: every cross-spawn and minimatch entry in web/package-lock.json checked against the affected ranges of the five advisories on 2026-12-07: none affected
+  - manual: ./verify.sh (full mode) passed on 2026-12-07, including lint, typecheck, unit tests, and the production build
+- Notes: Dependabot raised these five alerts on 2026-12-07, right after the repository went public. All are development-only and transitive (ESLint and typescript-eslint, never in the IIS package or the browser bundle); the cross-spawn flaws are Windows-only and the linter runs on Linux, so none was reachable, but the user approved the two version changes the same day (cross-spawn 7.1.2, MIT; typescript-eslint 8.74.0, MIT; minimatch 11, BlueOak-1.0.0 as before). The update brought one new transitive package, @isaacs/nonrecursive-glob-match 1.1.0, needed by minimatch 11; the user approved it the same day and the second criterion was changed to name it.
