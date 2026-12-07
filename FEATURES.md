@@ -2358,7 +2358,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Acceptance:
   - [ ] Refine at start: api-version 7.1 and later beside the 7.0 baseline, chosen per connection (ideally detected by the capability probe), each version built from its own Microsoft Learn reference with its own fixtures and mock routes; PAT and Entra ID auth; capability differences
 - Evidence:
-- Notes: Approach agreed 2026-11-17: the app keeps its own models (pools, agents, job requests) and the collector maps into them; AdoPulse.AzureDevOps gets one adapter per api-version, each from its own Microsoft Learn reference; the capability probe negotiates the newest version a connection allows and falls back on the server's version-out-of-range error; tolerant parsing keeps older adapters working against newer servers. Built when the second version arrives, not before.
+- Notes: Approach agreed 2026-11-17: the app keeps its own models (pools, agents, job requests) and the collector maps into them; AdoPulse.AzureDevOps gets one adapter per api-version, each from its own Microsoft Learn reference; the capability probe negotiates the newest version a connection allows and falls back on the server's version-out-of-range error; tolerant parsing keeps older adapters working against newer servers. Built when the second version arrives, not before. Choosing the version per connection in Settings, and the probe check of which versions a server accepts, moved to F-093 on 2026-12-07; F-062 adds 7.1 to its supported list.
 
 ## F-063: PostgreSQL provider
 - Status: planned
@@ -3025,3 +3025,15 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - manual: all 19 images taken on 2026-12-07 from the dev stack on the mock (multi scenario) with every collector job ok and the platform up; each image checked by eye for mock data only and for showing what its alt text says, and shown to the user (19 WebP files, 33 to 132 KB, 1.3 MB together)
   - manual: ./verify.sh (full mode) passed on 2026-12-07
 - Notes: Proposed and approved 2026-12-07 by the user before making the repository public ("screenshot from each page in readme file to provide glimps of each features, capabilities we have including walls"). Images stay in the git history for good, so they are retaken only when asked, and the size limits keep the clone small. On 2026-12-07 the user added the README refresh (status line and a Capabilities row per sidebar page). No new dependencies: captured with a headless browser already on the machine, not a package in the repo. The last criterion first said the large scenario; on 2026-12-07 the user approved changing it to the multi scenario, because the development connection reads two collections and the large scenario has only one.
+
+## F-093: Choose the Azure DevOps api-version per connection
+- Status: planned
+- Phase: 6
+- Acceptance:
+  - [ ] The supported api-versions live in one list in AdoPulse.AzureDevOps (today only 7.0), and the connection validator accepts only a version from that list: anything else (for example "7.2", empty, or "7.0;x") is refused with a 400 ValidationProblem that names the supported versions
+  - [ ] Settings shows an "API version" choice in the connection form, listing the supported versions from the API (not hard-coded in the frontend): a new connection starts on the newest supported version, Edit shows the saved one, and only admins can change it; render tests for loading, error, one version, and several versions
+  - [ ] Test connection checks which supported versions the server accepts, newest first, with one cheap read per version, and shows the highest one it accepts; when that differs from the connection's version it suggests it in the form but never changes it by itself. A 400 counts as "version not accepted"; a 401, 403, timeout, or TLS error is reported as that failure, not as a version problem. Tested against the mock, which already refuses versions it does not know with a 400
+  - [ ] The collector and every client call use the connection's saved version: a test changes a connection's version and shows the next requests carry the new api-version. Changing it writes an audit entry with the old and new version
+  - [ ] Existing connections keep working with no migration (they are all 7.0); docs/ARCHITECTURE.md (connections) and docs/MOCK-ADO.md say where the supported list lives and how a version is added
+- Evidence:
+- Notes: Split out of F-062 on 2026-12-07 at the user's request, so the version choice is visible in Settings before 7.1 arrives. Adding 7.1 itself (its Microsoft Learn reference, fixtures, mock routes, and adapters) stays in F-062, which adds 7.1 to the supported list. No new dependencies.
