@@ -3004,3 +3004,24 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - [ ] Render tests for the panel (open, toggle, copy link), for addresses with parts hidden, unknown names, and nothing left to show, and for the banner with the affected part hidden; keyboard-usable and axe-clean in both themes; Esc closes the panel before it leaves the wall; works with F-087's `rotate` and `scenes` in the same address; the user reviews it in the preview
 - Evidence:
 - Notes: Proposed and approved 2026-12-05 by the user when closing F-086 ("a feature through which we can configure or choose what all things we want on wall"), after finding the full wall a bit crowded. Settings live in the address, like F-087, so a wall is set up once per screen and needs no sign-in change, database, or Admin step. No new dependencies.
+
+## F-092: A screenshot tour of every page in the README
+- Status: done
+- Phase: 6
+- Depends on: F-086, F-087
+- Acceptance:
+  - [x] Screenshots of every page, taken from the dev stack on the mock (multi scenario: the large one plus a second collection, as the development connection uses) at 1600×1000 in the dark theme with healthy, fresh data (no stale or not-collected warnings): Overview, Agents, Queue, Pipelines, Failures, Alerts, Work items, Attachments, Tests, Pull requests, Trends, Environments, Usage, Tasks, Platform, Access, and Settings, plus the wall at 1920×1080 (the main screen and one focus scene)
+  - [x] The README shows the Overview and the wall at full width, then a "Tour" with one short line per page and its screenshot, grouped like the sidebar (Operations, Insights, Administration, Wall mode); every image has alt text that says what it shows
+  - [x] Only mock data appears: no real server, person, or address (the user checks each image before commit); images live in docs/images/, are compressed, each under 400 KB and all together under 8 MB, and a gate check fails if the README points at a missing image or one over the limit
+  - [x] The README says what is built today: the status line no longer says nothing is released, and Capabilities has one row per sidebar page (Operations, Insights, Administration, from web/src/app/areas.ts) and one for Wall mode, each with the page's purpose; what is still planned stays in the roadmap; a test fails if a sidebar page has no row (added with the user 2026-12-07)
+  - [x] docs/SCREENSHOTS.md says how to retake them (start the dev stack with the multi scenario, wait for fresh data, the window sizes, the page list, and the size limits), so they can be refreshed when pages change
+- Evidence:
+  - test: tests/AdoPulse.Architecture.Tests/ReadmeImagesTests.cs::The_tour_shows_every_page_and_the_wall
+  - test: tests/AdoPulse.Architecture.Tests/ReadmeImagesTests.cs::Every_image_the_readme_shows_exists_with_alt_text
+  - test: tests/AdoPulse.Architecture.Tests/ReadmeImagesTests.cs::Each_image_is_under_400_KB_and_all_are_under_8_MB
+  - test: tests/AdoPulse.Architecture.Tests/ReadmeImagesTests.cs::The_checks_find_html_and_markdown_images_and_a_missing_alt
+  - test: tests/AdoPulse.Architecture.Tests/ReadmeCapabilitiesTests.cs::Capabilities_has_a_row_for_every_sidebar_page_and_the_wall
+  - test: tests/AdoPulse.Architecture.Tests/ReadmeCapabilitiesTests.cs::The_readme_does_not_call_built_pages_planned
+  - manual: all 19 images taken on 2026-12-07 from the dev stack on the mock (multi scenario) with every collector job ok and the platform up; each image checked by eye for mock data only and for showing what its alt text says, and shown to the user (19 WebP files, 33 to 132 KB, 1.3 MB together)
+  - manual: ./verify.sh (full mode) passed on 2026-12-07
+- Notes: Proposed and approved 2026-12-07 by the user before making the repository public ("screenshot from each page in readme file to provide glimps of each features, capabilities we have including walls"). Images stay in the git history for good, so they are retaken only when asked, and the size limits keep the clone small. On 2026-12-07 the user added the README refresh (status line and a Capabilities row per sidebar page). No new dependencies: captured with a headless browser already on the machine, not a package in the repo. The last criterion first said the large scenario; on 2026-12-07 the user approved changing it to the multi scenario, because the development connection reads two collections and the large scenario has only one.
