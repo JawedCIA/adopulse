@@ -3055,3 +3055,75 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - manual: every cross-spawn and minimatch entry in web/package-lock.json checked against the affected ranges of the five advisories on 2026-12-07: none affected
   - manual: ./verify.sh (full mode) passed on 2026-12-07, including lint, typecheck, unit tests, and the production build
 - Notes: Dependabot raised these five alerts on 2026-12-07, right after the repository went public. All are development-only and transitive (ESLint and typescript-eslint, never in the IIS package or the browser bundle); the cross-spawn flaws are Windows-only and the linter runs on Linux, so none was reachable, but the user approved the two version changes the same day (cross-spawn 7.1.2, MIT; typescript-eslint 8.74.0, MIT; minimatch 11, BlueOak-1.0.0 as before). The update brought one new transitive package, @isaacs/nonrecursive-glob-match 1.1.0, needed by minimatch 11; the user approved it the same day and the second criterion was changed to name it.
+
+## F-095: Clear progress and guidance from database migrations
+- Status: done
+- Phase: 6
+- Acceptance:
+  - [x] `AdoPulse.Api migrate` says what it is doing: first the pending migrations it found ("4 to apply: JobWaitAgent, AgentHours, TaskUsage, ActiveDeployments"), then "Applying 2 of 4: AgentHours…" before each and "done in 3 min 12 s" after, then the summary; with nothing pending it says the database is up to date. Tested on a temporary SQLite database with the output captured
+  - [x] A long step is never silent: while one migration runs, a line every 30 seconds says it is still working and for how long ("Still applying AgentHours, 2 min so far. Large databases take longer; do not stop it."). Tested with a fake clock
+  - [x] A leftover migration lock (a `__EFMigrationsLock` row left by a stopped run) is found before anything starts: `migrate` does not wait but explains it (a previous migrate was stopped part-way; if no other migrate is running, release it) and exits with code 2. The same check runs when the app applies migrations at startup (Database:MigrateOnStartup), which logs the same explanation instead of hanging. Tested with a lock row in place
+  - [x] `migrate --release-lock` removes only that lock, says what it removed (or that there was none), and changes nothing else: a test shows the data and migration history are the same afterwards and a following `migrate` succeeds
+  - [x] Failures name the likely cause without internal details: a locked database ("another process has the database open: stop the app pool or take the site offline"), a missing or read-only `data` folder, and a full disk each get their own message; anything else keeps today's message with the error type only; no connection string or path to a secret is ever printed. One test per case
+  - [x] docs/INSTALL-IIS.md's upgrade section warns never to empty the site folder or replace `data`, `logs`, or `appsettings.Production.json`; to back up the whole site folder while offline; that the first upgrade over a large database can take a long time; and how to release a stale lock
+- Evidence:
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::Lists_what_it_will_apply_then_each_step_then_the_summary
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::Says_the_database_is_up_to_date_when_nothing_is_pending
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::Durations_read_in_whole_units
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::Migration_ids_show_as_their_names
+  - test: tests/AdoPulse.Api.Tests/MigrateCommandTests.cs::Reports_what_it_applied
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::The_heartbeat_says_a_step_is_still_running_every_30_seconds_until_it_ends
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::A_leftover_lock_stops_with_code_2_and_explains_without_changing_anything
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::A_lock_under_a_minute_old_warns_that_another_migrate_may_be_running
+  - test: tests/AdoPulse.Api.Tests/DatabaseStartupTests.cs::Migrating_at_startup_stops_and_explains_a_leftover_lock_instead_of_waiting
+  - test: tests/AdoPulse.Data.Tests/MigrationLockTests.cs::Finds_a_leftover_lock_and_when_it_was_taken
+  - test: tests/AdoPulse.Data.Tests/MigrationLockTests.cs::Finds_nothing_after_a_normal_migrate
+  - test: tests/AdoPulse.Data.Tests/MigrationLockTests.cs::Finds_nothing_in_a_database_that_was_never_migrated
+  - test: tests/AdoPulse.Data.Tests/MigrationLockTests.cs::Keeps_a_timestamp_it_cannot_read_as_text
+  - test: tests/AdoPulse.Data.Tests/MigrationLockTests.cs::Never_creates_a_database_file_that_does_not_exist
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::A_fresh_database_is_created_in_wal_mode
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::Release_lock_does_not_create_a_missing_database
+  - test: tests/AdoPulse.Api.Tests/DatabaseStartupTests.cs::Migrating_at_startup_creates_a_fresh_database_in_wal_mode
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::Release_lock_removes_it_and_the_next_migrate_succeeds
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::Release_lock_says_when_there_is_none
+  - test: tests/AdoPulse.Data.Tests/MigrationLockTests.cs::Releasing_removes_only_the_lock_and_migrate_runs_again
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::A_database_held_by_another_process_names_the_cause
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::A_read_only_database_names_the_cause
+  - test: tests/AdoPulse.Api.Tests/MigrateProgressTests.cs::A_missing_folder_it_cannot_create_names_the_cause
+  - test: tests/AdoPulse.Data.Tests/DatabaseFailureTests.cs::A_busy_or_locked_database_means_another_process_has_it_open
+  - test: tests/AdoPulse.Data.Tests/DatabaseFailureTests.cs::A_read_only_database_names_the_data_folder_rights
+  - test: tests/AdoPulse.Data.Tests/DatabaseFailureTests.cs::A_database_that_cannot_be_opened_names_the_missing_or_unreachable_folder
+  - test: tests/AdoPulse.Data.Tests/DatabaseFailureTests.cs::A_folder_that_is_missing_or_refused_names_the_data_folder
+  - test: tests/AdoPulse.Data.Tests/DatabaseFailureTests.cs::A_full_disk_says_so
+  - test: tests/AdoPulse.Data.Tests/DatabaseFailureTests.cs::The_cause_is_found_inside_a_wrapping_exception
+  - test: tests/AdoPulse.Data.Tests/DatabaseFailureTests.cs::Anything_else_gets_no_description
+  - test: tests/AdoPulse.Data.Tests/DatabaseFailureTests.cs::No_description_carries_a_path_or_a_provider_message
+  - doc: docs/INSTALL-IIS.md section 10 (never empty the site folder; large databases take a while; exit code 2 and `migrate --release-lock`; failure causes) and section 11 (back up the -wal and -shm files with the database); docs/ARCHITECTURE.md (migrate output, exit codes 0/1/2, --release-lock, the startup lock check)
+  - manual: the real `AdoPulse.Api migrate` on a fresh database on 2026-12-08 printed "27 to apply: …", "Applying n of 27: Name…" and "done in …" for each, and the summary; a second run said the database is up to date; `--release-lock` said there was no lock
+  - manual: a full gate on 2026-12-08 caught a bug in this change: the lock check opened a database that did not exist yet, which created the file before EF Core could, so a fresh database was left out of WAL mode and the in-process collector's writes were blocked (Api CollectorApiTests.In_process_the_api_collects_agents_in_the_background failed 4 of 6 runs alone). The lock check now skips a missing database; the four tests above cover it, and the collector test then passed 6 of 6
+  - manual: Collector EnvironmentsJobTests.Reads_the_mocks_environments_and_deployments failed in two full gates on 2026-12-08 and once on 2026-12-05 (before F-095); it passed alone 3 of 3 and in two full solution runs. Its cause is not known yet and needs its own feature
+- Notes: Proposed and approved 2026-12-07 after the user's upgrade to v0.2.0 on a real server: the site folder was emptied before copying (the database had to be restored from a backup), and `migrate` then waited silently on a migration lock left by an earlier stopped run, with zero CPU and no output for over 20 minutes. Ships in a new package (v0.2.1). No new dependencies.
+
+## F-096: The wall on real data: every pool, readable figures, alerts on the right tile
+- Status: planned
+- Phase: 6
+- Depends on: F-086, F-087
+- Acceptance:
+  - [ ] The Agents panel never hides a pool without saying so: when pools with their agent tiles do not fit, each pool becomes one compact line (name, busy · idle · offline · disabled counts, and its capacity bar); if even those lines do not fit, the last line says "and N more pools, M agents, on the Agents page". The agents in the drawn pools plus those in the note always add up to the agent total. Tested with the layout function for 1, 5, 20, and 40 pools at 1920×1080 and 1280×720, with and without a long offline list
+  - [ ] The inventory ribbon never runs figures together or cuts labels off: numbers of 100,000 and over are shown short ("392 k") with the full number in the accessible name, labels are short enough to fit ("Runs, 30 d", "PRs merged, 30 d", "Active users, 30 d", "Deployments, 30 d"), and every item keeps a gap from its neighbour. Unit tests for the number format and the labels; a render test with real-size numbers
+  - [ ] An open alert marks only the figure it is about: a long-queue-wait alert marks "p95 wait, last hour", not "Jobs queued"; "Jobs queued" is marked only when jobs are waiting. Tests for each alert kind
+  - [ ] The wall says why its data is stale: the band names the late or failing job ("builds in Archive is late") instead of only "Data is stale"; tested with late and failing jobs
+- Evidence:
+- Notes: Found 2026-12-07 on the user's real server after the v0.2.0 upgrade (photo of the wall at 1920×1080, names redacted): 163 agents but four pools drawn, figures running together in the ribbon, the queue alert marking "Jobs queued 0", and "Data is stale" shortly after the migration. The Agents panel has a fixed height and cut off the pools that did not fit; the queue-wait alert was mapped to both queue figures. Approved as planned by the user the same day.
+
+## F-097: A Platform scene in the wall's rotation
+- Status: planned
+- Phase: 6
+- Depends on: F-087
+- Acceptance:
+  - [ ] `scenes=platform` adds a Platform focus scene to the rotation (and to the default list of all scenes): the Platform page's four figures (availability, response time p95, error rate, throttled), the response-time chart for the last 24 hours (p50 and p95), and the three slowest API areas, at wall sizes readable from across a room
+  - [ ] Its figures and chart come from the same API as the Platform page, fetched only when the scene is in the rotation; loading, empty (no checks yet), error, and stale states each render, with tests
+  - [ ] The chart is drawn for the wall: thick lines, large axis labels, no tooltips or buttons, and motion only under motion-safe; a render test and an accessible summary of the chart's numbers
+  - [ ] docs/ARCHITECTURE.md's wall row lists the new scene
+- Evidence:
+- Notes: The user asked on 2026-12-07 to see the Platform page's response-time chart and figures on the wall; the main screen has no room (and the server band already shows p95 and availability), so it is a rotation scene. Approved as planned by the user the same day.

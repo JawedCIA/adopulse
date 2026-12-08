@@ -144,7 +144,7 @@ $env:ASPNETCORE_ENVIRONMENT = 'Production'
 icacls "$site\data" /grant 'IIS AppPool\AdoPulse:(OI)(CI)M' /T   # the new file belongs to the app pool too
 ```
 
-`migrate` prints how many migrations it applied and exits. AdoPulse refuses to start while migrations are pending, saying so in the log.
+`migrate` lists the migrations it will apply, then each one as it runs and how long it took, and exits. A long one prints a line every 30 seconds ("Still applying …"); do not stop it. AdoPulse refuses to start while migrations are pending, saying so in the log.
 
 ## 9. Start and check
 
@@ -161,6 +161,8 @@ Browse to `https://adopulse.contoso.local`. You sign in with your Windows accoun
 
 ## 10. Upgrade and roll back
 
+**Copy the new version over the site; never empty the site folder first.** The package's `data` and `logs` folders are empty and its `appsettings.Production.json` is a template: replacing yours loses the database, the encryption keys (saved tokens can no longer be read), and your settings. The `robocopy` line below skips all three.
+
 ```powershell
 # 1. Take the site offline: IIS serves this page and releases the files.
 Set-Content "$site\app_offline.htm" '<p>AdoPulse is being upgraded.</p>'
@@ -176,9 +178,23 @@ Remove-Item "$site\app_offline.htm"
 
 **Roll back** by restoring the backup of the whole site folder, `data` included: a newer database may not work with an older version.
 
+**Large databases take a while.** An upgrade whose migrations rebuild collected history (for example AgentHours in v0.2.0) can run for many minutes on a database of a gigabyte or more. `migrate` prints a line every 30 seconds while it works; leave it running. Stopping it part-way leaves a lock in the database (see below).
+
+**If `migrate` stops with exit code 2** ("A previous migrate was stopped part-way and left its lock in the database"), an earlier run was interrupted (Ctrl+C, a closed window, a reboot) and left EF Core's migration lock behind. Without this check, every later run would wait for it forever with no output. Make sure no other `migrate` is running and the site is offline, then:
+
+```powershell
+cd $site; $env:ASPNETCORE_ENVIRONMENT = 'Production'
+.\AdoPulse.Api.exe migrate --release-lock   # removes only the lock, and says when it was taken
+.\AdoPulse.Api.exe migrate
+```
+
+If the message says the lock is less than a minute old, another `migrate` may still be running: wait for it instead.
+
+**Other failures** name their likely cause: the database in use by another process (stop the app pool or take the site offline), a read-only or unreachable `data` folder (give the app pool or your account modify rights), or a full disk (free at least the database's size).
+
 ## 11. Back up
 
-Back up the `data` folder **as a whole**, with the app pool stopped or the site offline: `adopulse.db` and the `keys` folder belong together. Saved tokens in the database can only be read with those keys, under the same app pool identity (or the same certificate). Also keep `appsettings.Production.json`.
+Back up the `data` folder **as a whole** (for an upgrade, the whole site folder), with the app pool stopped or the site offline. `adopulse.db` and the `keys` folder belong together, and so do any `adopulse.db-wal` and `adopulse.db-shm` files beside it: they can hold the latest writes, so copy and restore them with the database. Saved tokens in the database can only be read with those keys, under the same app pool identity (or the same certificate). Also keep `appsettings.Production.json`.
 
 ## 12. Troubleshooting
 

@@ -20,6 +20,13 @@ public static class StartupProbe
         IReadOnlyDictionary<string, string?>? settings = null, string environment = "Production")
     {
         using var database = new TestDatabaseFile();
+        return await StartAsync(database, settings, environment);
+    }
+
+    /// <summary>As <see cref="StartAsync(IReadOnlyDictionary{string, string?}?, string)"/>, on a database the test prepared.</summary>
+    public static async Task<Exception?> StartAsync(
+        TestDatabaseFile database, IReadOnlyDictionary<string, string?>? settings = null, string environment = "Production")
+    {
         try
         {
             await using var app = Build(database, settings, environment);

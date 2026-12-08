@@ -24,6 +24,14 @@ public sealed class SqliteTestDatabase : IAsyncDisposable
         return database;
     }
 
+    /// <summary>An open database with no tables at all, as before the first migrate.</summary>
+    public static async Task<SqliteTestDatabase> CreateEmptyAsync()
+    {
+        var database = new SqliteTestDatabase();
+        await database._connection.OpenAsync(TestContext.Current.CancellationToken);
+        return database;
+    }
+
     /// <summary>A database migrated up to and including <paramref name="migration"/> only, to test a later migration's data steps.</summary>
     public static async Task<SqliteTestDatabase> CreateMigratedToAsync(string migration)
     {

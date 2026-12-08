@@ -130,7 +130,8 @@ How F-022 implements this (`src/AdoPulse.Data`, `src/AdoPulse.Api/Database`):
 
 - `AdoPulseDbContext` is the base type everything depends on; each provider subclass owns a migration set. Today that is `SqliteAdoPulseDbContext` with `Migrations/Sqlite`; a test fails if it lags the model. SQL Server (F-065) and PostgreSQL (F-063) add their own subclass and set.
 - SQLite cannot compare or sort `DateTimeOffset` in queries, so times are stored as UTC ticks and read back as UTC.
-- `AdoPulse.Api migrate` exits 0 on success (also when nothing is pending) and 1 on failure, printing only the error type, never connection details.
+- `AdoPulse.Api migrate` lists the pending migrations, applies them one at a time ("Applying 2 of 4: AgentHours…", then how long it took), and prints a line every 30 seconds through a long one (F-095). It exits 0 on success (also when nothing is pending), 1 on failure, and 2 when it finds a migration lock a stopped run left behind (EF Core's `__EFMigrationsLock` row, which would otherwise make it wait forever). `AdoPulse.Api migrate --release-lock` removes that lock and nothing else. A failure names its likely cause when it is known (the database in use by another process, read-only, unreachable, or a full disk; `DatabaseFailure` in AdoPulse.Data), otherwise only the error type, never connection details or paths.
+- With `Database:MigrateOnStartup`, the startup check looks for the same leftover lock and stops with the same explanation instead of hanging. The lock check never opens a database that does not exist yet: opening it would create the file before EF Core does, and EF Core turns on write-ahead logging only for a file it creates.
 - Tables so far: `AgentSnapshots` and `CollectorRuns`. Each later feature adds its own tables through new migrations for every supported provider.
 
 ## Live updates
