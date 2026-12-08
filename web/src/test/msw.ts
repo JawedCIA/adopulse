@@ -107,7 +107,7 @@ export function pool(overrides: Partial<PoolSummary> = {}): PoolSummary {
   };
 }
 
-/** One agent as of the latest snapshot; online, idle, on 3.230.0 unless overridden. */
+/** One agent as of the latest snapshot; online, idle, Linux, on 3.230.0 unless overridden. */
 export function agent(overrides: Partial<AgentSummary> = {}): AgentSummary {
   return {
     id: 1,
@@ -124,6 +124,8 @@ export function agent(overrides: Partial<AgentSummary> = {}): AgentSummary {
     lastJobFinishedAt: null,
     statusChangedAt: null,
     versionDrift: null,
+    os: 'linux',
+    osDescription: 'Linux 6.8.0-1017-azure',
     ...overrides,
   };
 }

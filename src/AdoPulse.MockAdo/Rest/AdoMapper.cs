@@ -79,11 +79,26 @@ public static class AdoMapper
         _ => "abandoned",
     };
 
-    private static Dictionary<string, string> Capabilities(AgentState agent) => new(StringComparer.Ordinal)
+    /// <summary>
+    /// Agent.OS takes the three values Microsoft Learn lists for the Agent.OS variable (Windows_NT, Darwin, Linux); an
+    /// agent whose description is none of those sends no Agent.OS, so the app's Other family can be seen (F-098).
+    /// </summary>
+    private static Dictionary<string, string> Capabilities(AgentState agent)
     {
-        ["Agent.Name"] = agent.Name,
-        ["Agent.Version"] = agent.Version,
-        ["Agent.OS"] = agent.OsDescription.StartsWith("Microsoft Windows", StringComparison.Ordinal) ? "Windows_NT"
-            : agent.OsDescription.StartsWith("Darwin", StringComparison.Ordinal) ? "Darwin" : "Linux",
-    };
+        var capabilities = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["Agent.Name"] = agent.Name,
+            ["Agent.Version"] = agent.Version,
+        };
+        var os = agent.OsDescription.StartsWith("Microsoft Windows", StringComparison.Ordinal) ? "Windows_NT"
+            : agent.OsDescription.StartsWith("Darwin", StringComparison.Ordinal) ? "Darwin"
+            : agent.OsDescription.StartsWith("Linux", StringComparison.Ordinal) ? "Linux"
+            : null;
+        if (os is not null)
+        {
+            capabilities["Agent.OS"] = os;
+        }
+
+        return capabilities;
+    }
 }

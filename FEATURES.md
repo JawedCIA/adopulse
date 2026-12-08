@@ -3196,14 +3196,39 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
 - Notes: The user asked on 2026-12-07 to see the Platform page's response-time chart and figures on the wall; approved as a rotation scene the same day. Revised 2026-12-08: the user finds the chart really useful on the wall itself, and F-096's pool rows free the room for a compact one on the main screen. On 2026-12-08 the user found the Deployments card cut off in full screen (F11): on a screen taller than 16:9 the height-based sizes made the text too wide, the figures ribbon wrapped, and the card fell off the bottom. The wall now sizes itself by `sizingHeight` (at most the height of a 16:9 screen of the same width, 9:16 standing), set as the `--wu` unit on the wall's root; the second criterion was extended with the user's approval the same day. The pool name now gives way (down to 8 em) before the counts would be cut off.
 
 ## F-098: Agents' operating system: counts on the wall and the Agents page
-- Status: planned
+- Status: done
 - Phase: 6
 - Depends on: F-096
 - Acceptance:
-  - [ ] The agents job keeps each agent's `osDescription` (TaskAgent, api-version 7.0) in its snapshot, through a new migration; an agent without one is kept with none
-  - [ ] Each agent is sorted into Windows, Linux, macOS, or Other by the start of its description ("Microsoft Windows" is Windows, "Linux" is Linux, and macOS only by the text confirmed on a real macOS agent); anything else, or nothing, is Other and is never dropped. Unit tests for each family, Other, and a missing description
-  - [ ] The wall shows a line under the pool rows, for example "Windows 120 · Linux 38 · macOS 5", with families that have no agents left out and the counts adding up to the agent total; a render test
-  - [ ] The Agents page shows the same counts, and its agent list gains an OS column with the family and the full description in its tooltip; render tests and an API test for the new fields
-  - [ ] The mock's agents carry descriptions for each family, and docs/ARCHITECTURE.md and the OpenAPI document describe the new fields
+  - [x] The agents job keeps each agent's `osDescription` and its `Agent.OS` system capability (both in the agents list it already reads with `includeCapabilities=true`, api-version 7.0) in its snapshot, through a new migration; a missing value is kept as none, and text longer than 256 characters is cut to 256
+  - [x] Each agent is sorted into Windows, Linux, macOS, or Other: by `Agent.OS` first (`Windows_NT` is Windows, `Linux` is Linux, `Darwin` is macOS, the values Microsoft Learn's predefined variables page lists for Azure DevOps Server 2022), otherwise by the start of `osDescription` ("Microsoft Windows", "Linux", "Darwin"); anything else, or nothing, is Other and is never dropped, and `Agent.OS` wins when the two disagree. Unit tests for each family from each source, a disagreement, Other, and a missing value
+  - [x] The wall shows a line between the pool rows and the response-time chart, for example "Windows 120 · Linux 38 · macOS 5": families with no agents left out, Other shown when there is any, the counts adding up to the agent total, and the line counted in the pool rows' fit so nothing is cut off. A render test and a layout test
+  - [x] The Agents page shows the same counts, and its agent list gains an OS column with the family and the full description, as plain text, in its tooltip; render tests and an API test for the new fields
+  - [x] The mock's agents carry both values for each family, plus a pool with an unknown OS so Other shows, and docs/ARCHITECTURE.md and the OpenAPI document describe the new fields
 - Evidence:
-- Notes: Asked for by the user on 2026-12-08 ("best to know what agent OS types we have"). The mock's pools are named Windows, Linux, and macOS, which made the demo wall look grouped by OS; it is grouped by pool. Open: the user checks what a macOS agent (and any other) shows as its OS on their server before the macOS rule is written.
+  - test: tests/AdoPulse.Collector.Tests/AgentsJobTests.cs::The_os_description_and_agent_os_are_kept_cut_to_256_characters_and_none_when_missing
+  - test: tests/AdoPulse.Core.Tests/AgentOsTests.cs::Agent_os_names_the_family
+  - test: tests/AdoPulse.Core.Tests/AgentOsTests.cs::Without_agent_os_the_start_of_the_description_names_the_family
+  - test: tests/AdoPulse.Core.Tests/AgentOsTests.cs::Agent_os_wins_when_the_two_disagree
+  - test: tests/AdoPulse.Core.Tests/AgentOsTests.cs::Anything_else_is_other
+  - test: tests/AdoPulse.Core.Tests/AgentOsTests.cs::An_agent_without_either_value_is_other
+  - test: tests/AdoPulse.Core.Tests/AgentOsTests.cs::An_unknown_agent_os_falls_back_to_the_description
+  - test: web/src/features/agents/os.test.ts::counts each family in a fixed order: Windows, Linux, macOS, Other
+  - test: web/src/features/agents/os.test.ts::leaves out families with no agents
+  - test: web/src/features/agents/os.test.ts::adds up to the agent total
+  - test: web/src/features/agents/os.test.ts::words the counts on one line
+  - test: web/src/features/agents/os.test.ts::names each family
+  - test: web/src/features/wall/wall-page.test.tsx::counts the agents by operating system on a line under the pool rows, adding up to the total
+  - test: web/src/features/wall/wall-page.test.tsx::puts the line below the measured area of the rows, so the rows fit around it
+  - test: web/src/features/wall/wall-page.test.tsx::leaves the line out without agents
+  - test: web/src/features/agents/agents-page.test.tsx::counts the agents of the pools in view by operating system
+  - test: web/src/features/agents/agents-page.test.tsx::shows the operating system of each agent, with its own description as the tooltip
+  - test: web/src/features/agents/agents-page.test.tsx::shows a description with markup as plain text
+  - test: tests/AdoPulse.Api.Tests/Ops/AllAgentsEndpointTests.cs::Each_agent_comes_with_its_os_family_and_description
+  - test: tests/AdoPulse.MockAdo.Tests/Ado/PoolsAndAgentsTests.cs::Agents_report_their_os_description_and_agent_os_only_for_the_three_known_families
+  - test: tests/AdoPulse.MockAdo.Tests/Simulation/ScenarioValidationTests.cs::Multi_scenario_has_one_set_of_server_pools_for_both_collections
+  - test: tests/AdoPulse.MockAdo.Tests/Control/ControlEndpointTests.cs::State_counts_the_server_pools_once_however_many_collections_share_them
+  - manual: 2026-12-08, the preview (multi scenario) in headless Edge: the API returned 228 agents as 136 Windows, 68 Linux, 20 macOS, and 4 Other (the Build lab pool); the wall line "Windows 136 · Linux 68 · macOS 20 · Other 4" sits between the pool rows and the response-time chart with nothing cut off at 1920×1080, 1920×1200, and 1280×720; the Agents page shows the same counts in the Capacity panel and an OS column. That the line leaves the rows room is seen in a browser only: the tests check where the line sits, not its measured height
+  - security: /security-review on 2026-12-08: no new endpoints (both agent endpoints stay under the Viewer policy), no outbound calls, no raw SQL, the description rendered only as text and a title attribute and cut to 256 characters, no new dependencies
+  - doc: docs/ARCHITECTURE.md agent endpoint rows (`os`, `osDescription`); docs/MOCK-ADO.md (Agent.OS left out for an unknown OS); README.md Agents and Wall mode rows; OpenAPI document regenerated
+- Notes: Asked for by the user on 2026-12-08 ("best to know what agent OS types we have"). The mock's pools are named Windows, Linux, and macOS, which made the demo wall look grouped by OS; it is grouped by pool. Criteria revised at start on 2026-12-08 and approved by the user: the family comes from the `Agent.OS` capability first (documented values Windows_NT, Darwin, Linux), so the macOS rule no longer waits on the server; the user still checks one macOS agent's `Agent.OS` when convenient. The wall line sits between the rows and F-097's chart and is counted in the fit. Built 2026-12-08: the migration AgentOs adds two nullable columns, so agents read before the upgrade show as Other until the next agents run replaces them (within minutes). The mock now leaves Agent.OS out for a description that is none of the three families (it used to send Linux), and the multi scenario gained the Build lab pool (4 agents, FreeBSD), which raised its totals to 6 pools and 228 agents. The final full gate on 2026-12-08 failed once on Collector AttachmentsJobTests.Each_run_starts_with_the_projects_read_least_recently_so_every_project_is_reached (a timing test with a 6-second run limit, untouched by this feature); it passed alone five times out of five, and the gate was run again.

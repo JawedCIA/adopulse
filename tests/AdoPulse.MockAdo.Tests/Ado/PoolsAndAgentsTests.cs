@@ -93,6 +93,26 @@ public sealed class PoolsAndAgentsTests : AdoApiTestBase
         Assert.Equal(name, withCapabilities[0].GetProperty("systemCapabilities").GetProperty("Agent.Name").GetString());
     }
 
+    [Theory]
+    [InlineData("Microsoft Windows 10.0.20348", "Windows_NT")]
+    [InlineData("Linux 6.8.0-1017-azure", "Linux")]
+    [InlineData("Darwin 23.6.0", "Darwin")]
+    [InlineData("FreeBSD 14.1-RELEASE", null)]
+    public async Task Agents_report_their_os_description_and_agent_os_only_for_the_three_known_families(string description, string? agentOs)
+    {
+        LoadScenario(s => s["pools"]![1]!["osDescription"] = description);
+        var pool = Engine.Current.Pools[1];
+
+        var agents = Values(await GetJsonAsync($"{Pools}/{pool.Id}/agents?includeCapabilities=true"));
+
+        Assert.All(agents, agent =>
+        {
+            Assert.Equal(description, agent.GetProperty("osDescription").GetString());
+            var capabilities = agent.GetProperty("systemCapabilities");
+            Assert.Equal(agentOs, capabilities.TryGetProperty("Agent.OS", out var value) ? value.GetString() : null);
+        });
+    }
+
     [Fact]
     public async Task Job_requests_show_queued_running_and_finished_jobs()
     {

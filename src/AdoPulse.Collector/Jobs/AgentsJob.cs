@@ -1,3 +1,4 @@
+using AdoPulse.Core.Agents;
 using AdoPulse.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -51,6 +52,8 @@ public sealed class AgentsJob(IOptions<CollectorOptions> options) : ICollectorJo
                     LastJobResult = Truncate(agent.LastCompletedRequest?.Result, 32),
                     LastJobFinishedAt = agent.LastCompletedRequest?.FinishTime,
                     StatusChangedAt = agent.StatusChangedOn,
+                    OsDescription = Truncate(agent.OsDescription, AgentOs.MaxLength),
+                    AgentOs = Truncate(agent.SystemCapabilities?.GetValueOrDefault("Agent.OS"), AgentOs.MaxLength),
                 };
                 context.Db.AgentSnapshots.Add(snapshot);
                 captured.Add(snapshot);

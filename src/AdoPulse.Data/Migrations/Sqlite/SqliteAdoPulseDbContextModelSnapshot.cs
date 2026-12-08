@@ -195,6 +195,10 @@ namespace AdoPulse.Data.Migrations.Sqlite
                         .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("AgentOs")
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("Busy")
                         .HasColumnType("INTEGER");
 
@@ -220,6 +224,10 @@ namespace AdoPulse.Data.Migrations.Sqlite
 
                     b.Property<string>("LastJobResult")
                         .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OsDescription")
+                        .HasMaxLength(256)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("PoolId")

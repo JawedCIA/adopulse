@@ -1,5 +1,6 @@
 using AdoPulse.Collector;
 using AdoPulse.Collector.Jobs;
+using AdoPulse.Core.Agents;
 using AdoPulse.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -57,7 +58,8 @@ public sealed class OpsQueries(AdoPulseDbContext db, CollectorStatusQuery collec
                 agent.AgentId, agent.AgentName, agent.Status, agent.Enabled, agent.Busy, agent.Version, agent.CapturedAt,
                 agent.CurrentJobName, agent.CurrentRunName, agent.CurrentJobStartedAt,
                 agent.LastJobResult, agent.LastJobFinishedAt, agent.StatusChangedAt,
-                VersionDrift.Compare(agent.Version, baseline)))
+                VersionDrift.Compare(agent.Version, baseline),
+                AgentOs.FamilyOf(agent.AgentOs, agent.OsDescription), agent.OsDescription))
             .ToList();
         return new AgentsResponse(profile.Id, poolId, asOf, baseline, agents);
     }
@@ -77,7 +79,8 @@ public sealed class OpsQueries(AdoPulseDbContext db, CollectorStatusQuery collec
                     agent.AgentId, agent.AgentName, agent.Status, agent.Enabled, agent.Busy, agent.Version, agent.CapturedAt,
                     agent.CurrentJobName, agent.CurrentRunName, agent.CurrentJobStartedAt,
                     agent.LastJobResult, agent.LastJobFinishedAt, agent.StatusChangedAt,
-                    VersionDrift.Compare(agent.Version, baseline))));
+                    VersionDrift.Compare(agent.Version, baseline),
+                    AgentOs.FamilyOf(agent.AgentOs, agent.OsDescription), agent.OsDescription)));
             }
         }
         var sorted = agents

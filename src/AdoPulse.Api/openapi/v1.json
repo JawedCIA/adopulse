@@ -4179,7 +4179,9 @@
           "lastJobResult",
           "lastJobFinishedAt",
           "statusChangedAt",
-          "versionDrift"
+          "versionDrift",
+          "os",
+          "osDescription"
         ],
         "type": "object",
         "properties": {
@@ -4246,6 +4248,15 @@
             "format": "date-time"
           },
           "versionDrift": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "os": {
+            "type": "string"
+          },
+          "osDescription": {
             "type": [
               "null",
               "string"
@@ -7511,7 +7522,9 @@
           "lastJobResult",
           "lastJobFinishedAt",
           "statusChangedAt",
-          "versionDrift"
+          "versionDrift",
+          "os",
+          "osDescription"
         ],
         "type": "object",
         "properties": {
@@ -7585,6 +7598,15 @@
             "format": "date-time"
           },
           "versionDrift": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "os": {
+            "type": "string"
+          },
+          "osDescription": {
             "type": [
               "null",
               "string"

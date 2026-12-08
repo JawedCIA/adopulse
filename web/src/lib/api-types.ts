@@ -1805,6 +1805,8 @@ export interface components {
             /** Format: date-time */
             statusChangedAt: null | string;
             versionDrift: null | string;
+            os: string;
+            osDescription: null | string;
         };
         AgentTimelineResponse: {
             /** Format: uuid */
@@ -2658,6 +2660,8 @@ export interface components {
             /** Format: date-time */
             statusChangedAt: null | string;
             versionDrift: null | string;
+            os: string;
+            osDescription: null | string;
         };
         PoolQueueSummary: {
             /** Format: int32 */

@@ -48,6 +48,14 @@
         "3.246.0"
       ],
       "osDescription": "Linux 6.8.0-1017-azure"
+    },
+    {
+      "name": "Build lab",
+      "agents": 4,
+      "versions": [
+        "3.248.0"
+      ],
+      "osDescription": "FreeBSD 14.1-RELEASE"
     }
   ],
   "agentOfflineChancePerHour": 0.03,

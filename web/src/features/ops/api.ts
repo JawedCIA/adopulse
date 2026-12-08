@@ -48,6 +48,9 @@ export const agentSummarySchema = z.object({
   lastJobFinishedAt: z.string().nullable(),
   statusChangedAt: z.string().nullable(),
   versionDrift: z.enum(['older', 'newer']).nullable(),
+  /** The operating system family (F-098), from Agent.OS first, then the description. */
+  os: z.enum(['windows', 'linux', 'macos', 'other']),
+  osDescription: z.string().nullable(),
 });
 
 export const agentsResponseSchema = z.object({
@@ -70,6 +73,7 @@ export const allAgentsResponseSchema = z.object({
 });
 
 export type PooledAgent = z.infer<typeof pooledAgentSchema>;
+export type AgentOsFamily = PooledAgent['os'];
 export type AllAgentsResponse = z.infer<typeof allAgentsResponseSchema>;
 export type CollectionFreshness = z.infer<typeof collectionFreshnessSchema>;
 export type PoolsResponse = z.infer<typeof poolsResponseSchema>;

@@ -1,6 +1,8 @@
+import { Monitor } from 'lucide-react';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type { Capacity, CapacityState } from '@/features/agents/capacity-options';
+import { osLine } from '@/features/agents/os';
 import type { PooledAgent } from '@/features/ops/api';
 import { cn } from '@/lib/utils';
 
@@ -122,6 +124,18 @@ export function AgentPools({
           </div>
         )}
       </div>
+      {/* Below the rows' measured area, which shrinks to make room: the rows' fit counts this line (F-098). */}
+      {rows.length > 0 && (
+        <p
+          data-testid="os-line"
+          className="flex shrink-0 items-center gap-[0.5em] truncate text-muted-foreground"
+          style={{ fontSize: wallType.label }}
+        >
+          <Monitor aria-hidden="true" className="size-[1em] shrink-0" />
+          <span className="sr-only">Operating systems: </span>
+          <span className="truncate">{osLine(agents)}</span>
+        </p>
+      )}
     </section>
   );
 }

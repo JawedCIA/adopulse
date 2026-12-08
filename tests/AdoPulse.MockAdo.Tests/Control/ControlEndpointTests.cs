@@ -156,9 +156,9 @@ public sealed class ControlEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var state = await JsonAsync(response);
         Assert.Equal(["DefaultCollection", "Archive"], state.GetProperty("collections").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
-        Assert.Equal(5, state.GetProperty("server").GetProperty("pools").GetInt32());
-        Assert.Equal(224, state.GetProperty("server").GetProperty("agents").GetInt32());
-        Assert.Equal(224, state.GetProperty("server").GetProperty("agentsOnline").GetInt32());
+        Assert.Equal(6, state.GetProperty("server").GetProperty("pools").GetInt32());
+        Assert.Equal(228, state.GetProperty("server").GetProperty("agents").GetInt32());
+        Assert.Equal(228, state.GetProperty("server").GetProperty("agentsOnline").GetInt32());
     }
 
     [Theory]

@@ -58,7 +58,7 @@ Each page of the sidebar, and what it is for. Every figure says when its data wa
 |---|---|
 | **Operations** | |
 | **Overview** | The state of the whole platform at a glance: success rate, queue wait, agent usage, and failures with sparklines; the platform inventory (collections, projects, agents, pipelines, repositories, work items, tests, pull requests, active users, deployments); live activity a minute at a time; and the platform flow from queue to results, with health checks that turn red |
-| **Agents** | Agent health across every pool: online, offline, busy, idle, and disabled agents, capacity over time, load per agent, how long an agent has been offline, and version drift |
+| **Agents** | Agent health across every pool: online, offline, busy, idle, and disabled agents, capacity over time, load per agent, how long an agent has been offline, version drift, and each agent's operating system |
 | **Queue** | Jobs waiting for an agent: queued and running jobs and the longest wait per pool now, and how long jobs wait (median and 95th percentile) over time |
 | **Pipelines** | Pipeline runs in progress, with each stage's progress, elapsed time against the typical duration, and runs that are taking far too long |
 | **Failures** | Runs that failed in the last 24 hours or 7 days, with the stage, job, and task that failed, the most failing pipelines and tasks, and a link to each run |
@@ -76,7 +76,7 @@ Each page of the sidebar, and what it is for. Every figure says when its data wa
 | **Platform** | The health of the Azure DevOps Server itself: availability, response times, errors and throttling per API area, and projects stuck being created or deleted |
 | **Access** | Who can reach which project, and through which group: a project's groups, their members, and its teams, or one person's or group's access |
 | **Settings** | Connections to Azure DevOps (tested before saving, tokens encrypted), what each collector job last collected, and when a project counts as active |
-| **Wall mode** | A full-screen live view for a TV or a large monitor, opened from the Overview: the headline status, the Azure DevOps server band, every agent pool with its busy, idle, and offline agents (naming those offline), the server's response time over the last 24 hours, key figures, the platform flow, deployments, and a ticker; a red banner when something needs attention, and optional rotation through focus scenes (`/wall?rotate=30`) |
+| **Wall mode** | A full-screen live view for a TV or a large monitor, opened from the Overview: the headline status, the Azure DevOps server band, every agent pool with its busy, idle, and offline agents (naming those offline), how many agents run each operating system, the server's response time over the last 24 hours, key figures, the platform flow, deployments, and a ticker; a red banner when something needs attention, and optional rotation through focus scenes (`/wall?rotate=30`) |
 
 ## Tour
 

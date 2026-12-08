@@ -1158,6 +1158,52 @@ describe('wall rotation', () => {
   );
 });
 
+// F-098: agents by operating system on the wall.
+
+describe('operating systems on the wall', () => {
+  it('counts the agents by operating system on a line under the pool rows, adding up to the total', async () => {
+    serve(overview(), {
+      pooledAgents: [
+        pooled(1, 'Linux'),
+        pooled(2, 'Linux', { os: 'macos', osDescription: 'Darwin 23.6.0' }),
+        pooled(3, 'Windows', { os: 'windows', osDescription: 'Microsoft Windows 10.0.20348' }),
+        pooled(4, 'Windows', { os: 'windows', osDescription: 'Microsoft Windows 10.0.20348' }),
+        pooled(5, 'Windows', { os: 'other', osDescription: null }),
+      ],
+    });
+    renderApp('/wall');
+
+    const line = await screen.findByTestId('os-line');
+    expect(line).toHaveTextContent('Operating systems: Windows 2 · Linux 1 · macOS 1 · Other 1');
+    const panel = line.closest('section');
+    if (panel === null) {
+      throw new Error('The operating systems line is outside a panel');
+    }
+    expect(within(panel).getByRole('heading', { name: 'Agents' })).toBeInTheDocument();
+  });
+
+  it('puts the line below the measured area of the rows, so the rows fit around it', async () => {
+    serve();
+    renderApp('/wall');
+
+    const line = await screen.findByTestId('os-line');
+    const rows = document.querySelector('[data-columns]');
+    expect(rows).not.toBeNull();
+    // The rows' area (the grid's parent) is measured for the fit and shrinks to leave the line its height.
+    expect(rows?.parentElement?.contains(line)).toBe(false);
+    expect(rows?.parentElement?.nextElementSibling).toBe(line);
+    expect(line).toHaveClass('shrink-0');
+  });
+
+  it('leaves the line out without agents', async () => {
+    serve(overview(), { pooledAgents: [] });
+    renderApp('/wall');
+
+    await screen.findByText('No agents collected yet.');
+    expect(screen.queryByTestId('os-line')).toBeNull();
+  });
+});
+
 // F-097: response time on the wall, and nothing cut off.
 
 function hourAgo(hours: number) {

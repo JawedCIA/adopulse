@@ -161,6 +161,35 @@ public sealed class AgentsJobTests : IAsyncLifetime
         Assert.Equal(new DateTimeOffset(2026, 11, 16, 7, 0, 0, TimeSpan.Zero), offline.StatusChangedAt);
     }
 
+    [Fact]
+    public async Task The_os_description_and_agent_os_are_kept_cut_to_256_characters_and_none_when_missing()
+    {
+        var longDescription = "Linux " + new string('x', 300);
+        await using var harness = await CollectorHarness.StartAsync(configure: CollectorHarness.AgentsJobOnly);
+        await harness.AddProfileAsync("Fake");
+        harness.Clients.Serve("Fake", () => new FakeAdo((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/pools", StringComparison.Ordinal)
+            ? FakeAdo.Json("{\"count\":1,\"value\":[{\"id\":1,\"name\":\"Mixed\"}]}")
+            : FakeAdo.Json($$$"""
+                {"count":3,"value":[
+                  {"id":1,"name":"windows-1","status":"online","enabled":true,"version":"3.230.0",
+                   "osDescription":"Microsoft Windows 10.0.20348","systemCapabilities":{"Agent.OS":"Windows_NT","Agent.Name":"windows-1"}},
+                  {"id":2,"name":"linux-1","status":"online","enabled":true,"version":"3.230.0",
+                   "osDescription":"{{{longDescription}}}","systemCapabilities":{"Agent.OS":"Linux"}},
+                  {"id":3,"name":"bare-1","status":"offline","enabled":true,"version":"3.230.0"}
+                ]}
+                """))));
+
+        await harness.TickAsync();
+        var snapshots = (await harness.SnapshotsAsync()).OrderBy(snapshot => snapshot.AgentId).ToList();
+
+        Assert.Equal("Microsoft Windows 10.0.20348", snapshots[0].OsDescription);
+        Assert.Equal("Windows_NT", snapshots[0].AgentOs);
+        Assert.Equal(longDescription[..256], snapshots[1].OsDescription);
+        Assert.Equal("Linux", snapshots[1].AgentOs);
+        Assert.Null(snapshots[2].OsDescription);
+        Assert.Null(snapshots[2].AgentOs);
+    }
+
     [Theory]
     [InlineData("notPermitted", "Agents and pools are not permitted for this account (from the last Test connection).")]
     [InlineData("notAvailable", "Agents and pools are not available on this server (from the last Test connection).")]

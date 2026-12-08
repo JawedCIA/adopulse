@@ -13,6 +13,7 @@ import {
   type CapacityColors,
   type CapacityState,
 } from './capacity-options';
+import { osLine } from './os';
 
 function readColors(): CapacityColors {
   return {
@@ -155,6 +156,10 @@ export function CapacityPanel({
                     {`${String(driftedAgents)} on another version`}
                   </span>
                 )}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                <span className="font-medium text-foreground">Operating systems: </span>
+                {osLine(agents)}
               </p>
             </div>
           </div>

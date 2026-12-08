@@ -39,8 +39,10 @@ public sealed class ScenarioValidationTests
 
         // F-081: the Archive collection's former pools are two more server pools, named apart from the others.
         Assert.Equal(["DefaultCollection", "Archive"], multi.Collections.Select(collection => collection.Name));
-        Assert.Equal(["Windows", "Linux", "macOS", "Archive Windows", "Archive Linux"], multi.Pools.Select(pool => pool.Name));
-        Assert.Equal([120, 60, 20, 16, 8], multi.Pools.Select(pool => pool.Agents));
+        // F-098: Build lab runs an operating system that is none of the three, so the demo shows Other.
+        Assert.Equal(["Windows", "Linux", "macOS", "Archive Windows", "Archive Linux", "Build lab"], multi.Pools.Select(pool => pool.Name));
+        Assert.Equal([120, 60, 20, 16, 8, 4], multi.Pools.Select(pool => pool.Agents));
+        Assert.Equal("FreeBSD 14.1-RELEASE", multi.Pools[^1].OsDescription);
     }
 
     [Theory]

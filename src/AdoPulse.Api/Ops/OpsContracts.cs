@@ -22,7 +22,8 @@ public sealed record PoolsResponse(Guid ConnectionId, IReadOnlyList<CollectionFr
 
 /// <summary>
 /// One agent as of the latest snapshot: its current job (pipeline, run, and start) when busy, its last
-/// finished job, and when its status last changed (for an offline agent, since when).
+/// finished job, and when its status last changed (for an offline agent, since when). <c>Os</c> is the operating
+/// system family (F-098): windows, linux, macos, or other; <c>OsDescription</c> is the agent's own text, or null.
 /// </summary>
 public sealed record AgentSummary(
     int Id,
@@ -38,7 +39,9 @@ public sealed record AgentSummary(
     string? LastJobResult,
     DateTimeOffset? LastJobFinishedAt,
     DateTimeOffset? StatusChangedAt,
-    string? VersionDrift);
+    string? VersionDrift,
+    string Os,
+    string? OsDescription);
 
 /// <summary>GET /api/ops/pools/{poolId}/agents.</summary>
 public sealed record AgentsResponse(
@@ -80,7 +83,7 @@ public sealed record WaitsResponse(
 
 /// <summary>
 /// One agent of the latest snapshot with the pool it belongs to (F-036). Version drift is judged
-/// against the agent's own pool's baseline.
+/// against the agent's own pool's baseline. <c>Os</c> and <c>OsDescription</c> as in <see cref="AgentSummary"/> (F-098).
 /// </summary>
 public sealed record PooledAgentSummary(
     int PoolId,
@@ -98,7 +101,9 @@ public sealed record PooledAgentSummary(
     string? LastJobResult,
     DateTimeOffset? LastJobFinishedAt,
     DateTimeOffset? StatusChangedAt,
-    string? VersionDrift);
+    string? VersionDrift,
+    string Os,
+    string? OsDescription);
 
 /// <summary>GET /api/ops/agents: every agent, sorted by pool name and then agent name.</summary>
 public sealed record AllAgentsResponse(Guid ConnectionId, IReadOnlyList<CollectionFreshness> Freshness, IReadOnlyList<PooledAgentSummary> Agents);

@@ -47,4 +47,10 @@ public sealed class AgentSnapshot
 
     /// <summary>When the agent's status last changed (statusChangedOn): for an offline agent, since when.</summary>
     public DateTimeOffset? StatusChangedAt { get; set; }
+
+    /// <summary>The agent's osDescription as Azure DevOps reports it (F-098), at most 256 characters; null when absent.</summary>
+    public string? OsDescription { get; set; }
+
+    /// <summary>The agent's <c>Agent.OS</c> system capability (F-098), for example "Windows_NT"; null when absent.</summary>
+    public string? AgentOs { get; set; }
 }

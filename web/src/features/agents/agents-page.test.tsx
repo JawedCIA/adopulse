@@ -661,6 +661,67 @@ describe('agents page', () => {
   });
 });
 
+describe('agents by operating system (F-098)', () => {
+  function mixed() {
+    board([pool({ total: 4 }), pool({ poolId: 2, poolName: 'Windows', total: 2 })], {
+      1: [
+        agent({ id: 1, name: 'linux-01' }),
+        agent({ id: 2, name: 'mac-01', os: 'macos', osDescription: 'Darwin 23.6.0' }),
+        agent({ id: 3, name: 'odd-01', os: 'other', osDescription: 'FreeBSD 14.1-RELEASE' }),
+        agent({ id: 4, name: 'bare-01', os: 'other', osDescription: null }),
+      ],
+      2: [
+        agent({ id: 5, name: 'win-01', os: 'windows', osDescription: 'Microsoft Windows 10.0.20348' }),
+        agent({ id: 6, name: 'win-02', os: 'windows', osDescription: 'Microsoft Windows 10.0.17763' }),
+      ],
+    });
+  }
+
+  it('counts the agents of the pools in view by operating system', async () => {
+    mixed();
+    const { user } = renderApp('/agents');
+
+    const capacity = await screen.findByRole('region', { name: 'Capacity' });
+    expect(await within(capacity).findByText('Windows 2 · Linux 1 · macOS 1 · Other 2')).toBeInTheDocument();
+    await user.click(chip(/^Windows/));
+    expect(await within(capacity).findByText('Windows 2')).toBeInTheDocument();
+  });
+
+  it('shows the operating system of each agent, with its own description as the tooltip', async () => {
+    mixed();
+    renderApp('/agents');
+    await screen.findByText('mac-01');
+
+    const header = within(table()).getByRole('columnheader', { name: /OS/ });
+    const osColumn = within(table()).getAllByRole('columnheader').indexOf(header);
+    const cellOf = (name: string) => {
+      const row = within(table()).getByText(name).closest('tr');
+      const cell = row === null ? undefined : within(row).getAllByRole('cell')[osColumn];
+      if (cell === undefined) {
+        throw new Error(`No OS cell for ${name}`);
+      }
+      return cell;
+    };
+    expect(cellOf('mac-01')).toHaveTextContent('macOS');
+    expect(within(cellOf('mac-01')).getByText('macOS')).toHaveAttribute('title', 'Darwin 23.6.0');
+    expect(cellOf('win-01')).toHaveTextContent('Windows');
+    expect(cellOf('odd-01')).toHaveTextContent('Other');
+    expect(within(cellOf('odd-01')).getByText('Other')).toHaveAttribute('title', 'FreeBSD 14.1-RELEASE');
+    expect(within(cellOf('bare-01')).getByText('Other')).not.toHaveAttribute('title');
+  });
+
+  it('shows a description with markup as plain text', async () => {
+    board([pool({ total: 1 })], {
+      1: [agent({ id: 1, name: 'odd-01', os: 'other', osDescription: '<img src=x onerror=alert(1)>' })],
+    });
+    renderApp('/agents');
+    await screen.findByText('odd-01');
+
+    expect(within(table()).getByText('Other')).toHaveAttribute('title', '<img src=x onerror=alert(1)>');
+    expect(document.querySelector('img[src="x"]')).toBeNull();
+  });
+});
+
 /** The page's freshness line (F-034), once the data has loaded. */
 async function waitForNote(): Promise<HTMLElement> {
   const main = screen.getByRole('main');

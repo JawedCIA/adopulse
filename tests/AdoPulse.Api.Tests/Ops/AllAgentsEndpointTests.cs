@@ -93,6 +93,33 @@ public sealed class AllAgentsEndpointTests : IDisposable
     }
 
     [Fact]
+    public async Task Each_agent_comes_with_its_os_family_and_description()
+    {
+        var profile = await ProfileAsync();
+        AgentSnapshot With(AgentSnapshot agent, string? agentOs, string? description)
+        {
+            agent.AgentOs = agentOs;
+            agent.OsDescription = description;
+            return agent;
+        }
+        await SnapshotsAsync(
+            With(Agent(profile, _latest, 1), "Windows_NT", "Microsoft Windows 10.0.20348"),
+            With(Agent(profile, _latest, 2), "Linux", "Linux 6.8.0-1017-azure"),
+            With(Agent(profile, _latest, 3), null, "Darwin 23.6.0"),
+            With(Agent(profile, _latest, 4), null, null));
+
+        var agents = (await GetAsync($"/api/ops/agents?connectionId={profile}")).GetProperty("agents").EnumerateArray().ToList();
+
+        Assert.Equal(["windows", "linux", "macos", "other"], agents.Select(agent => agent.GetProperty("os").GetString()));
+        Assert.Equal(
+            ["Microsoft Windows 10.0.20348", "Linux 6.8.0-1017-azure", "Darwin 23.6.0", null],
+            agents.Select(agent => agent.GetProperty("osDescription").GetString()));
+        var poolAgents = (await GetAsync($"/api/ops/pools/1/agents?connectionId={profile}")).GetProperty("agents").EnumerateArray().ToList();
+        Assert.Equal(["windows", "linux", "macos", "other"], poolAgents.Select(agent => agent.GetProperty("os").GetString()));
+        Assert.Equal("Darwin 23.6.0", poolAgents[2].GetProperty("osDescription").GetString());
+    }
+
+    [Fact]
     public async Task Version_drift_is_judged_within_each_agents_own_pool()
     {
         var profile = await ProfileAsync();

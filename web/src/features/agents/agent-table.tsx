@@ -19,6 +19,7 @@ import { useTableSorting, type TableSort } from '@/lib/table-sort';
 import { cn } from '@/lib/utils';
 
 import { durationSince, humanize } from './format';
+import { osName } from './os';
 
 const column = createColumnHelper<PooledAgent>();
 
@@ -26,7 +27,7 @@ const column = createColumnHelper<PooledAgent>();
 export const PAGE_SIZE = 25;
 
 /** The columns the table sorts by (F-080), and its own order: by name. */
-const SORT_COLUMNS = ['name', 'status', 'version', 'currentJob', 'lastJob', 'offlineFor'];
+const SORT_COLUMNS = ['name', 'status', 'os', 'version', 'currentJob', 'lastJob', 'offlineFor'];
 const SORT_COLUMNS_WITH_POOL = [...SORT_COLUMNS, 'pool'];
 const BY_NAME: TableSort = { column: 'name', direction: 'asc' };
 
@@ -68,6 +69,12 @@ function columnsFor(baselines: Record<string, string | null>, showPool: boolean)
           </span>
         );
       },
+    }),
+    column.accessor((agent) => osName(agent.os), {
+      id: 'os',
+      header: 'OS',
+      // The agent's own description in the tooltip, as plain text (F-098).
+      cell: (cell) => <span title={cell.row.original.osDescription ?? undefined}>{cell.getValue()}</span>,
     }),
     column.accessor('version', {
       header: 'Version',
