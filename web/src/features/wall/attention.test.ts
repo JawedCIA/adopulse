@@ -3,7 +3,15 @@ import { describe, expect, it } from 'vitest';
 import type { AlertItem } from '@/features/alerts/api';
 import type { OverviewCheck } from '@/features/overview/api';
 
-import { alertReason, bannerAt, emptyAttention, nextAttention, problemsOf, type Problem } from './attention';
+import {
+  alertReason,
+  bannerAt,
+  emptyAttention,
+  figureAlerts,
+  nextAttention,
+  problemsOf,
+  type Problem,
+} from './attention';
 
 // F-086 criterion 6: what the attention banner shows, how it rotates, and "Resolved" for 60 s.
 
@@ -33,7 +41,7 @@ const queue: Problem = {
   key: 'check:waitP95',
   label: 'Queue wait',
   reason: '12 min, over 5 min',
-  panel: 'queue',
+  panel: 'wait',
 };
 const idle: Problem = {
   key: 'check:idleAgents',
@@ -57,8 +65,52 @@ describe('problems', () => {
     expect(problems).toEqual([
       queue,
       { key: 'check:failedRuns', label: 'failedRuns', reason: '4 failed', panel: 'failures' },
-      { key: 'alert:7', label: 'Pool 7', reason: '3 agents offline', panel: null },
+      { key: 'alert:7', label: 'Pool 7', reason: '3 agents offline', panel: 'agents' },
     ]);
+  });
+
+  it.each([
+    ['waitP95', 'wait'],
+    ['idleAgents', 'agents'],
+    ['agentsOffline', 'agents'],
+    ['failedRuns', 'failures'],
+    ['collector', null],
+    ['platform', null],
+    ['productionDeploymentFailed', null],
+  ])('marks the panel an open %s alert is about: %s', (condition, panel) => {
+    const [problem] = problemsOf([], [{ ...alert(1), condition }]);
+
+    expect(problem?.panel).toBe(panel);
+  });
+});
+
+describe('which key figure a problem marks', () => {
+  const problem = (panel: Problem['panel']): Problem => ({
+    key: String(panel),
+    label: '',
+    reason: '',
+    panel,
+  });
+
+  it('marks only the p95 wait for a long wait while no jobs are queued', () => {
+    expect(figureAlerts([problem('wait')], 0)).toEqual({ queued: false, wait: true, failures: false });
+  });
+
+  it('marks jobs queued as well while jobs are waiting', () => {
+    expect(figureAlerts([problem('wait')], 4)).toEqual({ queued: true, wait: true, failures: false });
+  });
+
+  it('marks jobs queued, not the wait, when a pool has no idle agent and jobs are waiting', () => {
+    expect(figureAlerts([problem('agents')], 2)).toEqual({ queued: true, wait: false, failures: false });
+    expect(figureAlerts([problem('agents')], 0)).toEqual({ queued: false, wait: false, failures: false });
+  });
+
+  it('marks only failed runs for failures', () => {
+    expect(figureAlerts([problem('failures')], 5)).toEqual({ queued: false, wait: false, failures: true });
+  });
+
+  it('marks nothing for problems with no figure', () => {
+    expect(figureAlerts([problem(null)], 5)).toEqual({ queued: false, wait: false, failures: false });
   });
 });
 

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { serverStatus, type ServerInputs } from './server-status';
+import type { CollectorJobStatus } from '@/features/collector/api';
+
+import { serverStatus, staleJobs, type ServerInputs } from './server-status';
 
 // F-086: the Azure DevOps server band: healthy, degraded, down, or unknown, never green on old data.
 
@@ -88,5 +90,78 @@ describe('server status', () => {
       detail: 'Waiting for the first check of the server',
     });
     expect(serverStatus(inputs({ platform: undefined })).label).toBe('Not checked yet');
+  });
+});
+
+describe('why the data is stale (F-096)', () => {
+  const connection = '00000000-0000-4000-8000-000000000001';
+  const status = (
+    job: string,
+    collection: string | null,
+    state: CollectorJobStatus['state'],
+    profileId = connection,
+  ) =>
+    ({
+      profileId,
+      profileName: 'Server',
+      collection,
+      job,
+      intervalSeconds: 60,
+      lastStartedAt: null,
+      lastFinishedAt: null,
+      lastSuccessAt: null,
+      lastOutcome: null,
+      lastError: null,
+      itemCount: null,
+      lagSeconds: null,
+      state,
+      overlapSkips: 0,
+    }) satisfies CollectorJobStatus;
+
+  it('names the late or failing jobs the wall follows, failing first, for this connection only', () => {
+    expect(
+      staleJobs(
+        [
+          status('builds', 'Archive', 'late'),
+          status('agents', null, 'failing'),
+          status('queue', null, 'ok'),
+          status('workItems', 'Archive', 'failing'),
+          status('builds', 'Other', 'late', '00000000-0000-4000-8000-000000000002'),
+        ],
+        connection,
+      ),
+    ).toEqual(['Agents: failing', 'Pipeline runs in Archive: late']);
+  });
+
+  it('names the first job and counts the rest on the band', () => {
+    const late = inputs({
+      freshness: [{ collection: 'Archive', asOf: ago(600), collectorState: 'late' }],
+      behind: ['Pipeline runs in Archive: late', 'Queue: late'],
+    });
+
+    expect(serverStatus(late)).toEqual({
+      tone: 'unknown',
+      label: 'Data is stale',
+      detail: 'Pipeline runs in Archive: late (and 1 more). Last heard from the server 20 s ago',
+    });
+  });
+
+  it('names a failing job on its own', () => {
+    const failing = inputs({
+      freshness: [{ collection: 'Archive', asOf: ago(60), collectorState: 'failing' }],
+      behind: ['Agents: failing'],
+    });
+
+    expect(serverStatus(failing).detail).toBe('Agents: failing. Last heard from the server 20 s ago');
+  });
+
+  it('still says the data is stale when the job is not known yet', () => {
+    const late = inputs({ freshness: [{ collection: 'Archive', asOf: ago(600), collectorState: 'late' }] });
+
+    expect(serverStatus(late)).toEqual({
+      tone: 'unknown',
+      label: 'Data is stale',
+      detail: 'Last heard from the server 20 s ago',
+    });
   });
 });

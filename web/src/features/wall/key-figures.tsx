@@ -6,6 +6,7 @@ import { formatWait } from '@/features/queue/format';
 import { formatRate } from '@/features/trends/api';
 import { cn } from '@/lib/utils';
 
+import type { FigureAlerts } from './attention';
 import { wallType } from './wall-layout';
 
 /**
@@ -15,11 +16,11 @@ import { wallType } from './wall-layout';
 export function KeyFigures({
   overview,
   points,
-  alerted = { queue: false, failures: false },
+  alerted = { queued: false, wait: false, failures: false },
 }: {
   overview: OverviewResponse;
   points: TimelinePoint[];
-  alerted?: { queue: boolean; failures: boolean };
+  alerted?: FigureAlerts;
 }) {
   const rate = overview.results.successRate24h;
   const successPerMinute = points.map((point) => {
@@ -44,14 +45,14 @@ export function KeyFigures({
         value={String(overview.queue.queued)}
         spark={points.map((point) => point.queued)}
         tone={overview.queue.queued > 0 ? 'warning' : 'neutral'}
-        alert={alerted.queue}
+        alert={alerted.queued}
       />
       <Figure
         label="p95 wait, last hour"
         value={overview.queue.p95WaitSeconds === null ? '–' : formatWait(overview.queue.p95WaitSeconds)}
         spark={points.map((point) => point.p95WaitSeconds)}
         tone={(overview.queue.p95WaitSeconds ?? 0) > 300 ? 'problem' : 'neutral'}
-        alert={alerted.queue}
+        alert={alerted.wait}
       />
       <Figure
         label="Failed runs, last hour"

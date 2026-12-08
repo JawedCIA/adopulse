@@ -1,10 +1,11 @@
 import { CircleDashed, CircleHelp, Clock, LoaderCircle, OctagonX, Radio } from 'lucide-react';
 import { useId, useState, type ComponentType } from 'react';
 
-import { durationSince, humanize } from '@/features/agents/format';
+import { durationSince } from '@/features/agents/format';
 import {
   collectionLabel,
   compareCollections,
+  jobName,
   useCollectorStatus,
   type CollectorJobStatus,
 } from '@/features/collector/api';
@@ -108,22 +109,6 @@ const liveWords: Record<LiveState, string> = {
   live: 'connected',
   reconnecting: 'reconnecting',
   polling: 'not connected; pages refresh on their own timers',
-};
-
-const jobNames: Record<string, string> = {
-  agents: 'Agents',
-  queue: 'Queue',
-  builds: 'Pipeline runs',
-  tests: 'Tests',
-  pullRequests: 'Pull requests',
-  workItems: 'Work items',
-  attachments: 'Attachments',
-  usage: 'Usage',
-  platform: 'Platform health',
-  environments: 'Environments',
-  inventory: 'Inventory',
-  taskUsage: 'Task usage',
-  activeDeployments: 'Deployments in progress',
 };
 
 const jobStateWords: Record<CollectorJobStatus['state'], string> = {
@@ -240,10 +225,6 @@ export function LiveStatusView({
       ) : null}
     </div>
   );
-}
-
-function jobName(job: string): string {
-  return jobNames[job] ?? humanize(job);
 }
 
 function rowTone(state: CollectorJobStatus['state']): string {

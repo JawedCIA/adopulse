@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 
 import { applyTheme, DARK_SCHEME_QUERY, resolveTheme } from '@/app/theme';
 import { durationSince } from '@/features/agents/format';
+import { useCollectorStatus } from '@/features/collector/api';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { useLiveUpdates, type LiveState } from '@/features/live/live-updates';
 import { useAlerts } from '@/features/alerts/api';
@@ -16,10 +17,10 @@ import { usePlatformHealth, type PlatformHealth } from '@/features/platform/api'
 import { readThemePreference } from '@/lib/preferences';
 import { cn } from '@/lib/utils';
 
+import { AgentPools } from './agent-pools';
 import { useWallToday } from './api';
-import { problemsOf } from './attention';
+import { figureAlerts, problemsOf } from './attention';
 import { AttentionBanner } from './attention-banner';
-import { Constellation } from './constellation';
 import { DeploymentsCard } from './deployments-card';
 import { useDrift } from './drift';
 import { KeyFigures } from './key-figures';
@@ -28,7 +29,7 @@ import { PlatformStrip } from './platform-strip';
 import { playlist, rotationOf, sceneNames, useRotation, type SceneId } from './rotation';
 import { DeploymentsScene, lastDeployments, PipelinesScene } from './scenes';
 import { ServerBand } from './server-band';
-import { serverStatus } from './server-status';
+import { serverStatus, staleJobs } from './server-status';
 import { isSignedOut, SignedOut, useRetryWhileSignedOut } from './signed-out';
 import { Ticker, tickerItems } from './ticker';
 import { WallFlow } from './wall-flow';
@@ -40,6 +41,8 @@ import { headline, orientationOf, wallType, type Headline } from './wall-layout'
  */
 export function WallPage() {
   const { connections, current } = useSelectedConnection();
+  // Which job makes the data stale, for the server band (F-096); without it the band still says the data is stale.
+  const collector = useCollectorStatus(current !== undefined);
   const live = useLiveUpdates(current?.id);
   const overview = useOverview(current?.id);
   const timeline = useTimeline(current?.id);
@@ -187,6 +190,7 @@ export function WallPage() {
           <WallServer
             platform={platform.data}
             freshness={shown.freshness}
+            behind={staleJobs(collector.data ?? [], shown.connectionId)}
             collections={inventory.data?.collections ?? configured}
             collectionsAnswering={inventory.data?.collectionsAnswering ?? 0}
           />
@@ -215,14 +219,14 @@ export function WallPage() {
                   className="absolute top-[1vh] right-[1vh] size-[3vh] text-failure"
                 />
               )}
-              <Constellation agents={agents.data?.agents ?? []} viewportHeight={height} />
+              <AgentPools agents={agents.data?.agents ?? []} viewportHeight={height} />
             </div>
             <div className="flex min-h-0 flex-col gap-[1.5vh] overflow-hidden *:shrink-0 *:last:min-h-0 *:last:shrink">
               <PlatformStrip today={today.data} />
               <KeyFigures
                 overview={shown}
                 points={timeline.data?.points ?? []}
-                alerted={{ queue: affected.has('queue'), failures: affected.has('failures') }}
+                alerted={figureAlerts(problems, shown.queue.queued)}
               />
               <WallFlow overview={shown} />
               <DeploymentsCard
@@ -247,11 +251,7 @@ export function WallPage() {
       >
         {id === 'agents' && (
           <div className="h-full rounded-2xl border border-glass-border bg-glass p-[2vh]">
-            <Constellation
-              agents={agents.data?.agents ?? []}
-              viewportHeight={height}
-              chipSizes={sceneChipSizes}
-            />
+            <AgentPools agents={agents.data?.agents ?? []} viewportHeight={height} scale={sceneScale} />
           </div>
         )}
         {id === 'pipelines' && (
@@ -271,7 +271,8 @@ export function WallPage() {
 }
 
 /** The agent fleet scene tries bigger chips first, and smaller ones before it gives up names for tiles. */
-const sceneChipSizes = ['1.6vh', '1.4vh', '1.2vh', '1.1vh', '1vh', '0.9vh'];
+/** The agents scene has the whole screen, so its rows are larger than the main screen's. */
+const sceneScale = 1.5;
 
 const allEnvironments = { collection: '', project: '', environment: '', kind: 'all', tier: '' } as const;
 
@@ -341,11 +342,13 @@ function RotationControls({
 function WallServer({
   platform,
   freshness,
+  behind,
   collections,
   collectionsAnswering,
 }: {
   platform: PlatformHealth | undefined;
   freshness: OverviewResponse['freshness'];
+  behind: string[];
   collections: number;
   collectionsAnswering: number;
 }) {
@@ -363,6 +366,7 @@ function WallServer({
     collections,
     collectionsAnswering,
     freshness,
+    behind,
     now,
   });
   return (

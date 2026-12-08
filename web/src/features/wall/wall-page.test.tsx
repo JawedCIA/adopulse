@@ -226,18 +226,18 @@ describe('wall page', () => {
     expect(screen.getByText(/Data as of \d+ s ago/)).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).toBeNull();
     expect(
-      await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.'),
+      await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled. Offline: linux-3.'),
     ).toBeInTheDocument();
     expect(screen.getByText('Windows: 2 agents, 0 busy, 1 idle, 0 offline, 1 disabled.')).toBeInTheDocument();
-    const tiles = document.querySelectorAll('[data-state]');
-    expect([...tiles].map((tile) => tile.getAttribute('data-state'))).toEqual([
+    const segments = document.querySelectorAll('[data-testid="pool-bar"] [data-state]');
+    expect([...segments].map((segment) => segment.getAttribute('data-state'))).toEqual([
       'busy',
       'idle',
       'offline',
       'idle',
       'disabled',
     ]);
-    expect(document.querySelector('[data-state="busy"] span')).toHaveClass('motion-safe:animate-pulse');
+    expect(document.querySelector('[data-state="busy"]')).toHaveClass('motion-safe:animate-pulse');
     expect(
       within(screen.getByRole('group', { name: 'Success rate, 24 h' })).getByText('96%'),
     ).toBeInTheDocument();
@@ -299,35 +299,82 @@ describe('wall page', () => {
     expect(within(band).queryByText('Healthy')).toBeNull();
   });
 
-  it('names every agent as a chip when they fit, offline ones in red', async () => {
-    serve();
-    renderApp('/wall');
-
-    await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.');
-    expect(document.querySelector('[data-mode]')).toHaveAttribute('data-mode', 'chips');
-    const offline = document.querySelector('[data-state="offline"]');
-    expect(offline).toHaveTextContent('linux-3');
-    expect(offline).toHaveClass('text-failure');
-    expect(screen.getAllByTestId('pool-bar')).toHaveLength(2);
-  });
-
-  it('falls back to tiles for many agents and names the offline and disabled ones below', async () => {
-    const many = Array.from({ length: 1500 }, (_, i) =>
-      pooled(i + 10, i % 2 === 0 ? 'Linux' : 'Windows', {
-        name: `build-agent-${String(i).padStart(4, '0')}`,
-        ...(i === 0 ? { status: 'offline', statusChangedAt: minutesAgo(130) } : {}),
-        ...(i === 1 ? { enabled: false } : {}),
+  it('names the late job on the server band when the data is stale', async () => {
+    serve(
+      overview({
+        freshness: [{ collection: 'DefaultCollection', asOf: minutesAgo(12), collectorState: 'late' }],
       }),
     );
+    server.use(
+      http.get('*/api/collector/status', () =>
+        HttpResponse.json([
+          {
+            profileId: connectionId,
+            profileName: 'Server',
+            collection: 'DefaultCollection',
+            job: 'builds',
+            intervalSeconds: 60,
+            lastStartedAt: minutesAgo(12),
+            lastFinishedAt: minutesAgo(12),
+            lastSuccessAt: minutesAgo(12),
+            lastOutcome: 'succeeded',
+            lastError: null,
+            itemCount: 4,
+            lagSeconds: 660,
+            state: 'late',
+            overlapSkips: 0,
+          },
+        ]),
+      ),
+    );
+    renderApp('/wall');
+
+    const band = await screen.findByRole('region', { name: 'Azure DevOps server' });
+    expect(await within(band).findByText(/^Pipeline runs in DefaultCollection: late\./)).toBeInTheDocument();
+    expect(within(band).getByText('Data is stale')).toBeInTheDocument();
+  });
+
+  it('shows one row per pool, the pools with offline agents first, naming those agents in red', async () => {
+    serve(overview(), {
+      pooledAgents: [
+        pooled(1, 'Alpha', { busy: true }),
+        pooled(2, 'Alpha'),
+        pooled(3, 'Zulu', { status: 'offline', name: 'zulu-build-7' }),
+        pooled(4, 'Zulu'),
+        pooled(5, 'Mike', { busy: true }),
+      ],
+    });
+    renderApp('/wall');
+
+    await screen.findByText('Zulu: 2 agents, 0 busy, 1 idle, 1 offline, 0 disabled. Offline: zulu-build-7.');
+    const pools = [...document.querySelectorAll('[data-pool]')].map((row) => row.getAttribute('data-pool'));
+    expect(pools).toEqual(['Zulu', 'Mike', 'Alpha']);
+    expect(screen.getAllByTestId('pool-bar')).toHaveLength(3);
+    const names = screen.getByTestId('offline-names');
+    expect(names).toHaveTextContent('Offline: zulu-build-7');
+    expect(names).toHaveClass('text-failure');
+    expect(document.querySelector('[data-columns]')).toHaveAttribute('data-columns', '1');
+  });
+
+  it('puts many pools in two columns and counts those that do not fit, so the totals still add up', async () => {
+    const many = Array.from({ length: 80 }, (_, p) =>
+      Array.from({ length: 3 }, (_, a) =>
+        pooled(p * 10 + a, `pool-${String(p).padStart(2, '0')}`, { busy: a === 0 }),
+      ),
+    ).flat();
     serve(overview(), { pooledAgents: many });
     renderApp('/wall');
 
-    await screen.findByText(/Linux: 750 agents/);
-    expect(document.querySelector('[data-mode]')).toHaveAttribute('data-mode', 'tiles');
-    expect(screen.getByRole('heading', { name: 'Offline or disabled: 2' })).toBeInTheDocument();
-    expect(screen.getByText('build-agent-0000')).toBeInTheDocument();
-    expect(screen.getByText('offline 2 h · Linux')).toBeInTheDocument();
-    expect(screen.getByText('build-agent-0001')).toBeInTheDocument();
+    await screen.findByText(/^pool-00: 3 agents/);
+    expect(document.querySelector('[data-columns]')).toHaveAttribute('data-columns', '2');
+    const drawn = document.querySelectorAll('[data-pool]').length;
+    expect(drawn).toBeGreaterThan(10);
+    expect(drawn).toBeLessThan(80);
+    expect(
+      screen.getByText(
+        `and ${String(80 - drawn)} more pools, ${String((80 - drawn) * 3)} agents, on the Agents page`,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('shows the platform inventory on one ribbon, with a dash for a figure not collected yet', async () => {
@@ -346,7 +393,7 @@ describe('wall page', () => {
       'Repositories',
       'Work items',
       'Test cases',
-      'Pipeline runs, 30 d',
+      'Runs, 30 d',
       'PRs merged, 30 d',
       'Test runs, 30 d',
       'Active users, 30 d',
@@ -572,6 +619,28 @@ describe('wall page', () => {
     expect(screen.getByRole('group', { name: 'Failed runs, last hour' })).not.toHaveAttribute('data-alert');
   });
 
+  it('marks only the p95 wait for a long wait while no jobs are queued', async () => {
+    serve(
+      overview({
+        queue: { status: 'ready', asOf: minutesAgo(0), queued: 0, p95WaitSeconds: 720 },
+        checks: [
+          {
+            id: 'waitP95',
+            label: 'Queue wait',
+            status: 'warning',
+            value: '12 min',
+            reason: '12 min, over 5 min',
+          },
+        ],
+      }),
+    );
+    renderApp('/wall');
+
+    await screen.findByRole('region', { name: 'Attention' });
+    expect(screen.getByRole('group', { name: 'p95 wait, last hour' })).toHaveAttribute('data-alert', 'true');
+    expect(screen.getByRole('group', { name: 'Jobs queued' })).not.toHaveAttribute('data-alert');
+  });
+
   it('puts an open alert on the banner with its title', async () => {
     serve();
     server.use(
@@ -744,7 +813,7 @@ describe('wall page', () => {
       writeThemePreference(theme);
       serve();
       renderApp('/wall');
-      await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.');
+      await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled. Offline: linux-3.');
 
       const results = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
       expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
@@ -875,7 +944,7 @@ function waitSeconds(seconds: number) {
 
 /** Waits for the agents and the scenes' data, so the first change of scene knows which scenes have something. */
 async function dataLoaded() {
-  await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.');
+  await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled. Offline: linux-3.');
   await new Promise((resolve) => {
     setTimeout(resolve, 50);
   });
@@ -917,9 +986,9 @@ describe('wall rotation', () => {
     waitSeconds(15);
     expect(shownScene()).toBe('agents');
     expect(
-      await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.'),
+      await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled. Offline: linux-3.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Offline or disabled: 2')).toBeInTheDocument();
+    expect(screen.getByTestId('offline-names')).toHaveTextContent('Offline: linux-3');
     expect(screen.queryByRole('region', { name: 'Azure DevOps server' })).toBeNull();
 
     waitSeconds(15);
@@ -948,22 +1017,20 @@ describe('wall rotation', () => {
     expect(shownScene()).toBe('main');
   });
 
-  it('names the agents on the fleet scene in bigger chips than the main screen has room for', async () => {
+  it('draws the pools larger on the fleet scene than the main screen has room for', async () => {
     serve();
     serveScenes();
     renderApp('/wall?rotate=15&scenes=agents');
-    await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled.');
-    const chipSize = () =>
-      parseFloat(document.querySelector<HTMLElement>('[data-mode="chips"] ul')?.style.fontSize ?? '0');
-    const main = chipSize();
+    await screen.findByText('Linux: 3 agents, 1 busy, 1 idle, 1 offline, 0 disabled. Offline: linux-3.');
+    const rowSize = () =>
+      parseFloat(document.querySelector<HTMLElement>('[data-pool="Linux"]')?.style.fontSize ?? '0');
+    const main = rowSize();
     expect(main).toBeGreaterThan(0);
 
     waitSeconds(15);
     expect(shownScene()).toBe('agents');
-    expect(chipSize()).toBeGreaterThan(main);
-    expect(document.querySelector('[data-mode="chips"] li[data-state="offline"]')).toHaveTextContent(
-      'linux-3',
-    );
+    expect(rowSize()).toBeGreaterThan(main);
+    expect(screen.getByTestId('offline-names')).toHaveTextContent('Offline: linux-3');
   });
 
   it('skips scenes with nothing to show', async () => {

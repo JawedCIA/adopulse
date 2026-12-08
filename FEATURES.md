@@ -2808,14 +2808,9 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: web/src/features/wall/wall-page.test.tsx::is dark by default, light when the user chose light, and gives the app its theme back on leaving
   - test: web/src/features/wall/wall-page.test.tsx::follows a light choice
   - test: web/src/features/wall/wall-page.test.tsx::opens from the Overview and leaves with the corner button
-  - test: web/src/features/wall/wall-layout.test.ts::fits %i agents on a 1280x720 area
-  - test: web/src/features/wall/wall-layout.test.ts::gives fewer agents bigger tiles, up to a limit
-  - test: web/src/features/wall/wall-layout.test.ts::still gives a tile size for an area too small for every agent
-  - test: web/src/features/wall/wall-layout.test.ts::names every agent as a chip when they fit: 200 agents in 3 pools on a 1920x1080 wall
-  - test: web/src/features/wall/wall-layout.test.ts::falls back to tiles when they do not: 2,000 agents, or 200 on a small area
-  - test: web/src/features/wall/wall-layout.test.ts::caps a long name, so a 120-character name counts as 20 characters
-  - test: web/src/features/wall/wall-page.test.tsx::names every agent as a chip when they fit, offline ones in red
-  - test: web/src/features/wall/wall-page.test.tsx::falls back to tiles for many agents and names the offline and disabled ones below
+  - test: web/src/features/wall/pool-rows.test.ts::$pools pools at $name (offline agents: $offline): drawn plus the note always add up
+  - test: web/src/features/wall/wall-page.test.tsx::shows one row per pool, the pools with offline agents first, naming those agents in red
+  - test: web/src/features/wall/wall-page.test.tsx::puts many pools in two columns and counts those that do not fit, so the totals still add up
   - test: web/src/features/wall/server-status.test.ts::is healthy when the server answers, every collection answers, and the data is current
   - test: web/src/features/wall/server-status.test.ts::is down with the reason when the server does not answer
   - test: web/src/features/wall/server-status.test.ts::is degraded when the server is slow or failing some requests, with the reason
@@ -2867,7 +2862,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: web/src/features/wall/wall-page.test.tsx::has no serious accessibility violations in the %s theme
   - review: the user reviewed the wall in the preview (mock, large scenario, 1920×1080) on 2026-12-04 and 2026-12-05 and accepted it ("its look okaye, and we can close the wall feature")
   - gate: ./verify.sh (full mode) VERIFIED on 2026-12-05
-- Notes: Proposed and approved 2026-12-04 by the user ("viewers should get hooked to that screen"). Decided with the user: normal Viewer sign-in (a display link with a key would be a new sign-in method and needs its own security design); screens mostly 1080p TVs, desktop monitors, and portrait screens; attention-grabbing alerts; one main screen with optional rotation (F-087). The user added collections, team projects, active users, and deployments in progress or queued; Azure DevOps has no API for who is signed in now, so users are counted from activity, and deployments in progress come with F-088. No new dependencies (ECharts and CSS animation). Order: after F-085 and F-088. Criteria revised and approved 2026-12-04 against the existing endpoints: production deployments are counted over 7 days on the Overview, so "today" needs the new endpoint; active users are stored per clock hour, so "the last hour" is this hour and the previous one; the Overview timeline has no production deployments, so that figure has no sparkline; layout is tested by the layout choice and sizing rules, the real fit by the user; deployments in progress come from F-088; and the wall never signs itself out (display accounts for LocalAccounts mode are F-089).
+- Notes: Proposed and approved 2026-12-04 by the user ("viewers should get hooked to that screen"). Decided with the user: normal Viewer sign-in (a display link with a key would be a new sign-in method and needs its own security design); screens mostly 1080p TVs, desktop monitors, and portrait screens; attention-grabbing alerts; one main screen with optional rotation (F-087). The user added collections, team projects, active users, and deployments in progress or queued; Azure DevOps has no API for who is signed in now, so users are counted from activity, and deployments in progress come with F-088. No new dependencies (ECharts and CSS animation). Order: after F-085 and F-088. Criteria revised and approved 2026-12-04 against the existing endpoints: production deployments are counted over 7 days on the Overview, so "today" needs the new endpoint; active users are stored per clock hour, so "the last hour" is this hour and the previous one; the Overview timeline has no production deployments, so that figure has no sparkline; layout is tested by the layout choice and sizing rules, the real fit by the user; deployments in progress come from F-088; and the wall never signs itself out (display accounts for LocalAccounts mode are F-089). On 2026-12-08 F-096 replaced the agent panel's per-agent chips and tiles (criterion 2) with one row per pool, as agreed with the user after the wall ran on a real server (163 agents, about 20 pools); the chip and tile tests went with that code, and the evidence for the agent panel now points to the row tests.
 
 ## F-087: Wall mode: focus scenes in rotation
 - Status: done
@@ -2893,7 +2888,7 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - test: web/src/features/wall/rotation.test.ts::shows the main screen when the current scene empties out
   - test: web/src/features/wall/wall-page.test.tsx::stays on the main screen without a valid rotate: %s
   - test: web/src/features/wall/wall-page.test.tsx::goes from the main screen to the agent fleet, pipelines, and deployments, and back, with a progress line
-  - test: web/src/features/wall/wall-page.test.tsx::names the agents on the fleet scene in bigger chips than the main screen has room for
+  - test: web/src/features/wall/wall-page.test.tsx::draws the pools larger on the fleet scene than the main screen has room for
   - test: web/src/features/wall/wall-page.test.tsx::skips scenes with nothing to show
   - test: web/src/features/wall/wall-page.test.tsx::shows only the scenes the address names, ignoring unknown ones
   - test: web/src/features/wall/wall-page.test.tsx::pauses and resumes with the corner button and the space bar, and says so
@@ -3104,26 +3099,79 @@ After that: F-003 (local environment), the remaining mock features (F-013 to F-0
   - manual: Collector EnvironmentsJobTests.Reads_the_mocks_environments_and_deployments failed in two full gates on 2026-12-08 and once on 2026-12-05 (before F-095); it passed alone 3 of 3 and in two full solution runs. Its cause is not known yet and needs its own feature
 - Notes: Proposed and approved 2026-12-07 after the user's upgrade to v0.2.0 on a real server: the site folder was emptied before copying (the database had to be restored from a backup), and `migrate` then waited silently on a migration lock left by an earlier stopped run, with zero CPU and no output for over 20 minutes. Ships in a new package (v0.2.1). No new dependencies.
 
-## F-096: The wall on real data: every pool, readable figures, alerts on the right tile
-- Status: planned
+## F-096: The wall on real data: pool rows, readable figures, alerts on the right tile
+- Status: done
 - Phase: 6
 - Depends on: F-086, F-087
 - Acceptance:
-  - [ ] The Agents panel never hides a pool without saying so: when pools with their agent tiles do not fit, each pool becomes one compact line (name, busy · idle · offline · disabled counts, and its capacity bar); if even those lines do not fit, the last line says "and N more pools, M agents, on the Agents page". The agents in the drawn pools plus those in the note always add up to the agent total. Tested with the layout function for 1, 5, 20, and 40 pools at 1920×1080 and 1280×720, with and without a long offline list
-  - [ ] The inventory ribbon never runs figures together or cuts labels off: numbers of 100,000 and over are shown short ("392 k") with the full number in the accessible name, labels are short enough to fit ("Runs, 30 d", "PRs merged, 30 d", "Active users, 30 d", "Deployments, 30 d"), and every item keeps a gap from its neighbour. Unit tests for the number format and the labels; a render test with real-size numbers
-  - [ ] An open alert marks only the figure it is about: a long-queue-wait alert marks "p95 wait, last hour", not "Jobs queued"; "Jobs queued" is marked only when jobs are waiting. Tests for each alert kind
-  - [ ] The wall says why its data is stale: the band names the late or failing job ("builds in Archive is late") instead of only "Data is stale"; tested with late and failing jobs
+  - [x] The Agents panel shows one row per pool, on every install and in the agents scene (no per-agent tiles): the pool name, a bar split into busy, idle, offline, and disabled, and those counts. Pools are ordered most pressured first (most offline agents, then the highest share busy, then by name), and the offline agents are named under their pool. Past 10 pools the rows go into two columns. When rows still do not fit, the last line says "and N more pools, M agents, on the Agents page"; the agents in the drawn rows plus those in the note always add up to the agent total. Tested with the layout function for 1, 5, 20, 25, and 40 pools at 1920×1080 and 1280×720, with and without many offline agents, and render tests for the order and the offline names
+  - [x] The inventory ribbon never runs figures together or cuts labels off: numbers of 100,000 and over are shown short ("392 k") with the full number in the accessible name, labels are short enough to fit ("Runs, 30 d", "PRs merged, 30 d", "Active users, 30 d", "Deployments, 30 d"), and every item keeps a gap from its neighbour. Unit tests for the number format and the labels; a render test with real-size numbers
+  - [x] An open alert marks only the figure it is about: a long-queue-wait alert marks "p95 wait, last hour", not "Jobs queued"; "Jobs queued" is marked only when jobs are waiting. Tests for each alert kind
+  - [x] The wall says why its data is stale: the band names the late or failing job ("builds in Archive is late") instead of only "Data is stale"; tested with late and failing jobs
 - Evidence:
-- Notes: Found 2026-12-07 on the user's real server after the v0.2.0 upgrade (photo of the wall at 1920×1080, names redacted): 163 agents but four pools drawn, figures running together in the ribbon, the queue alert marking "Jobs queued 0", and "Data is stale" shortly after the migration. The Agents panel has a fixed height and cut off the pools that did not fit; the queue-wait alert was mapped to both queue figures. Approved as planned by the user the same day.
+  - test: web/src/features/wall/pool-rows.test.ts::puts the pools with offline agents first, then the busiest share, then by name
+  - test: web/src/features/wall/pool-rows.test.ts::names the offline agents of each pool, but not the disabled ones
+  - test: web/src/features/wall/pool-rows.test.ts::goes into two columns past 10 pools
+  - test: web/src/features/wall/pool-rows.test.ts::$pools pools at $name (offline agents: $offline): drawn plus the note always add up
+  - test: web/src/features/wall/pool-rows.test.ts::shares the rows evenly between the two columns past 10 pools
+  - test: web/src/features/wall/pool-rows.test.ts::shows only the note when not even one pool fits
+  - test: web/src/features/wall/pool-rows.test.ts::says how many pools and agents are not drawn
+  - test: web/src/features/wall/pool-rows.test.ts::lists every name when they fit
+  - test: web/src/features/wall/pool-rows.test.ts::lists as many as fit, then how many more
+  - test: web/src/features/wall/pool-rows.test.ts::keeps the first name and the count when even one name is too long
+  - test: web/src/features/wall/pool-rows.test.ts::gives a few pools the largest rows
+  - test: web/src/features/wall/pool-rows.test.ts::gives more pools smaller rows, down to the smallest size
+  - test: web/src/features/wall/pool-rows.test.ts::never hides a pool by growing: %i pools
+  - test: web/src/features/wall/pool-rows.test.ts::keeps a row within its column: a narrow panel stops the growth
+  - test: web/src/features/wall/pool-rows.test.ts::grows from the agents scene size too
+  - test: web/src/features/wall/wall-page.test.tsx::shows one row per pool, the pools with offline agents first, naming those agents in red
+  - test: web/src/features/wall/wall-page.test.tsx::puts many pools in two columns and counts those that do not fit, so the totals still add up
+  - test: web/src/features/wall/wall-page.test.tsx::draws the pools larger on the fleet scene than the main screen has room for
+  - test: web/src/features/wall/wall-page.test.tsx::shows the headline, the clock with the data age, every agent by pool, and the key figures, with no sidebar
+  - test: web/src/features/wall/inventory-ribbon.test.tsx::always keeps the whole number for screen readers and the tooltip
+  - test: web/src/features/wall/inventory-ribbon.test.tsx::uses short labels for the 30-day figures
+  - test: web/src/features/wall/inventory-ribbon.test.tsx::shows real-size numbers short, never cut, with the whole number for screen readers
+  - test: web/src/features/wall/wall-page.test.tsx::shows the platform inventory on one ribbon, with a dash for a figure not collected yet
+  - test: web/src/features/wall/attention.test.ts::marks the panel an open %s alert is about: %s
+  - test: web/src/features/wall/attention.test.ts::marks only the p95 wait for a long wait while no jobs are queued
+  - test: web/src/features/wall/attention.test.ts::marks jobs queued as well while jobs are waiting
+  - test: web/src/features/wall/attention.test.ts::marks jobs queued, not the wait, when a pool has no idle agent and jobs are waiting
+  - test: web/src/features/wall/attention.test.ts::marks only failed runs for failures
+  - test: web/src/features/wall/attention.test.ts::marks nothing for problems with no figure
+  - test: web/src/features/wall/wall-page.test.tsx::marks only the p95 wait for a long wait while no jobs are queued
+  - test: web/src/features/wall/wall-page.test.tsx::shows a pulsing attention banner with the check and its reason, and turns the affected panels red
+  - test: web/src/features/wall/server-status.test.ts::names the late or failing jobs the wall follows, failing first, for this connection only
+  - test: web/src/features/wall/server-status.test.ts::names the first job and counts the rest on the band
+  - test: web/src/features/wall/server-status.test.ts::names a failing job on its own
+  - test: web/src/features/wall/server-status.test.ts::still says the data is stale when the job is not known yet
+  - test: web/src/features/wall/wall-page.test.tsx::names the late job on the server band when the data is stale
+  - manual: the user reviewed the wall in the preview on 2026-12-08 (multi scenario, 5 pools, 224 agents) from screenshots at 1920×1080 and 1280×720 and the agents scene; at their request the rows grow to fill the space (up to twice the smallest size) when every pool still fits. Two columns and the "and N more" note are covered by the tests; the mock has only 5 pools
+  - manual: ./verify.sh (full mode) passed on 2026-12-08
+- Notes: Found 2026-12-07 on the user's real server after the v0.2.0 upgrade (photo of the wall at 1920×1080, names redacted): 163 agents but four pools drawn, figures running together in the ribbon, the queue alert marking "Jobs queued 0", and "Data is stale" shortly after the migration. The Agents panel has a fixed height and cut off the pools that did not fit; the queue-wait alert was mapped to both queue figures. Approved as planned by the user the same day. Revised 2026-12-08 with the user: rows everywhere instead of tiles (the tiles carry little at 163 agents and about 20 pools; the wall should show both which agents are down and which pools are full), leaving room on the main wall for the response-time chart (F-097). After the preview on 2026-12-08 the rows also grow to fill the space when there are few pools, and the counts have a fixed-width column so every bar is the same length. The stale band reads the collector status (Viewer), so it can name the job; the job names moved to features/collector/api.ts, shared with the header's live status.
 
-## F-097: A Platform scene in the wall's rotation
+## F-097: Response time on the wall: a chart on the main screen and a Platform scene
 - Status: planned
 - Phase: 6
-- Depends on: F-087
+- Depends on: F-087, F-096
 - Acceptance:
+  - [ ] The main wall shows "Response time, last 24 h" (p95 and p50 lines from the Platform page's API) in the Agents panel below the pool rows, taking at most the bottom third; the pool rows keep the rest, and F-096's "and N more pools" note still covers pools that do not fit. Layout tests for 5, 20, and 40 pools at 1920×1080 and 1280×720
+  - [ ] Nothing on the main wall is cut off at 1280×720 or 1920×1080: when the right column has no room for the Deployments card's line of deployment names, the card shows its counts only (in progress and waiting say how many); the pool rows grow (F-096) only within the space the response-time chart leaves. Layout tests at both sizes
   - [ ] `scenes=platform` adds a Platform focus scene to the rotation (and to the default list of all scenes): the Platform page's four figures (availability, response time p95, error rate, throttled), the response-time chart for the last 24 hours (p50 and p95), and the three slowest API areas, at wall sizes readable from across a room
-  - [ ] Its figures and chart come from the same API as the Platform page, fetched only when the scene is in the rotation; loading, empty (no checks yet), error, and stale states each render, with tests
-  - [ ] The chart is drawn for the wall: thick lines, large axis labels, no tooltips or buttons, and motion only under motion-safe; a render test and an accessible summary of the chart's numbers
-  - [ ] docs/ARCHITECTURE.md's wall row lists the new scene
+  - [ ] The chart and figures come from the same API as the Platform page, fetched once for both places; loading, empty (no checks yet), error, and stale states each render on the main wall and in the scene, with tests
+  - [ ] The charts are drawn for the wall: thick lines, large axis labels, no tooltips or buttons, motion only under motion-safe, and an accessible summary of the numbers; render tests
+  - [ ] docs/ARCHITECTURE.md's wall row lists the chart and the new scene
 - Evidence:
-- Notes: The user asked on 2026-12-07 to see the Platform page's response-time chart and figures on the wall; the main screen has no room (and the server band already shows p95 and availability), so it is a rotation scene. Approved as planned by the user the same day.
+- Notes: The user asked on 2026-12-07 to see the Platform page's response-time chart and figures on the wall; approved as a rotation scene the same day. Revised 2026-12-08: the user finds the chart really useful on the wall itself, and F-096's pool rows free the room for a compact one on the main screen.
+
+## F-098: Agents' operating system: counts on the wall and the Agents page
+- Status: planned
+- Phase: 6
+- Depends on: F-096
+- Acceptance:
+  - [ ] The agents job keeps each agent's `osDescription` (TaskAgent, api-version 7.0) in its snapshot, through a new migration; an agent without one is kept with none
+  - [ ] Each agent is sorted into Windows, Linux, macOS, or Other by the start of its description ("Microsoft Windows" is Windows, "Linux" is Linux, and macOS only by the text confirmed on a real macOS agent); anything else, or nothing, is Other and is never dropped. Unit tests for each family, Other, and a missing description
+  - [ ] The wall shows a line under the pool rows, for example "Windows 120 · Linux 38 · macOS 5", with families that have no agents left out and the counts adding up to the agent total; a render test
+  - [ ] The Agents page shows the same counts, and its agent list gains an OS column with the family and the full description in its tooltip; render tests and an API test for the new fields
+  - [ ] The mock's agents carry descriptions for each family, and docs/ARCHITECTURE.md and the OpenAPI document describe the new fields
+- Evidence:
+- Notes: Asked for by the user on 2026-12-08 ("best to know what agent OS types we have"). The mock's pools are named Windows, Linux, and macOS, which made the demo wall look grouped by OS; it is grouped by pool. Open: the user checks what a macOS agent (and any other) shows as its OS on their server before the macOS rule is written.

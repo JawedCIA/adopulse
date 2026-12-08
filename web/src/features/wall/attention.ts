@@ -3,12 +3,36 @@ import type { OverviewCheck } from '@/features/overview/api';
 
 // The wall's attention banner (F-086): what needs someone now, rotating, and what was just resolved.
 
-/** The panel a problem turns red: the agents, the queue figures, the failed runs figure, or none (alerts, collector). */
-export type Panel = 'agents' | 'queue' | 'failures' | null;
+/**
+ * The panel a problem turns red: the agents, the p95 wait figure, the failed runs figure, or none (the collector, the
+ * platform, deployments). An Overview check and an alert rule about the same condition share its id.
+ */
+export type Panel = 'agents' | 'wait' | 'failures' | null;
 
 export type Problem = { key: string; label: string; reason: string; panel: Panel };
 
-const panelOf: Record<string, Panel> = { idleAgents: 'agents', waitP95: 'queue', failedRuns: 'failures' };
+const panelOf: Record<string, Panel> = {
+  idleAgents: 'agents',
+  agentsOffline: 'agents',
+  waitP95: 'wait',
+  failedRuns: 'failures',
+};
+
+/** The key figures an open problem marks (F-096): each only the figure it is about. */
+export type FigureAlerts = { queued: boolean; wait: boolean; failures: boolean };
+
+/**
+ * A long wait marks the p95 wait; "Jobs queued" is marked only while jobs are waiting and the queue has a problem
+ * (a long wait, or a pool without an idle agent), never at 0.
+ */
+export function figureAlerts(problems: Problem[], queued: number): FigureAlerts {
+  const panels = new Set(problems.map((problem) => problem.panel));
+  return {
+    queued: queued > 0 && (panels.has('wait') || panels.has('agents')),
+    wait: panels.has('wait'),
+    failures: panels.has('failures'),
+  };
+}
 
 /** Overview checks in warning, then open alerts (acknowledged ones are someone's already). */
 export function problemsOf(checks: OverviewCheck[], alerts: AlertItem[]): Problem[] {
@@ -27,7 +51,7 @@ export function problemsOf(checks: OverviewCheck[], alerts: AlertItem[]): Proble
         key: `alert:${String(alert.id)}`,
         label: alert.subject,
         reason: alertReason(alert),
-        panel: null,
+        panel: panelOf[alert.condition] ?? null,
       })),
   ];
 }

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 
+import { humanize } from '@/features/agents/format';
 import { apiRequest } from '@/lib/api-client';
 
 /**
@@ -53,4 +54,25 @@ export function useCollectorStatus(enabled: boolean) {
     refetchInterval: 15_000,
     enabled,
   });
+}
+
+const jobNames: Record<string, string> = {
+  agents: 'Agents',
+  queue: 'Queue',
+  builds: 'Pipeline runs',
+  tests: 'Tests',
+  pullRequests: 'Pull requests',
+  workItems: 'Work items',
+  attachments: 'Attachments',
+  usage: 'Usage',
+  platform: 'Platform health',
+  environments: 'Environments',
+  inventory: 'Inventory',
+  taskUsage: 'Task usage',
+  activeDeployments: 'Deployments in progress',
+};
+
+/** A collector job's name as people read it: "Pipeline runs" for builds, "Agents" for agents. */
+export function jobName(job: string): string {
+  return jobNames[job] ?? humanize(job);
 }

@@ -1,4 +1,5 @@
 import { durationSince } from '@/features/agents/format';
+import { jobName, type CollectorJobStatus } from '@/features/collector/api';
 import type { CollectionFreshness } from '@/features/ops/api';
 
 // The wall's Azure DevOps server band (F-086): one status anyone can read from across the room.
@@ -15,8 +16,37 @@ export type ServerInputs = {
   collections: number;
   collectionsAnswering: number;
   freshness: CollectionFreshness[];
+  /** What makes the data stale, as `staleJobs` words it; the band names the first. */
+  behind?: string[];
   now: number;
 };
+
+/** The jobs the wall's freshness follows (the Overview's rule): agents, the queue, and pipeline runs. */
+const followedJobs = new Set(['agents', 'queue', 'builds']);
+
+/**
+ * The late or failing jobs behind the wall's data for one connection (F-096), failing first, worded for the band:
+ * "Pipeline runs in Archive: late", or "Agents: failing" for a server-wide job.
+ */
+export function staleJobs(statuses: CollectorJobStatus[], connectionId: string): string[] {
+  return statuses
+    .filter(
+      (status) =>
+        status.profileId === connectionId &&
+        followedJobs.has(status.job) &&
+        (status.state === 'late' || status.state === 'failing'),
+    )
+    .sort(
+      (a, b) =>
+        (a.state === 'failing' ? 0 : 1) - (b.state === 'failing' ? 0 : 1) ||
+        jobName(a.job).localeCompare(jobName(b.job)) ||
+        (a.collection ?? '').localeCompare(b.collection ?? ''),
+    )
+    .map(
+      (status) =>
+        `${jobName(status.job)}${status.collection === null ? '' : ` in ${status.collection}`}: ${status.state}`,
+    );
+}
 
 export type ServerStatus = {
   tone: 'healthy' | 'degraded' | 'down' | 'unknown';
@@ -36,6 +66,7 @@ export function serverStatus({
   collections,
   collectionsAnswering,
   freshness,
+  behind = [],
   now,
 }: ServerInputs): ServerStatus {
   if (platform === undefined || platform.lastContact === null) {
@@ -48,6 +79,10 @@ export function serverStatus({
   const contactOld = (now - new Date(platform.lastContact).getTime()) / 1000 > staleAfterSeconds;
   if (platform.status === 'down') {
     return { tone: 'down', label: 'Down', detail: platform.reasons[0] ?? heard };
+  }
+  if (collectorBehind && behind.length > 0) {
+    const more = behind.length > 1 ? ` (and ${String(behind.length - 1)} more)` : '';
+    return { tone: 'unknown', label: 'Data is stale', detail: `${behind[0] ?? ''}${more}. ${heard}` };
   }
   if (collectorBehind || contactOld) {
     return { tone: 'unknown', label: 'Data is stale', detail: heard };
