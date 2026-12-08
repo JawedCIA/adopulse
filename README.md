@@ -76,7 +76,7 @@ Each page of the sidebar, and what it is for. Every figure says when its data wa
 | **Platform** | The health of the Azure DevOps Server itself: availability, response times, errors and throttling per API area, and projects stuck being created or deleted |
 | **Access** | Who can reach which project, and through which group: a project's groups, their members, and its teams, or one person's or group's access |
 | **Settings** | Connections to Azure DevOps (tested before saving, tokens encrypted), what each collector job last collected, and when a project counts as active |
-| **Wall mode** | A full-screen live view for a TV or a large monitor, opened from the Overview: the headline status, the Azure DevOps server band, every agent pool with its busy, idle, and offline agents (naming those offline), key figures, the platform flow, deployments, and a ticker; a red banner when something needs attention, and optional rotation through focus scenes (`/wall?rotate=30`) |
+| **Wall mode** | A full-screen live view for a TV or a large monitor, opened from the Overview: the headline status, the Azure DevOps server band, every agent pool with its busy, idle, and offline agents (naming those offline), the server's response time over the last 24 hours, key figures, the platform flow, deployments, and a ticker; a red banner when something needs attention, and optional rotation through focus scenes (`/wall?rotate=30`) |
 
 ## Tour
 
@@ -154,7 +154,7 @@ A picture of every page, taken against the simulated Azure DevOps Server (multi 
 
 ### Wall mode
 
-The main screen is shown above. With rotation on, the wall moves through focus scenes: the agent fleet, pipelines, and deployments.
+The main screen is shown above. With rotation on, the wall moves through focus scenes: the agent fleet, pipelines, deployments, and the platform (the server's response time over the last 24 hours and its slowest areas).
 
 <img alt="The wall's pipelines scene: runs in progress with their stages, and the latest failures, under the headline and clock" src="docs/images/wall-scene.webp" width="800">
 

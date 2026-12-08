@@ -16,10 +16,13 @@ export function DeploymentsCard({
   active,
   productionToday,
   now,
+  names = true,
 }: {
   active: ActiveDeploymentsResponse | undefined;
   productionToday: number | null | undefined;
   now: number;
+  /** False when the wall has no room for the line of names (F-097): the counts stay, nothing is cut off. */
+  names?: boolean;
 }) {
   const running = (active?.deployments ?? [])
     .filter((deployment) => deployment.state === 'inProgress')
@@ -27,26 +30,26 @@ export function DeploymentsCard({
   return (
     <section
       aria-labelledby="wall-deployments"
-      className="flex min-h-0 flex-col gap-[0.8vh] overflow-hidden rounded-2xl border border-glass-border bg-glass px-[2vh] py-[0.8vh]"
+      className="flex min-h-0 flex-col gap-[calc(0.8*var(--wu))] overflow-hidden rounded-2xl border border-glass-border bg-glass px-[calc(2*var(--wu))] py-[calc(0.8*var(--wu))]"
     >
-      <div className="flex items-center gap-[2vh]">
+      <div className="flex items-center gap-[calc(2*var(--wu))]">
         <h2
           id="wall-deployments"
-          className="flex w-[9vh] shrink-0 flex-col items-start gap-0.5 font-semibold leading-tight"
+          className="flex w-[calc(9*var(--wu))] shrink-0 flex-col items-start gap-0.5 font-semibold leading-tight"
           style={{ fontSize: wallType.small }}
         >
           <Rocket aria-hidden="true" className="size-[1em] shrink-0" />
           Deployments
         </h2>
-        <dl className="grid flex-1 grid-cols-3 gap-[1.5vh]">
+        <dl className="grid flex-1 grid-cols-3 gap-[calc(1.5*var(--wu))]">
           <Figure label="To production today" value={productionToday} />
           <Figure label="In progress" value={active?.inProgress} />
           <Figure label="Waiting" value={active?.waiting} />
         </dl>
       </div>
-      {running.length > 0 && (
+      {names && running.length > 0 && (
         <ul
-          className="grid min-h-0 grid-cols-2 gap-x-[2vh] gap-y-[0.3vh] overflow-hidden"
+          className="grid min-h-0 grid-cols-2 gap-x-[calc(2*var(--wu))] gap-y-[calc(0.3*var(--wu))] overflow-hidden"
           style={{ fontSize: wallType.small }}
         >
           {running.map((deployment) => (
@@ -66,7 +69,7 @@ export function DeploymentsCard({
           ))}
         </ul>
       )}
-      {active?.inProgress === 0 && active.waiting > 0 && (
+      {names && active?.inProgress === 0 && active.waiting > 0 && (
         <p className="flex items-center gap-2 text-muted-foreground" style={{ fontSize: wallType.small }}>
           <Hourglass aria-hidden="true" className="size-[1em] motion-safe:animate-pulse" />
           {`${String(active.waiting)} waiting to start`}

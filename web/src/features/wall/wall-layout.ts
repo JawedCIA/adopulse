@@ -8,16 +8,26 @@ export function orientationOf(width: number, height: number): Orientation {
 }
 
 /**
- * Text sizes relative to the screen's height, so a 1080p TV read from 5 m away and a 720p monitor show the same
- * proportions: the headline at least 4 vh and figures at least 3 vh.
+ * The height the wall sizes itself by: the screen's height, but no more than a 16:9 screen of the same width has
+ * (9:16 standing up). A screen taller than that, such as 16:10 or a browser in full screen, would otherwise get text
+ * too wide for its width, and the bottom of the wall would be cut off.
+ */
+export function sizingHeight(width: number, height: number): number {
+  const widest = orientationOf(width, height) === 'landscape' ? (width * 9) / 16 : (width * 16) / 9;
+  return Math.min(height, widest);
+}
+
+/**
+ * Text sizes in wall units (`--wu`, one hundredth of `sizingHeight`), so a 1080p TV read from 5 m away and a 720p
+ * monitor show the same proportions: the headline at least 4 units and figures at least 3.
  */
 export const wallType = {
-  clock: '6vh',
-  headline: '4.5vh',
-  figure: '3.6vh',
-  label: '1.7vh',
-  small: '1.4vh',
-  ribbon: '3vh',
+  clock: 'calc(6*var(--wu))',
+  headline: 'calc(4.5*var(--wu))',
+  figure: 'calc(3.6*var(--wu))',
+  label: 'calc(1.7*var(--wu))',
+  small: 'calc(1.4*var(--wu))',
+  ribbon: 'calc(3*var(--wu))',
 } as const;
 
 export type Headline = { tone: 'ok' | 'warning' | 'problem' | 'unknown'; text: string };

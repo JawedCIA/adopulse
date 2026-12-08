@@ -5,7 +5,7 @@ import { nextScene, playlist, rotationOf, useRotation, type SceneId } from './ro
 
 // F-087: rotation between the main screen and the focus scenes, set in the address.
 
-const all = ['agents', 'pipelines', 'deployments'] as const;
+const all = ['agents', 'pipelines', 'deployments', 'platform'] as const;
 
 describe('rotation from the address', () => {
   it('is off without rotate', () => {
@@ -35,15 +35,15 @@ describe('rotation from the address', () => {
 
 describe('playlist', () => {
   it('starts with the main screen and skips scenes with nothing to show', () => {
-    expect(playlist([...all], { agents: true, pipelines: false, deployments: true })).toEqual([
-      'main',
-      'agents',
-      'deployments',
-    ]);
+    expect(
+      playlist([...all], { agents: true, pipelines: false, deployments: true, platform: false }),
+    ).toEqual(['main', 'agents', 'deployments']);
   });
 
   it('keeps the main screen when every scene is empty', () => {
-    expect(playlist([...all], { agents: false, pipelines: false, deployments: false })).toEqual(['main']);
+    expect(
+      playlist([...all], { agents: false, pipelines: false, deployments: false, platform: false }),
+    ).toEqual(['main']);
   });
 
   it('goes round in order and back to the main screen', () => {

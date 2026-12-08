@@ -88,9 +88,9 @@ export function InventoryRibbon({ data }: { data: InventoryResponse | undefined 
   return (
     <section
       aria-label="Platform inventory"
-      className="rounded-2xl border border-glass-border bg-glass px-[2vh] py-[0.6vh]"
+      className="rounded-2xl border border-glass-border bg-glass px-[calc(2*var(--wu))] py-[calc(0.6*var(--wu))]"
     >
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(11vh,1fr))] gap-x-[2vh] gap-y-[0.6vh]">
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(calc(11*var(--wu)),1fr))] gap-x-[calc(2*var(--wu))] gap-y-[calc(0.6*var(--wu))]">
         {ribbonItems(data).map(({ icon: Icon, label, figure }) => {
           const ready = figure.status === 'ready' && figure.value !== null;
           const count = ready ? ribbonNumber(figure.value ?? 0) : null;

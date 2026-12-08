@@ -28,7 +28,7 @@ export function KeyFigures({
     return point.succeeded === null || finished === 0 ? null : point.succeeded / finished;
   });
   return (
-    <section aria-labelledby="wall-figures" className="grid min-h-0 grid-cols-2 gap-[1.5vh]">
+    <section aria-labelledby="wall-figures" className="grid min-h-0 grid-cols-2 gap-[calc(1.5*var(--wu))]">
       <h2 id="wall-figures" className="sr-only">
         Key figures
       </h2>
@@ -102,7 +102,7 @@ function Figure({
       aria-label={label}
       data-alert={alert ? 'true' : undefined}
       className={cn(
-        'flex min-w-0 flex-col gap-[0.5vh] rounded-xl border bg-glass px-[1.8vh] py-[0.9vh]',
+        'flex min-w-0 flex-col gap-[calc(0.5*var(--wu))] rounded-xl border bg-glass px-[calc(1.8*var(--wu))] py-[calc(0.9*var(--wu))]',
         alert ? 'border-2 border-failure' : 'border-glass-border',
       )}
     >
@@ -119,7 +119,7 @@ function Figure({
         )}
         {label}
       </span>
-      <div className="flex items-center gap-[1.2vh]">
+      <div className="flex items-center gap-[calc(1.2*var(--wu))]">
         {children}
         <span
           className={cn('shrink-0 font-bold tabular-nums leading-tight', toneText[tone])}
@@ -137,7 +137,7 @@ function Figure({
 export function Sparkline({ values, className }: { values: (number | null)[]; className?: string }) {
   const known = values.filter((value): value is number => value !== null);
   if (known.length < 2) {
-    return <span aria-hidden="true" className="h-[3.5vh] min-w-0 flex-1" />;
+    return <span aria-hidden="true" className="h-[calc(3.5*var(--wu))] min-w-0 flex-1" />;
   }
   const max = Math.max(...known);
   const min = Math.min(...known);
@@ -159,7 +159,7 @@ export function Sparkline({ values, className }: { values: (number | null)[]; cl
       data-testid="sparkline"
       viewBox="0 0 100 30"
       preserveAspectRatio="none"
-      className={cn('h-[3.5vh] min-w-0 flex-1 opacity-80', className)}
+      className={cn('h-[calc(3.5*var(--wu))] min-w-0 flex-1 opacity-80', className)}
     >
       {segments
         .filter((segment) => segment.length > 1)
@@ -181,7 +181,7 @@ function Ring({ rate }: { rate: number | null }) {
   const circumference = 2 * Math.PI * 16;
   const filled = rate === null ? 0 : Math.max(0, Math.min(1, rate)) * circumference;
   return (
-    <svg aria-hidden="true" viewBox="0 0 40 40" className="size-[4.5vh] shrink-0 -rotate-90">
+    <svg aria-hidden="true" viewBox="0 0 40 40" className="size-[calc(4.5*var(--wu))] shrink-0 -rotate-90">
       <circle
         cx="20"
         cy="20"

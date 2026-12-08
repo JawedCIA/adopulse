@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { headline, orientationOf, wallType } from './wall-layout';
+import { headline, orientationOf, sizingHeight, wallType } from './wall-layout';
 
 // F-086 criteria 1 and 2: the layout choice, the text sizes, and the agent tile size.
 
@@ -15,7 +15,8 @@ describe('wall layout', () => {
   });
 
   it('sizes text by the screen height: the headline at least 4 vh and figures at least 3 vh', () => {
-    const vh = (value: string) => Number(value.replace('vh', ''));
+    // In wall units, one hundredth of the screen height on a 16:9 screen.
+    const vh = (value: string) => Number(/^calc\(([\d.]+)\*var\(--wu\)\)$/.exec(value)?.[1]);
 
     expect(vh(wallType.headline)).toBeGreaterThanOrEqual(4);
     expect(vh(wallType.figure)).toBeGreaterThanOrEqual(3);
@@ -46,5 +47,31 @@ describe('headline', () => {
       tone: 'unknown',
       text: 'Waiting for data',
     });
+  });
+});
+
+describe('the height the wall sizes itself by (F-097)', () => {
+  it.each([
+    [1920, 1080, 1080],
+    [1280, 720, 720],
+    [1920, 950, 950],
+  ])('is the screen height on a 16:9 screen or a wider one: %i×%i', (width, height, expected) => {
+    expect(sizingHeight(width, height)).toBe(expected);
+  });
+
+  it.each([
+    [1920, 1200, 1080],
+    [2560, 1600, 1440],
+    [1280, 1024, 720],
+  ])(
+    'is capped at 16:9 on a taller screen, such as 16:10 in full screen: %i×%i',
+    (width, height, expected) => {
+      expect(sizingHeight(width, height)).toBe(expected);
+    },
+  );
+
+  it('is capped at 9:16 on a standing screen', () => {
+    expect(sizingHeight(1080, 1920)).toBe(1920);
+    expect(sizingHeight(1080, 2400)).toBe(1920);
   });
 });

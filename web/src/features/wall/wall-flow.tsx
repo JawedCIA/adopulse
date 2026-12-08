@@ -27,18 +27,18 @@ export function WallFlow({ overview }: { overview: OverviewResponse }) {
   return (
     <section
       aria-label={`Platform flow. ${label}.`}
-      className="flex min-h-0 items-center gap-[2vh] rounded-2xl border border-glass-border bg-glass px-[2vh] py-[0.8vh]"
+      className="flex min-h-0 items-center gap-[calc(2*var(--wu))] rounded-2xl border border-glass-border bg-glass px-[calc(2*var(--wu))] py-[calc(0.8*var(--wu))]"
     >
       <h2
         aria-hidden="true"
-        className="w-[9vh] shrink-0 font-semibold leading-tight"
+        className="w-[calc(9*var(--wu))] shrink-0 font-semibold leading-tight"
         style={{ fontSize: wallType.small }}
       >
         Platform flow
       </h2>
-      <div aria-hidden="true" className="flex flex-1 items-center gap-[0.6vh]">
+      <div aria-hidden="true" className="flex flex-1 items-center gap-[calc(0.6*var(--wu))]">
         {stages.map((stage, index) => (
-          <div key={stage.name} className="flex min-w-0 flex-1 items-center gap-[0.6vh]">
+          <div key={stage.name} className="flex min-w-0 flex-1 items-center gap-[calc(0.6*var(--wu))]">
             {index > 0 && <Link dots={dotsFor(activity[index - 1] ?? 0)} />}
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="truncate text-muted-foreground" style={{ fontSize: wallType.small }}>
@@ -66,7 +66,11 @@ export function WallFlow({ overview }: { overview: OverviewResponse }) {
 
 function Link({ dots }: { dots: number }) {
   return (
-    <svg viewBox="0 0 72 16" className="h-[1.6vh] w-[5vh] shrink-0" data-dots={dots}>
+    <svg
+      viewBox="0 0 72 16"
+      className="h-[calc(1.6*var(--wu))] w-[calc(5*var(--wu))] shrink-0"
+      data-dots={dots}
+    >
       <line x1="4" y1="8" x2="68" y2="8" className="stroke-glass-border" strokeWidth="2" />
       <path d="M62 3 L68 8 L62 13" className="fill-none stroke-glass-border" strokeWidth="2" />
       {Array.from({ length: dots }, (_, index) => (

@@ -155,8 +155,28 @@ export function rowSizes(viewportHeight: number, scale = 1): RowSizes & { fontPx
   };
 }
 
-/** A row needs about this many ems across: a name, a short bar, and the counts column (17 em). */
-export const rowWidthEm = 33;
+/** A pool's counts in words, as its row shows them: zeros of offline and disabled left out. */
+export function countsText(capacity: Capacity): string {
+  return [
+    `${String(capacity.total)} · ${String(capacity.busy)} busy · ${String(capacity.idle)} idle`,
+    capacity.offline > 0 ? ` · ${String(capacity.offline)} offline` : '',
+    capacity.disabled > 0 ? ` · ${String(capacity.disabled)} disabled` : '',
+  ].join('');
+}
+
+/**
+ * The counts column's width in ems: the longest counts text of all pools, so the counts never wrap and every pool's
+ * bar is the same length.
+ */
+export function countsEm(rows: PoolRow[]): number {
+  const longest = Math.max(0, ...rows.map((row) => countsText(row.capacity).length));
+  return Math.ceil(longest * 0.56 + 0.5);
+}
+
+/** A row's width in ems: a name of at least 8 em, a bar of at least 4 em, the counts, and the gaps between them. */
+export function rowWidthEm(rows: PoolRow[]): number {
+  return 8 + 4 + countsEm(rows) + 1.6;
+}
 
 /** The rows grow up to this many times their smallest size when there is room. */
 export const maxGrowth = 2;
@@ -177,7 +197,7 @@ export function growScale(
     const sizes = rowSizes(viewportHeight, scale);
     const columnWidth = (area.width - sizes.fontPx * 2 * (columnCount - 1)) / columnCount;
     if (
-      columnWidth >= sizes.fontPx * rowWidthEm &&
+      columnWidth >= sizes.fontPx * rowWidthEm(rows) &&
       fitPools(rows, area.height, columnCount, sizes).hidden.pools === 0
     ) {
       return scale;

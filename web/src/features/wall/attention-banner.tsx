@@ -40,16 +40,16 @@ export function AttentionBanner({ problems }: { problems: Problem[] }) {
       aria-live="polite"
       data-kind={banner.kind}
       className={cn(
-        'flex items-center gap-[2vh] rounded-2xl border-2 px-[2.5vh] py-[0.6vh]',
+        'flex items-center gap-[calc(2*var(--wu))] rounded-2xl border-2 px-[calc(2.5*var(--wu))] py-[calc(0.6*var(--wu))]',
         resolved
           ? 'border-success bg-success/15 text-success'
           : 'border-failure bg-failure/20 text-failure motion-safe:animate-pulse',
       )}
     >
       {resolved ? (
-        <CircleCheck aria-hidden="true" className="size-[3.6vh] shrink-0" />
+        <CircleCheck aria-hidden="true" className="size-[calc(3.6*var(--wu))] shrink-0" />
       ) : (
-        <TriangleAlert aria-hidden="true" className="size-[3.6vh] shrink-0" />
+        <TriangleAlert aria-hidden="true" className="size-[calc(3.6*var(--wu))] shrink-0" />
       )}
       <p className="min-w-0 flex-1 truncate leading-snug" style={{ fontSize: wallType.figure }}>
         <span className="font-bold">

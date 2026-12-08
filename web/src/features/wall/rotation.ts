@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
-/** The wall's focus scenes (F-087), in their default order; the main screen is always shown between them. */
-export const focusScenes = ['agents', 'pipelines', 'deployments'] as const;
+/** The wall's focus scenes (F-087, Platform from F-097), in their default order; the main screen is always shown between them. */
+export const focusScenes = ['agents', 'pipelines', 'deployments', 'platform'] as const;
 export type FocusScene = (typeof focusScenes)[number];
 export type SceneId = 'main' | FocusScene;
 
@@ -10,6 +10,7 @@ export const sceneNames: Record<SceneId, string> = {
   agents: 'Agent fleet',
   pipelines: 'Pipelines',
   deployments: 'Deployments',
+  platform: 'Platform',
 };
 
 const minSeconds = 15;

@@ -15,12 +15,12 @@ export function PlatformStrip({ today }: { today: WallToday | undefined }) {
   return (
     <section
       aria-labelledby="wall-platform"
-      className="rounded-2xl border border-glass-border bg-glass px-[2vh] py-[0.4vh]"
+      className="rounded-2xl border border-glass-border bg-glass px-[calc(2*var(--wu))] py-[calc(0.4*var(--wu))]"
     >
       <h2 id="wall-platform" className="sr-only">
         People active
       </h2>
-      <dl className="grid grid-cols-2 gap-x-[2.5vh]">
+      <dl className="grid grid-cols-2 gap-x-[calc(2.5*var(--wu))]">
         <Item
           label="People active, last hour"
           value={count(today?.activeUsersLastHour)}
@@ -34,9 +34,9 @@ export function PlatformStrip({ today }: { today: WallToday | undefined }) {
 
 function Item({ label, value, note }: { label: string; value: string; note: string }) {
   return (
-    <div className="flex min-w-0 items-baseline gap-[1vh]">
+    <div className="flex min-w-0 items-baseline gap-[calc(1*var(--wu))]">
       <dt className="sr-only">{label}</dt>
-      <dd className="flex min-w-0 items-baseline gap-[1vh]">
+      <dd className="flex min-w-0 items-baseline gap-[calc(1*var(--wu))]">
         <span className="font-bold leading-tight tabular-nums" style={{ fontSize: wallType.figure }}>
           {value}
         </span>

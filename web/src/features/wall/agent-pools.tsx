@@ -6,6 +6,8 @@ import { cn } from '@/lib/utils';
 
 import {
   columnsFor,
+  countsEm,
+  countsText,
   fitPools,
   growScale,
   hiddenNote,
@@ -70,11 +72,12 @@ export function AgentPools({
   const columnGap = sizes.fontPx * 2;
   const columnWidth = (box.width - columnGap * (columnCount - 1)) / columnCount;
   const maxChars = Math.max(10, Math.floor(columnWidth / (sizes.fontPx * charEm)));
+  const countsWidth = countsEm(rows);
 
   return (
-    <section aria-labelledby="wall-agents" className="flex h-full min-h-0 flex-col gap-[1vh]">
+    <section aria-labelledby="wall-agents" className="flex h-full min-h-0 flex-col gap-[calc(1*var(--wu))]">
       {/* Room on the right for the panel's alert icon, so it never covers the legend. */}
-      <div className="flex items-baseline justify-between gap-4 pr-[4vh]">
+      <div className="flex items-baseline justify-between gap-4 pr-[calc(4*var(--wu))]">
         <h2 id="wall-agents" className="font-semibold" style={{ fontSize: wallType.label }}>
           Agents
         </h2>
@@ -97,7 +100,13 @@ export function AgentPools({
               return (
                 <ul key={index} className="flex min-w-0 flex-col" style={{ gap: sizes.gapPx }}>
                   {column.map((row) => (
-                    <PoolLine key={row.name} row={row} sizes={sizes} maxChars={maxChars} />
+                    <PoolLine
+                      key={row.name}
+                      row={row}
+                      sizes={sizes}
+                      maxChars={maxChars}
+                      countsWidth={countsWidth}
+                    />
                   ))}
                   {last && fit.hidden.pools > 0 && (
                     <li
@@ -121,10 +130,13 @@ function PoolLine({
   row,
   sizes,
   maxChars,
+  countsWidth,
 }: {
   row: PoolRow;
   sizes: ReturnType<typeof rowSizes>;
   maxChars: number;
+  /** The counts column's width in ems, the same for every pool. */
+  countsWidth: number;
 }) {
   const { name, capacity, offline } = row;
   const height = sizes.poolPx + (offline.length > 0 ? sizes.offlinePx : 0);
@@ -135,9 +147,10 @@ function PoolLine({
       style={{ height, fontSize: sizes.fontPx, lineHeight: 1.3 }}
     >
       <div aria-hidden="true" className="flex min-w-0 items-center gap-[0.8em]">
-        <span className="w-[32%] shrink-0 truncate font-semibold">{name}</span>
+        {/* A third of the row, giving way (down to 8 em, as rowWidthEm counts it) before the counts would be cut off. */}
+        <span className="min-w-[8em] flex-[0_1_32%] truncate font-semibold">{name}</span>
         <Bar capacity={capacity} />
-        <Counts capacity={capacity} />
+        <Counts capacity={capacity} width={countsWidth} />
       </div>
       {offline.length > 0 && (
         <p aria-hidden="true" data-testid="offline-names" className="truncate font-semibold text-failure">
@@ -176,14 +189,24 @@ function Bar({ capacity }: { capacity: Capacity }) {
  * The counts in words, so a state is never told by colour alone; offline in red, and zeros of the rare states left out.
  * A fixed width keeps every pool's bar the same length, so the bars compare at a glance.
  */
-function Counts({ capacity }: { capacity: Capacity }) {
+function Counts({ capacity, width }: { capacity: Capacity; width: number }) {
+  const text = countsText(capacity);
+  const offline = ` · ${String(capacity.offline)} offline`;
+  const at = capacity.offline > 0 ? text.indexOf(offline) : -1;
   return (
-    <span className="w-[17em] shrink-0 text-right tabular-nums text-muted-foreground">
-      {`${String(capacity.total)} · ${String(capacity.busy)} busy · ${String(capacity.idle)} idle`}
-      {capacity.offline > 0 && (
-        <span className="font-semibold text-failure">{` · ${String(capacity.offline)} offline`}</span>
+    <span
+      className="shrink-0 whitespace-nowrap text-right tabular-nums text-muted-foreground"
+      style={{ width: `${String(width)}em` }}
+    >
+      {at === -1 ? (
+        text
+      ) : (
+        <>
+          {text.slice(0, at)}
+          <span className="font-semibold text-failure">{offline}</span>
+          {text.slice(at + offline.length)}
+        </>
       )}
-      {capacity.disabled > 0 && ` · ${String(capacity.disabled)} disabled`}
     </span>
   );
 }

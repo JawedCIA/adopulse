@@ -1157,3 +1157,274 @@ describe('wall rotation', () => {
     },
   );
 });
+
+// F-097: response time on the wall, and nothing cut off.
+
+function hourAgo(hours: number) {
+  return new Date(Date.now() - hours * 3_600_000).toISOString();
+}
+
+function day(): PlatformHealth {
+  return platform({
+    window: '24h',
+    availability: 0.998,
+    overall: {
+      requests: 2400,
+      errors: 12,
+      errorRate: 0.005,
+      throttled: 3,
+      circuitOpen: 0,
+      p50Ms: 85,
+      p95Ms: 310,
+      maxMs: 2100,
+    },
+    areas: [
+      {
+        area: 'build',
+        requests: 900,
+        errors: 0,
+        errorRate: 0,
+        throttled: 0,
+        circuitOpen: 0,
+        p50Ms: 90,
+        p95Ms: 420,
+        maxMs: 900,
+      },
+      {
+        area: 'wit',
+        requests: 300,
+        errors: 0,
+        errorRate: 0,
+        throttled: 0,
+        circuitOpen: 0,
+        p50Ms: 200,
+        p95Ms: 1300,
+        maxMs: 2100,
+      },
+      {
+        area: 'git',
+        requests: 600,
+        errors: 0,
+        errorRate: 0,
+        throttled: 0,
+        circuitOpen: 0,
+        p50Ms: 60,
+        p95Ms: 180,
+        maxMs: 400,
+      },
+      {
+        area: 'core',
+        requests: 600,
+        errors: 0,
+        errorRate: 0,
+        throttled: 0,
+        circuitOpen: 0,
+        p50Ms: 40,
+        p95Ms: 95,
+        maxMs: 200,
+      },
+    ],
+    timeline: [
+      { start: hourAgo(3), requests: 100, errors: 0, p50Ms: 80, p95Ms: 250, availability: 1 },
+      { start: hourAgo(2), requests: 100, errors: 1, p50Ms: 95, p95Ms: 900, availability: 0.99 },
+      { start: hourAgo(1), requests: 100, errors: 0, p50Ms: 85, p95Ms: 310, availability: 1 },
+    ],
+  });
+}
+
+/** Serves the 1-hour health to the server band and `daily` (or a status) to the 24-hour chart; counts those calls. */
+function serveResponse(daily: PlatformHealth | 'error' | 'never') {
+  const calls = { day: 0 };
+  server.use(
+    http.get('*/api/platform/health', async ({ request }) => {
+      if (new URL(request.url).searchParams.get('window') !== '24h') {
+        return HttpResponse.json(platform());
+      }
+      calls.day += 1;
+      if (daily === 'never') {
+        await delay('infinite');
+      }
+      return daily === 'error'
+        ? HttpResponse.json(problem(500, 'Server error'), { status: 500 })
+        : HttpResponse.json(daily);
+    }),
+  );
+  return calls;
+}
+
+describe('response time on the wall', () => {
+  it('shows the last 24 hours below the pool rows, with its numbers in words', async () => {
+    serve();
+    serveResponse(day());
+    renderApp('/wall');
+
+    const chart = await screen.findByRole('img', {
+      name: /^Response time, last 24 h: now p95 310 ms, p50 85 ms; highest p95 900 ms/,
+    });
+    const panel = chart.closest('[data-alert], .relative');
+    expect(panel).not.toBeNull();
+    expect(within(panel as HTMLElement).getByRole('heading', { name: 'Agents' })).toBeInTheDocument();
+    expect(
+      within(panel as HTMLElement).getByRole('heading', { name: 'Response time, last 24 h' }),
+    ).toBeInTheDocument();
+  });
+
+  it('says when the server has not been checked yet', async () => {
+    serve();
+    serveResponse(platform({ window: '24h' }));
+    renderApp('/wall');
+
+    expect(await screen.findByText('No checks of the server yet.')).toBeInTheDocument();
+  });
+
+  it('says it is loading until the 24 hours arrive', async () => {
+    serve();
+    serveResponse('never');
+    renderApp('/wall');
+
+    expect(await screen.findByText('Loading response time…')).toBeInTheDocument();
+  });
+
+  it('says so when the response time cannot load, and keeps the rest of the wall', async () => {
+    serve();
+    serveResponse('error');
+    renderApp('/wall');
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Response time could not load. The wall tries again by itself.',
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'All systems go' })).toBeInTheDocument();
+  });
+
+  it('dims the chart with the rest of the wall on stale data', async () => {
+    serve(
+      overview({
+        freshness: [{ collection: 'DefaultCollection', asOf: minutesAgo(12), collectorState: 'late' }],
+      }),
+    );
+    serveResponse(day());
+    renderApp('/wall');
+
+    const chart = await screen.findByRole('img', { name: /^Response time, last 24 h/ });
+    expect(chart.closest('[data-stale]')).toHaveAttribute('data-stale', 'true');
+  });
+
+  it('leaves out the deployment names, keeping the counts, when the column has no room for them', async () => {
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute('data-names') ? 900 : 0;
+    });
+    const client = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute('data-names') ? 600 : 0;
+    });
+    serve();
+    serveScenes({ active: 2 });
+    renderApp('/wall');
+
+    const card = await screen.findByRole('region', { name: 'Deployments' });
+    await waitFor(() => {
+      expect(document.querySelector('[data-names]')).toHaveAttribute('data-names', 'left-out');
+    });
+    expect(within(card).getByText('In progress')).toBeInTheDocument();
+    expect(within(card).getByText('2')).toBeInTheDocument();
+    expect(within(card).queryByText('Release-40')).toBeNull();
+    scroll.mockRestore();
+    client.mockRestore();
+  });
+
+  it('shows the deployment names when the column has room', async () => {
+    serve();
+    serveScenes({ active: 2 });
+    renderApp('/wall');
+
+    const card = await screen.findByRole('region', { name: 'Deployments' });
+    expect(await within(card).findByText('Release-40')).toBeInTheDocument();
+    expect(document.querySelector('[data-names]')).toHaveAttribute('data-names', 'shown');
+  });
+});
+
+describe('the Platform scene', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows the four figures, the chart, and the three slowest areas, from one 24-hour request', async () => {
+    serve();
+    serveScenes();
+    const calls = serveResponse(day());
+    renderApp('/wall?rotate=15&scenes=platform');
+    await screen.findByRole('img', { name: /^Response time, last 24 h/ });
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('platform');
+    const scene = await screen.findByRole('region', { name: 'Platform' });
+    const figure = (label: string) => within(scene).getByText(label).nextElementSibling?.textContent;
+    expect(figure('Availability, 24 h')).toBe('99.8%');
+    expect(figure('Response time, p95')).toBe('310 ms');
+    expect(figure('Error rate')).toBe('0.5%');
+    expect(figure('Throttled')).toBe('3');
+    expect(
+      within(scene).getByRole('img', { name: /^Response time, last 24 h: now p95 310 ms/ }),
+    ).toBeInTheDocument();
+    const slowest = within(scene)
+      .getAllByRole('listitem')
+      .map((item) => item.firstElementChild?.textContent);
+    expect(slowest).toEqual(['Work items', 'Builds', 'Git']);
+    expect(within(scene).getByText('1.3 s')).toBeInTheDocument();
+    expect(calls.day).toBe(1);
+  });
+
+  it.each<ThemePreference>(['light', 'dark'])(
+    'has no serious accessibility violations with the response-time chart drawn, on the main screen and the Platform scene, in the %s theme',
+    async (theme) => {
+      writeThemePreference(theme);
+      serve();
+      serveScenes();
+      serveResponse(day());
+      renderApp('/wall?rotate=15&scenes=platform');
+      await screen.findByRole('img', { name: /^Response time, last 24 h/ });
+      const serious = async () =>
+        (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations.filter(
+          (v) => v.impact === 'serious' || v.impact === 'critical',
+        );
+
+      expect(await serious()).toEqual([]);
+      waitSeconds(15);
+      await screen.findByRole('region', { name: 'Platform' });
+      expect(await serious()).toEqual([]);
+    },
+  );
+
+  it('dims the Platform scene with the rest of the wall on stale data', async () => {
+    serve(
+      overview({
+        freshness: [{ collection: 'DefaultCollection', asOf: minutesAgo(12), collectorState: 'late' }],
+      }),
+    );
+    serveScenes();
+    serveResponse(day());
+    renderApp('/wall?rotate=15&scenes=platform');
+    await screen.findByRole('img', { name: /^Response time, last 24 h/ });
+
+    waitSeconds(15);
+    const scene = await screen.findByRole('region', { name: 'Platform' });
+    expect(scene.closest('[data-stale]')).toHaveAttribute('data-stale', 'true');
+  });
+
+  it('skips the Platform scene while the server has not been checked', async () => {
+    serve();
+    serveScenes();
+    serveResponse(platform({ window: '24h' }));
+    renderApp('/wall?rotate=15&scenes=platform');
+    await screen.findByText('No checks of the server yet.');
+
+    waitSeconds(15);
+    expect(shownScene()).toBe('main');
+  });
+});

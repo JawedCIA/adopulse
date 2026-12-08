@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, CircleHelp, Pause, Play, TriangleAlert, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 
 import { applyTheme, DARK_SCHEME_QUERY, resolveTheme } from '@/app/theme';
@@ -27,13 +27,15 @@ import { KeyFigures } from './key-figures';
 import { InventoryRibbon } from './inventory-ribbon';
 import { PlatformStrip } from './platform-strip';
 import { playlist, rotationOf, sceneNames, useRotation, type SceneId } from './rotation';
-import { DeploymentsScene, lastDeployments, PipelinesScene } from './scenes';
+import { DeploymentsScene, lastDeployments, PipelinesScene, PlatformScene } from './scenes';
 import { ServerBand } from './server-band';
 import { serverStatus, staleJobs } from './server-status';
 import { isSignedOut, SignedOut, useRetryWhileSignedOut } from './signed-out';
 import { Ticker, tickerItems } from './ticker';
 import { WallFlow } from './wall-flow';
-import { headline, orientationOf, wallType, type Headline } from './wall-layout';
+import { headline, orientationOf, sizingHeight, wallType, type Headline } from './wall-layout';
+import { hasResponseData } from './wall-response';
+import { WallResponseChart } from './wall-response-chart';
 
 /**
  * Wall mode (F-086): a full-screen live screen for a TV or a large monitor, with no sidebar or header. Dark unless
@@ -48,6 +50,8 @@ export function WallPage() {
   const timeline = useTimeline(current?.id);
   const agents = useAllAgents(current?.id);
   const platform = usePlatformHealth(current?.id, '1h');
+  // The last 24 hours, for the response-time chart and the Platform scene (F-097): one query for both.
+  const response = usePlatformHealth(current?.id, '24h');
   const inventory = useInventory(current?.id);
   const today = useWallToday(current?.id);
   const deployments = useActiveDeployments(current?.id, '');
@@ -77,11 +81,14 @@ export function WallPage() {
       agents: (agents.data?.agents.length ?? 0) > 0,
       pipelines: runningRuns.length > 0 || failedRuns.length > 0,
       deployments: activeDeployments.length > 0 || lastDeployments(environmentList).length > 0,
+      platform: hasResponseData(response.data?.timeline ?? []),
     }),
   );
   const scene = rotationState.scene;
   const { width, height } = useWindowSize();
   const orientation = orientationOf(width, height);
+  // Every size on the wall follows this height (`--wu` is one hundredth of it), never the bare screen height.
+  const unit = sizingHeight(width, height);
   const drift = useDrift();
   const signedOut = isSignedOut([
     connections.error,
@@ -103,12 +110,13 @@ export function WallPage() {
   return (
     <div
       data-orientation={orientation}
-      className="fixed inset-0 flex flex-col overflow-hidden bg-background p-[2vh] text-foreground"
+      style={{ '--wu': `${String(unit / 100)}px` } as CSSProperties}
+      className="fixed inset-0 flex flex-col overflow-hidden bg-background p-[calc(2*var(--wu))] text-foreground"
     >
       <Link
         to="/"
         aria-label="Leave wall mode"
-        className="absolute top-[1vh] right-[1vh] z-10 rounded-full p-2 text-muted-foreground opacity-40 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent"
+        className="absolute top-[calc(1*var(--wu))] right-[calc(1*var(--wu))] z-10 rounded-full p-2 text-muted-foreground opacity-40 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-accent"
       >
         <X aria-hidden="true" className="size-5" />
       </Link>
@@ -123,7 +131,7 @@ export function WallPage() {
         />
       )}
       <main
-        className="flex min-h-0 flex-1 flex-col gap-[1.5vh]"
+        className="flex min-h-0 flex-1 flex-col gap-[calc(1.5*var(--wu))]"
         data-drift={`${String(drift.x)},${String(drift.y)}`}
         style={{ transform: `translate(${String(drift.x)}px, ${String(drift.y)}px)` }}
       >
@@ -177,7 +185,7 @@ export function WallPage() {
         <div
           key={scene}
           data-scene={scene}
-          className={cn('flex min-h-0 flex-1 flex-col gap-[1.5vh]', rotating && 'app-scene-in')}
+          className={cn('flex min-h-0 flex-1 flex-col gap-[calc(1.5*var(--wu))]', rotating && 'app-scene-in')}
         >
           {scene === 'main' ? mainScreen(data, current.collections.length) : focusScene(scene, stale)}
         </div>
@@ -198,17 +206,18 @@ export function WallPage() {
           <div
             data-stale={stale ? 'true' : undefined}
             className={cn(
-              'grid min-h-0 flex-1 gap-[1.5vh] transition-opacity',
+              'grid min-h-0 flex-1 gap-[calc(1.5*var(--wu))] transition-opacity',
               stale && 'opacity-50',
               orientation === 'landscape'
-                ? 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'
+                ? // One row held to the screen, so a column that holds too much knows it (F-097).
+                  'grid-cols-[minmax(0,3fr)_minmax(0,2fr)] grid-rows-[minmax(0,1fr)]'
                 : 'grid-rows-[minmax(0,1fr)_auto]',
             )}
           >
             <div
               data-alert={affected.has('agents') ? 'true' : undefined}
               className={cn(
-                'relative min-h-0 rounded-2xl border bg-glass p-[2vh]',
+                'relative min-h-0 rounded-2xl border bg-glass p-[calc(2*var(--wu))]',
                 affected.has('agents') ? 'border-2 border-failure' : 'border-glass-border',
               )}
             >
@@ -216,25 +225,36 @@ export function WallPage() {
                 <TriangleAlert
                   aria-label="Agents need attention"
                   role="img"
-                  className="absolute top-[1vh] right-[1vh] size-[3vh] text-failure"
+                  className="absolute top-[calc(1*var(--wu))] right-[calc(1*var(--wu))] size-[calc(3*var(--wu))] text-failure"
                 />
               )}
-              <AgentPools agents={agents.data?.agents ?? []} viewportHeight={height} />
+              {/* The pool rows take the top two thirds (and grow only there); the chart the rest (F-097). */}
+              <div className="grid h-full min-h-0 grid-rows-[minmax(0,2fr)_minmax(0,1fr)] gap-[calc(1.5*var(--wu))]">
+                <AgentPools agents={agents.data?.agents ?? []} viewportHeight={unit} />
+                <div className="min-h-0 border-t border-glass-border pt-[calc(1*var(--wu))]">
+                  <WallResponseChart response={response} viewportHeight={unit} />
+                </div>
+              </div>
             </div>
-            <div className="flex min-h-0 flex-col gap-[1.5vh] overflow-hidden *:shrink-0 *:last:min-h-0 *:last:shrink">
-              <PlatformStrip today={today.data} />
-              <KeyFigures
-                overview={shown}
-                points={timeline.data?.points ?? []}
-                alerted={figureAlerts(problems, shown.queue.queued)}
-              />
-              <WallFlow overview={shown} />
-              <DeploymentsCard
-                active={deployments.data}
-                productionToday={today.data?.productionDeploymentsToday}
-                now={Date.now()}
-              />
-            </div>
+            <FiguresColumn size={`${String(width)}x${String(height)}:${String(activeDeployments.length)}`}>
+              {(roomForNames) => (
+                <>
+                  <PlatformStrip today={today.data} />
+                  <KeyFigures
+                    overview={shown}
+                    points={timeline.data?.points ?? []}
+                    alerted={figureAlerts(problems, shown.queue.queued)}
+                  />
+                  <WallFlow overview={shown} />
+                  <DeploymentsCard
+                    active={deployments.data}
+                    productionToday={today.data?.productionDeploymentsToday}
+                    now={Date.now()}
+                    names={roomForNames}
+                  />
+                </>
+              )}
+            </FiguresColumn>
           </div>
           <Ticker items={tickerItems(alerts.data?.alerts ?? [], failedRuns, Date.now())} />
         </>
@@ -250,9 +270,12 @@ export function WallPage() {
         className={cn('min-h-0 flex-1 transition-opacity', stale && 'opacity-50')}
       >
         {id === 'agents' && (
-          <div className="h-full rounded-2xl border border-glass-border bg-glass p-[2vh]">
-            <AgentPools agents={agents.data?.agents ?? []} viewportHeight={height} scale={sceneScale} />
+          <div className="h-full rounded-2xl border border-glass-border bg-glass p-[calc(2*var(--wu))]">
+            <AgentPools agents={agents.data?.agents ?? []} viewportHeight={unit} scale={sceneScale} />
           </div>
+        )}
+        {id === 'platform' && (
+          <PlatformScene response={response} orientation={orientation} viewportHeight={unit} />
         )}
         {id === 'pipelines' && (
           <PipelinesScene running={runningRuns} failed={failedRuns} orientation={orientation} now={now} />
@@ -300,7 +323,7 @@ function RotationControls({
   const Icon = paused ? Play : Pause;
   return (
     <>
-      <div className="absolute top-[1vh] right-[6vh] z-10 flex items-center gap-2 text-muted-foreground">
+      <div className="absolute top-[calc(1*var(--wu))] right-[calc(6*var(--wu))] z-10 flex items-center gap-2 text-muted-foreground">
         <p role="status" className="text-sm">
           {paused ? (
             `Paused on ${sceneNames[scene]}`
@@ -327,7 +350,7 @@ function RotationControls({
         aria-valuemax={seconds}
         aria-valuenow={Math.round(remaining / 1000)}
         aria-valuetext={`${String(Math.ceil(remaining / 1000))} seconds to the next scene`}
-        className="absolute inset-x-0 bottom-0 h-[0.4vh] bg-glass-border"
+        className="absolute inset-x-0 bottom-0 h-[calc(0.4*var(--wu))] bg-glass-border"
       >
         <div
           className={cn('h-full', paused ? 'bg-muted-foreground' : 'bg-accent')}
@@ -335,6 +358,51 @@ function RotationControls({
         />
       </div>
     </>
+  );
+}
+
+/**
+ * The main screen's right column (F-097). It never cuts a card off: when its cards overflow once drawn, the
+ * Deployments card leaves out its line of names and keeps its counts. `size` is the screen size and what is shown;
+ * when it changes, the names get another chance.
+ */
+function FiguresColumn({ size, children }: { size: string; children: (roomForNames: boolean) => ReactNode }) {
+  const column = useRef<HTMLDivElement>(null);
+  const [crowdedAt, setCrowdedAt] = useState<string | null>(null);
+  const roomForNames = crowdedAt !== size;
+  useLayoutEffect(() => {
+    const element = column.current;
+    if (!roomForNames || element === null) {
+      return;
+    }
+    // Measured after drawing, and again whenever a card changes height (data or the web font arriving later):
+    // only the drawn column says whether the names fit.
+    const check = () => {
+      if (element.scrollHeight > element.clientHeight + 1) {
+        setCrowdedAt(size);
+      }
+    };
+    check();
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+    const observer = new ResizeObserver(check);
+    observer.observe(element);
+    for (const card of element.children) {
+      observer.observe(card);
+    }
+    return () => {
+      observer.disconnect();
+    };
+  });
+  return (
+    <div
+      ref={column}
+      data-names={roomForNames ? 'shown' : 'left-out'}
+      className="flex min-h-0 flex-col gap-[calc(1.5*var(--wu))] overflow-hidden *:shrink-0"
+    >
+      {children(roomForNames)}
+    </div>
   );
 }
 
@@ -408,12 +476,12 @@ function WallHeader({
   return (
     <header
       className={cn(
-        'flex flex-wrap items-center justify-between gap-[2vh]',
-        controls ? 'pr-[11vh]' : 'pr-[4vh]',
+        'flex flex-wrap items-center justify-between gap-[calc(2*var(--wu))]',
+        controls ? 'pr-[calc(11*var(--wu))]' : 'pr-[calc(4*var(--wu))]',
       )}
     >
       <h1
-        className={cn('flex items-center gap-[1.5vh] font-bold', headlineTone[title.tone])}
+        className={cn('flex items-center gap-[calc(1.5*var(--wu))] font-bold', headlineTone[title.tone])}
         style={{ fontSize: wallType.headline }}
       >
         <Icon aria-hidden="true" className="size-[1em] shrink-0" />
@@ -451,7 +519,7 @@ function LiveMarker({ live }: { live: LiveState }) {
   if (live === 'live') {
     return (
       <span className="inline-flex items-center gap-1.5 font-semibold text-success">
-        <span aria-hidden="true" className="relative flex size-[1.1vh]">
+        <span aria-hidden="true" className="relative flex size-[calc(1.1*var(--wu))]">
           <span className="absolute inline-flex size-full rounded-full bg-success opacity-75 motion-safe:animate-ping" />
           <span className="relative inline-flex size-full rounded-full bg-success" />
         </span>

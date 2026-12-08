@@ -35,12 +35,12 @@ export function ServerBand({
       aria-labelledby="wall-server"
       data-tone={status.tone}
       className={cn(
-        'flex flex-wrap items-center justify-between gap-x-[3vh] gap-y-[1vh] rounded-2xl border-2 px-[2.5vh] py-[0.8vh]',
+        'flex flex-wrap items-center justify-between gap-x-[calc(3*var(--wu))] gap-y-[calc(1*var(--wu))] rounded-2xl border-2 px-[calc(2.5*var(--wu))] py-[calc(0.8*var(--wu))]',
         tone[status.tone],
       )}
     >
-      <div className="flex min-w-0 items-center gap-[2vh]">
-        <Icon aria-hidden="true" className="size-[4.5vh] shrink-0" />
+      <div className="flex min-w-0 items-center gap-[calc(2*var(--wu))]">
+        <Icon aria-hidden="true" className="size-[calc(4.5*var(--wu))] shrink-0" />
         <div className="min-w-0">
           <h2
             id="wall-server"
@@ -51,7 +51,7 @@ export function ServerBand({
             Azure DevOps server
           </h2>
           {/* The status and when the server was last heard from on one line, to leave the height to the panels. */}
-          <p className="flex flex-wrap items-baseline gap-x-[2vh]">
+          <p className="flex flex-wrap items-baseline gap-x-[calc(2*var(--wu))]">
             <span className="font-bold leading-tight" style={{ fontSize: wallType.figure }}>
               {status.label}
             </span>
@@ -61,7 +61,7 @@ export function ServerBand({
           </p>
         </div>
       </div>
-      <dl className="flex flex-wrap gap-[3vh] text-foreground">
+      <dl className="flex flex-wrap gap-[calc(3*var(--wu))] text-foreground">
         <Fact
           label="Collections answering"
           value={`${String(collectionsAnswering)} of ${String(collections)}`}

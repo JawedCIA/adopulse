@@ -37,7 +37,7 @@ export function Ticker({ items }: { items: TickerItem[] }) {
   if (items.length === 0) {
     return (
       <p
-        className="rounded-xl border border-glass-border bg-glass px-[2vh] py-[0.8vh] text-muted-foreground"
+        className="rounded-xl border border-glass-border bg-glass px-[calc(2*var(--wu))] py-[calc(0.8*var(--wu))] text-muted-foreground"
         style={{ fontSize: wallType.label }}
       >
         No failed runs in the last 24 hours and no open alerts.
@@ -45,7 +45,10 @@ export function Ticker({ items }: { items: TickerItem[] }) {
     );
   }
   const line = (copy: number) => (
-    <ul aria-hidden={copy > 0 ? true : undefined} className="flex shrink-0 items-center gap-[4vh] pr-[4vh]">
+    <ul
+      aria-hidden={copy > 0 ? true : undefined}
+      className="flex shrink-0 items-center gap-[calc(4*var(--wu))] pr-[calc(4*var(--wu))]"
+    >
       {items.map((item) => (
         <li
           key={`${item.key}-${String(copy)}`}
@@ -67,7 +70,7 @@ export function Ticker({ items }: { items: TickerItem[] }) {
   return (
     <section
       aria-label="Recent failures and open alerts"
-      className="overflow-hidden rounded-xl border border-glass-border bg-glass py-[0.8vh]"
+      className="overflow-hidden rounded-xl border border-glass-border bg-glass py-[calc(0.8*var(--wu))]"
       style={{ fontSize: wallType.label }}
     >
       <div

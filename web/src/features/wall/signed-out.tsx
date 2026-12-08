@@ -35,8 +35,11 @@ export function useRetryWhileSignedOut(signedOut: boolean) {
 
 export function SignedOut() {
   return (
-    <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-[2vh] text-center">
-      <LogIn aria-hidden="true" className="size-[8vh] text-warning" />
+    <div
+      role="alert"
+      className="flex flex-1 flex-col items-center justify-center gap-[calc(2*var(--wu))] text-center"
+    >
+      <LogIn aria-hidden="true" className="size-[calc(8*var(--wu))] text-warning" />
       <p className="font-bold" style={{ fontSize: wallType.headline }}>
         Signed out: sign in again
       </p>
@@ -46,7 +49,7 @@ export function SignedOut() {
       {/* A full page load, so the browser's Windows sign-in or the sign-in form gets its turn. */}
       <a
         href="/wall"
-        className="rounded-md border border-control-border px-[2vh] py-[1vh] font-semibold hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
+        className="rounded-md border border-control-border px-[calc(2*var(--wu))] py-[calc(1*var(--wu))] font-semibold hover:text-accent focus-visible:outline-2 focus-visible:outline-accent"
         style={{ fontSize: wallType.label }}
       >
         Sign in

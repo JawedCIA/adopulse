@@ -13,6 +13,8 @@ import {
   poolRows,
   rowSizes,
   rowWidthEm,
+  countsEm,
+  countsText,
 } from './pool-rows';
 
 function pooled(pool: string, index: number, overrides: Partial<PooledAgent> = {}): PooledAgent {
@@ -171,6 +173,43 @@ describe('the offline names line', () => {
   });
 });
 
+describe('the pool rows above the response-time chart (F-097)', () => {
+  // The chart takes the bottom third of the Agents panel; the rows keep the top two thirds, and grow only there.
+  const sizes = [
+    { name: '1920×1080', viewport: 1080, panel: { width: 1090, height: 520 } },
+    { name: '1280×720', viewport: 720, panel: { width: 720, height: 340 } },
+  ];
+  const cases = sizes.flatMap((size) => [5, 20, 40].map((pools) => ({ ...size, pools })));
+
+  it.each(cases)(
+    '$pools pools at $name fit above the chart, or the note counts the rest',
+    ({ viewport, panel, pools }) => {
+      const rows = poolRows(fleet(pools));
+      const area = { width: panel.width, height: Math.floor((panel.height * 2) / 3) };
+      const scale = growScale(rows, area, viewport);
+      const sizes = rowSizes(viewport, scale);
+
+      const fit = fitPools(rows, area.height, columnsFor(pools), sizes);
+
+      const drawn = fit.columns.flat();
+      expect(drawn.length + fit.hidden.pools).toBe(pools);
+      for (const column of fit.columns) {
+        const used = column.reduce(
+          (sum, _, index) => sum + sizes.poolPx + (index === 0 ? 0 : sizes.gapPx),
+          0,
+        );
+        const note = fit.hidden.pools > 0 && column === fit.columns.at(-1) ? sizes.notePx + sizes.gapPx : 0;
+        expect(used + note).toBeLessThanOrEqual(area.height);
+      }
+      if (pools <= 20) {
+        expect(fit.hidden.pools).toBe(0);
+      } else {
+        expect(fit.hidden.pools).toBeGreaterThan(0);
+      }
+    },
+  );
+});
+
 describe('rows that grow to fill the space', () => {
   // The main wall's Agents panel at 1920×1080: about 1,090 px wide and 520 px high.
   const panel = { width: 1090, height: 520 };
@@ -205,7 +244,7 @@ describe('rows that grow to fill the space', () => {
 
     expect(scale).toBeGreaterThan(1);
     expect(scale).toBeLessThan(maxGrowth);
-    expect(rowSizes(1080, scale).fontPx * rowWidthEm).toBeLessThanOrEqual(narrow.width);
+    expect(rowSizes(1080, scale).fontPx * rowWidthEm(poolRows(fleet(3)))).toBeLessThanOrEqual(narrow.width);
     // Too narrow even for the smallest rows: no growth at all.
     expect(growScale(poolRows(fleet(3)), { width: 400, height: 2000 }, 1080)).toBe(1);
   });
@@ -214,5 +253,27 @@ describe('rows that grow to fill the space', () => {
     const scene = { width: 1850, height: 830 };
 
     expect(growScale(poolRows(fleet(5)), scene, 1080, 1.5)).toBeGreaterThan(1.5);
+  });
+});
+
+describe('the counts column', () => {
+  it('words the counts, leaving out zeros of offline and disabled', () => {
+    expect(countsText({ total: 20, busy: 7, idle: 11, offline: 1, disabled: 1 })).toBe(
+      '20 · 7 busy · 11 idle · 1 offline · 1 disabled',
+    );
+    expect(countsText({ total: 8, busy: 5, idle: 3, offline: 0, disabled: 0 })).toBe('8 · 5 busy · 3 idle');
+  });
+
+  it('is as wide as the longest counts of any pool, so they never wrap', () => {
+    const rows = poolRows([
+      ...fleet(1),
+      pooled('Mixed', 900, { status: 'offline' }),
+      pooled('Mixed', 901, { enabled: false }),
+      pooled('Mixed', 902, { busy: true }),
+    ]);
+    const longest = Math.max(...rows.map((row) => countsText(row.capacity).length));
+
+    expect(countsEm(rows)).toBeGreaterThanOrEqual(longest * 0.56);
+    expect(rowWidthEm(rows)).toBeGreaterThan(countsEm(rows));
   });
 });
