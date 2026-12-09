@@ -153,6 +153,27 @@ cleanup() {
 
 # ---------------------------------------------------------------------------
 
+test_verify_keeps_failing_test_details() {
+  # F-099: the gate keeps whole test runs in a gitignored folder and names each failing test with its message.
+  git check-ignore -q artifacts/verify/all-tests.log || fail "artifacts/verify/ must be gitignored" || return 1
+  grep -q 'run_tests "all tests"' verify.sh || fail "verify.sh must run the .NET tests through run_tests" || return 1
+  grep -q 'run_tests "frontend tests"' verify.sh || fail "verify.sh must run the frontend tests through run_tests" || return 1
+  local dotnet vitest
+  dotnet="$(dev bash scripts/failing-tests.sh tests/devenv/fixtures/dotnet-failure.log)" \
+    || fail "failing-tests.sh failed on the .NET sample" || return 1
+  grep -q 'Failed AdoPulse.Collector.Tests.PullRequestsJobTests.A_run_stops_reading_in_time_and_succeeds' <<<"$dotnet" \
+    && grep -q 'Actual:   "failed"' <<<"$dotnet" \
+    && grep -q 'PullRequestsJobTests.cs:line 297' <<<"$dotnet" \
+    || fail "the .NET failure lost its name, message, or stack trace: $dotnet" || return 1
+  ! grep -q 'Passed \|frame five' <<<"$dotnet" \
+    || fail "the .NET summary kept passing tests or deep frames: $dotnet" || return 1
+  vitest="$(dev bash scripts/failing-tests.sh tests/devenv/fixtures/vitest-failure.log)" \
+    || fail "failing-tests.sh failed on the Vitest sample" || return 1
+  grep -q 'FAIL  src/features/wall/rotation.test.ts > rotation from the address > is off without rotate' <<<"$vitest" \
+    && grep -q 'AssertionError: expected { seconds: null }' <<<"$vitest" \
+    || fail "the Vitest failure lost its name or message: $vitest" || return 1
+}
+
 TESTS=(
   test_each_version_is_declared_once
   test_dockerfile_has_no_copy_or_add
@@ -166,6 +187,7 @@ TESTS=(
   test_build_output_persists_between_runs
   test_verify_passes_in_container
   test_gitleaks_is_used_by_verify
+  test_verify_keeps_failing_test_details
 )
 
 if ! command -v docker >/dev/null 2>&1; then

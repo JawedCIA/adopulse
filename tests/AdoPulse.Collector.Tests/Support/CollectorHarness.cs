@@ -157,21 +157,127 @@ public sealed class FakeClientFactory : IAdoClientFactory
     }
 }
 
+/// <summary>
+/// A clock the test moves (F-099): the date (<see cref="Advance"/>) and elapsed time (<see cref="Elapse"/>) change only
+/// when the test says so, never with real time, so a busy machine cannot run a job out of its time budget. Timers made
+/// through the clock, such as the scheduler's run limit, fire when <see cref="Elapse"/> reaches them.
+/// </summary>
 public sealed class TestClock(DateTimeOffset start) : TimeProvider
 {
+    private readonly Lock _gate = new();
+    private readonly List<TestTimer> _timers = [];
     private DateTimeOffset _now = start;
-    private long _elapsedOffset;
+    private long _elapsed;
 
-    public override DateTimeOffset GetUtcNow() => _now;
+    public override DateTimeOffset GetUtcNow()
+    {
+        lock (_gate)
+        {
+            return _now;
+        }
+    }
 
-    /// <summary>Real elapsed time plus whatever <see cref="Elapse"/> added, for the jobs' time budgets.</summary>
-    public override long GetTimestamp() => base.GetTimestamp() + Interlocked.Read(ref _elapsedOffset);
+    public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
-    public void Advance(TimeSpan by) => _now += by;
+    /// <summary>Elapsed time as <see cref="Elapse"/> moved it, in ticks; real time never adds to it.</summary>
+    public override long GetTimestamp()
+    {
+        lock (_gate)
+        {
+            return _elapsed;
+        }
+    }
+
+    /// <summary>Moves the date forward, as between two collector ticks; elapsed time and timers stay put.</summary>
+    public void Advance(TimeSpan by)
+    {
+        lock (_gate)
+        {
+            _now += by;
+        }
+    }
 
     /// <summary>
-    /// Makes elapsed time (timestamps) jump forward without waiting, so a test can play a slow server
-    /// deterministically: the job's budget sees the time pass, the scheduler's real run limit does not.
+    /// Makes elapsed time jump forward without waiting, so a test can play a slow server deterministically: the jobs'
+    /// time budgets see the time pass, and the timers it reaches fire.
     /// </summary>
-    public void Elapse(TimeSpan by) => Interlocked.Add(ref _elapsedOffset, (long)(by.TotalSeconds * TimestampFrequency));
+    public void Elapse(TimeSpan by)
+    {
+        List<TestTimer> due;
+        lock (_gate)
+        {
+            _elapsed += by.Ticks;
+            due = [.. _timers.Where(timer => timer.DueAt <= _elapsed)];
+            foreach (var timer in due)
+            {
+                if (timer.Period is { } period)
+                {
+                    timer.DueAt = _elapsed + period.Ticks;
+                }
+                else
+                {
+                    _timers.Remove(timer);
+                }
+            }
+        }
+
+        foreach (var timer in due)
+        {
+            timer.Fire();
+        }
+    }
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        var timer = new TestTimer(this, callback, state);
+        timer.Change(dueTime, period);
+        return timer;
+    }
+
+    private void Schedule(TestTimer timer, TimeSpan dueTime, TimeSpan period)
+    {
+        lock (_gate)
+        {
+            _timers.Remove(timer);
+            if (dueTime == Timeout.InfiniteTimeSpan)
+            {
+                return;
+            }
+
+            timer.DueAt = _elapsed + dueTime.Ticks;
+            timer.Period = period == Timeout.InfiniteTimeSpan || period == TimeSpan.Zero ? null : period;
+            _timers.Add(timer);
+        }
+    }
+
+    private void Remove(TestTimer timer)
+    {
+        lock (_gate)
+        {
+            _timers.Remove(timer);
+        }
+    }
+
+    private sealed class TestTimer(TestClock clock, TimerCallback callback, object? state) : ITimer
+    {
+        public long DueAt { get; set; }
+
+        public TimeSpan? Period { get; set; }
+
+        public void Fire() => callback(state);
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            clock.Schedule(this, dueTime, period);
+            return true;
+        }
+
+        public void Dispose() => clock.Remove(this);
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+    }
 }

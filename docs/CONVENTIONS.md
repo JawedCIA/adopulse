@@ -52,6 +52,8 @@ The goal is code that a new contributor can read once and follow. When in doubt,
 - Assertions with plain xUnit `Assert` or Shouldly. Do not use FluentAssertions 8 or later (commercial license).
 - Integration tests use `WebApplicationFactory` against the mock ADO host and are marked `[Trait("Category", "Integration")]` so quick mode can skip them.
 - No sleeping in tests. Use the fake `TimeProvider` and the mock's `/_mock/advance`.
+- Collector time budgets and the run limit come from the injected `TimeProvider` (`GetTimestamp`, `new CancellationTokenSource(limit, time)`). In the Collector tests `TestClock.Elapse` is the only way elapsed time moves, and timers made through the clock fire on it, so a busy machine cannot change a result (F-099). Wait for background work on a signal from it, not by polling real time.
+- When tests fail, `./verify.sh` prints each failing test's name, message, and first stack lines, and keeps the whole run in `artifacts/verify/<step>.log` (gitignored) for diagnosis afterwards (F-099).
 - Test the failure paths: 401, 403, 404, 429, timeouts, empty data, malformed data.
 
 ## Frontend (React, TypeScript)

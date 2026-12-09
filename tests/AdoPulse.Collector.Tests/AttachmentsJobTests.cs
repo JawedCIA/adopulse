@@ -402,12 +402,13 @@ public sealed partial class AttachmentsJobTests
         server.Items.Add(new Item(1, "Bug", "Files", now.AddMinutes(-1),
             [.. Enumerable.Range(1, 20).Select(n => new File(Key(n), "a.txt", 8, now.AddHours(-30 + n)))]));
         var handler = server.Handler();
-        // Each content read takes 2 seconds of the job's time (played by the clock): reads stop at 4.5.
+        // Each content read takes 1.5 seconds of the job's time (played by the clock): reads start at 0, 1.5, and 3 and
+        // stop at 4.5, inside the 6-second limit.
         harness.Clients.Serve("SlowRead", () => new FakeAdo(async (request, token) =>
         {
             if (request.RequestUri!.AbsolutePath.Contains("/_apis/wit/attachments/", StringComparison.Ordinal))
             {
-                harness.Clock.Elapse(TimeSpan.FromSeconds(2));
+                harness.Clock.Elapse(TimeSpan.FromSeconds(1.5));
             }
             return await new HttpMessageInvoker(handler, disposeHandler: false).SendAsync(request, token);
         }));

@@ -1,0 +1,18 @@
+  Determining projects to restore...
+[xUnit.net 00:00:22.80]     AdoPulse.Collector.Tests.PullRequestsJobTests.A_run_stops_reading_in_time_and_succeeds [FAIL]
+  Passed AdoPulse.Collector.Tests.AgentsJobTests.Writes_one_snapshot_per_agent_from_the_mock [1 s]
+  Failed AdoPulse.Collector.Tests.PullRequestsJobTests.A_run_stops_reading_in_time_and_succeeds [1 s]
+  Error Message:
+   Assert.Equal() Failure: Strings differ
+Expected: "succeeded"
+Actual:   "failed"
+  Stack Trace:
+     at AdoPulse.Collector.Tests.PullRequestsJobTests.A_run_stops_reading_in_time_and_succeeds() in /src/tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs:line 297
+   at AdoPulse.Collector.Tests.PullRequestsJobTests.A_run_stops_reading_in_time_and_succeeds() in /src/tests/AdoPulse.Collector.Tests/PullRequestsJobTests.cs:line 298
+--- End of stack trace from previous location ---
+   at frame four
+   at frame five, left out
+   at frame six, left out
+  Passed AdoPulse.Collector.Tests.BuildsJobTests.A_backfill_bigger_than_one_run_is_spread_over_runs_and_kept_as_it_goes [8 s]
+
+Failed!  - Failed:     1, Passed:   207, Skipped:     0, Total:   208, Duration: 3 m 5 s - AdoPulse.Collector.Tests.dll (net10.0)

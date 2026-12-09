@@ -1,0 +1,13 @@
+ RUN  v4.0.0 /src/web
+
+ ✓ src/features/agents/os.test.ts (5 tests) 12ms
+ ❯ src/features/wall/rotation.test.ts (12 tests | 1 failed) 30ms
+
+[31m⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m FAIL [49m src/features/wall/rotation.test.ts > rotation from the address > is off without rotate
+AssertionError: expected { seconds: null } to deeply equal { seconds: 15 }
+ ❯ src/features/wall/rotation.test.ts:12:31
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 16 passed (17)

@@ -259,9 +259,10 @@ public sealed partial class WorkItemsJobTests
         var handler = server.Handler();
         harness.Clients.Serve("Slow", () => new FakeAdo(async (request, token) =>
         {
+            // Each batch takes 400 ms of the job's time (played by the clock), so the run's 1.5 seconds end in Platform.
             if (request.RequestUri!.AbsolutePath.EndsWith("/_apis/wit/workitems", StringComparison.Ordinal))
             {
-                await Task.Delay(400, token);
+                harness.Clock.Elapse(TimeSpan.FromMilliseconds(400));
             }
             return await new HttpMessageInvoker(handler, disposeHandler: false).SendAsync(request, token);
         }));

@@ -239,12 +239,13 @@ public sealed class TestsJobTests
         await harness.AddProfileAsync("Slow");
         var server = new Server();
         var handler = server.Handler();
-        // Each window takes 2 seconds of the job's time (played by the clock): the job stops starting windows at 4.5.
+        // Each window takes 1.5 seconds of the job's time (played by the clock): the job starts windows at 0, 1.5, and 3
+        // and stops at 4.5, inside the 6-second limit.
         harness.Clients.Serve("Slow", () => new FakeAdo(async (request, token) =>
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/_apis/test/runs", StringComparison.Ordinal))
             {
-                harness.Clock.Elapse(TimeSpan.FromSeconds(2));
+                harness.Clock.Elapse(TimeSpan.FromSeconds(1.5));
             }
             return await new HttpMessageInvoker(handler, disposeHandler: false).SendAsync(request, token);
         }));

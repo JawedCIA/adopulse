@@ -532,12 +532,12 @@ public sealed class EnvironmentsJobTests
             server.Records.Add(new Record(id, 4, now.AddHours(-1000 + id)));
         }
         var handler = server.Handler();
-        // Each page takes 2 seconds of the job's time (played by the clock): the job stops starting pages at 4.5.
+        // Each page takes 1.5 seconds of the job's time (played by the clock): the job starts pages at 0, 1.5, and 3 and stops at 4.5, inside the 6-second limit.
         harness.Clients.Serve("Slow", () => new FakeAdo(async (request, token) =>
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/environmentdeploymentrecords", StringComparison.Ordinal))
             {
-                harness.Clock.Elapse(TimeSpan.FromSeconds(2));
+                harness.Clock.Elapse(TimeSpan.FromSeconds(1.5));
             }
             return await new HttpMessageInvoker(handler, disposeHandler: false).SendAsync(request, token);
         }));

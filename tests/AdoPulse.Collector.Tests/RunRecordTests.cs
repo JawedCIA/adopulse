@@ -77,9 +77,20 @@ public sealed class RunRecordTests
     [Fact]
     public async Task A_run_that_hangs_is_ended_by_the_time_limit()
     {
-        var job = new TestJob { Behavior = async (_, cancel) => { await Task.Delay(Timeout.Infinite, cancel); return 0; } };
+        TestClock? clock = null;
+        // The job's 2 seconds pass on the clock the run limit counts on (F-099), then it waits for ever.
+        var job = new TestJob
+        {
+            Behavior = async (_, cancel) =>
+            {
+                clock?.Elapse(TimeSpan.FromSeconds(2));
+                await Task.Delay(Timeout.Infinite, cancel);
+                return 0;
+            },
+        };
         await using var harness = await CollectorHarness.StartAsync(
             new Dictionary<string, string?> { ["Collector:RunTimeoutSeconds"] = "1" }, CollectorHarness.OnlyJobs(job));
+        clock = harness.Clock;
         await harness.AddProfileAsync("Alpha");
 
         await harness.TickAsync();
@@ -136,7 +147,8 @@ public sealed class RunRecordTests
 
     private static async Task WaitUntilAsync(Func<Task<bool>> condition)
     {
-        for (var attempt = 0; attempt < 200; attempt++)
+        // Up to 30 seconds, so a busy machine cannot fail it (F-099); it returns as soon as the condition holds.
+        for (var attempt = 0; attempt < 1200; attempt++)
         {
             if (await condition())
             {

@@ -44,7 +44,15 @@ public sealed class SchedulerTests
     public async Task A_run_still_going_when_the_next_is_due_makes_that_next_run_skip_and_counts_it()
     {
         var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var job = new TestJob(intervalSeconds: 30) { Behavior = (_, _) => release.Task };
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var job = new TestJob(intervalSeconds: 30)
+        {
+            Behavior = (_, _) =>
+            {
+                started.TrySetResult();
+                return release.Task;
+            },
+        };
         await using var harness = await CollectorHarness.StartAsync(configure: CollectorHarness.OnlyJobs(job));
         var profile = await harness.AddProfileAsync("Alpha");
 
@@ -54,11 +62,9 @@ public sealed class SchedulerTests
         harness.Clock.Advance(TimeSpan.FromSeconds(30));
         await harness.Scheduler.RunDueAsync(TestContext.Current.CancellationToken);
 
-        // The run started in the background: wait until it has reached the job before counting.
-        for (var wait = 0; wait < 200 && job.Runs == 0; wait++)
-        {
-            await Task.Delay(10, TestContext.Current.CancellationToken);
-        }
+        // The run started in the background: wait until it has reached the job before counting (F-099: on the job's
+        // own signal, not a real-time poll).
+        await started.Task.WaitAsync(TestContext.Current.CancellationToken);
         Assert.Equal(1, job.Runs);
         Assert.Equal(2, harness.Scheduler.OverlapSkips(profile.Id, "DefaultCollection", "test"));
 

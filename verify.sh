@@ -77,6 +77,31 @@ run() {
   return 1
 }
 
+# run_tests <label> <command...> (F-099): like run, but keeps the whole output in artifacts/verify/ (gitignored) and,
+# on failure, prints each failing test with its message and the first lines of its stack trace (scripts/failing-tests.sh),
+# then the log's path.
+VERIFY_LOGS="artifacts/verify"
+run_tests() {
+  local label="$1"; shift
+  mkdir -p "$VERIFY_LOGS"
+  local log
+  log="$VERIFY_LOGS/$(printf '%s' "$label" | tr -c 'A-Za-z0-9' '-' | sed 's/--*/-/g; s/-$//').log"
+  if "$@" >"$log" 2>&1; then
+    ok "$label"
+    return 0
+  fi
+  fail "$label"
+  local failures="$TMP_DIR/failures.txt"
+  scripts/failing-tests.sh "$log" >"$failures"
+  if [[ -s "$failures" ]]; then
+    indent <"$failures"
+  else
+    tail -n 40 "$log" | indent
+  fi
+  printf '         Full output: %s\n' "$log"
+  return 1
+}
+
 # source_files <dir> <extension regex>: tracked and untracked (not ignored) files.
 source_files() {
   local dir="$1" ext="$2"
@@ -352,9 +377,9 @@ check_backend() {
   generated_unchanged "OpenAPI document up to date" src/AdoPulse.Api/openapi/v1.json "Build the API (dotnet build)"
 
   if [[ "$MODE" == "quick" ]]; then
-    run "unit tests" dotnet test "$sln" -c Release --no-build --nologo -v q --filter "Category!=Integration" || true
+    run_tests "unit tests" dotnet test "$sln" -c Release --no-build --nologo -v q --logger "console;verbosity=minimal" --filter "Category!=Integration" || true
   else
-    run "all tests" dotnet test "$sln" -c Release --no-build --nologo -v q || true
+    run_tests "all tests" dotnet test "$sln" -c Release --no-build --nologo -v q --logger "console;verbosity=minimal" || true
   fi
 
   if [[ "$MODE" == "full" && "$OFFLINE" != "1" ]]; then
@@ -392,7 +417,7 @@ check_frontend() {
   fi
   run "lint" npm --prefix web run --silent lint || true
   run "typecheck" npm --prefix web run --silent typecheck || true
-  run "unit tests" npm --prefix web test --silent || true
+  run_tests "frontend tests" npm --prefix web test --silent || true
 
   if [[ "$MODE" == "full" ]]; then
     run "production build" npm --prefix web run --silent build || true

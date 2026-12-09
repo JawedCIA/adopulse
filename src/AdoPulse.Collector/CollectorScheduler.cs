@@ -170,8 +170,9 @@ public sealed partial class CollectorScheduler(
         }
 
         var limit = TimeSpan.FromSeconds(options.Value.RunTimeoutSeconds);
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
-        timeout.CancelAfter(limit);
+        // The run limit counts on the same clock as the jobs' own time budgets (F-099).
+        using var overtime = new CancellationTokenSource(limit, time);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token, overtime.Token);
         try
         {
             // The job writes through its own context, so a failed run never saves half its data.
@@ -189,7 +190,7 @@ public sealed partial class CollectorScheduler(
         {
             return (CollectorRun.Stopped, 0, "The collector stopped during this run.");
         }
-        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        catch (OperationCanceledException) when (overtime.IsCancellationRequested)
         {
             return (CollectorRun.Failed, 0, $"The run took longer than {limit.TotalSeconds:0} seconds and was stopped.");
         }
