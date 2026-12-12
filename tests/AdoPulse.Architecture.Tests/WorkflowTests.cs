@@ -100,10 +100,11 @@ public sealed partial class WorkflowTests
         var gate = Step("run --rm -T dev ./verify.sh");
         var files = Step("./deploy/release-files.sh files");
         var stage = Step("run --rm -T dev ./deploy/container/build.sh");
+        var writable = Step("run --rm -T dev chmod -R a+rwX artifacts");
         var images = Step("./deploy/container/images.sh build");
         var smoke = Step("./deploy/container/images.sh smoke \"$VERSION\" \"$REPOSITORY\" amd64");
-        Assert.True(gate >= 0 && gate < files && files < stage && stage < images && images < smoke,
-            "the gate runs, the packages are named, then the images are staged, built, and smoke tested");
+        Assert.True(gate >= 0 && gate < files && files < stage && stage < writable && writable < images && images < smoke,
+            "the gate runs, the packages are named, then the images are staged, the runner may write artifacts/, and the images are built and smoke tested");
         Assert.DoesNotContain("--skip-scan", steps[smoke], StringComparison.Ordinal);
         Assert.DoesNotContain(steps, script => script.Contains("docker push", StringComparison.Ordinal) || script.Contains("images.sh push", StringComparison.Ordinal));
         Assert.Contains(build, line => line.Text == "name: images-${{ steps.version.outputs.version }}");
