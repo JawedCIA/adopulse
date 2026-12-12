@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router';
 
 import { applyTheme, DARK_SCHEME_QUERY, resolveTheme } from '@/app/theme';
 import { durationSince } from '@/features/agents/format';
+import { useCurrentUser } from '@/features/auth/current-user';
 import { useCollectorStatus } from '@/features/collector/api';
 import { useSelectedConnection } from '@/features/connections/selected-connection';
 import { useLiveUpdates, type LiveState } from '@/features/live/live-updates';
@@ -106,6 +107,7 @@ export function WallPage() {
   useEffect(() => {
     document.title = 'Wall · AdoPulse';
   }, []);
+  const demo = useCurrentUser().data?.demo === true;
 
   return (
     <div
@@ -120,6 +122,15 @@ export function WallPage() {
       >
         <X aria-hidden="true" className="size-5" />
       </Link>
+      {demo && (
+        // F-075: the demo's data is simulated; a corner tag says so without moving the wall's layout.
+        <aside
+          aria-label="Demo notice"
+          className="absolute bottom-[calc(0.6*var(--wu))] left-[calc(1*var(--wu))] z-10 rounded-full border border-warning/60 bg-warning/10 px-[calc(1*var(--wu))] text-[calc(1.6*var(--wu))] text-warning"
+        >
+          Demo data
+        </aside>
+      )}
       {rotation.seconds !== null && (
         <RotationControls
           seconds={rotation.seconds}

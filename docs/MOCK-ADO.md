@@ -45,9 +45,12 @@ The exact `typeKey` and message for each error case (missing api-version, unknow
 |---|---|
 | `MockAdo:Pat` | Required. The PAT clients send as the Basic auth password (username ignored). At least 16 characters. Never committed: set it with the `MockAdo__Pat` environment variable. The mock refuses to start without it. |
 | `MockAdo:AdminKey` | Required. Key for the `/_mock` control endpoints, sent in the `X-Mock-Admin-Key` header. At least 16 characters, never committed (`MockAdo__AdminKey`). A PAT never opens control endpoints, and the admin key never opens ADO routes. It must differ from the PAT, or the mock refuses to start. |
+| `Secrets:Directory` | Optional (F-075). A folder whose files are read as settings, one per file (`MockAdo__Pat` sets `MockAdo:Pat`), as the Docker demo hands over the PAT and admin key. A folder that does not exist stops the mock. |
 | `MockAdo:Scenario` | Scenario loaded at startup, by name: `default` (the default), `large`, `chaos`, or `multi`. |
 
 `GET /healthz` is the only anonymous route, for container health checks. Every other route needs the PAT.
+
+**The Docker demo (F-075).** `deploy/container/mock.Dockerfile` puts the mock in its own image, never in AdoPulse's. `AdoPulse.MockAdo demo-init --out <folder> --host <name>` makes the demo's throwaway files once (a second run keeps them): a demo CA (`ca.pem`; its key is never written), an HTTPS certificate for `<name>` signed by it (`mock/tls.pem`, `mock/tls.key`), the PAT and admin key as secret files (`mock/secrets/`), and for AdoPulse the same PAT, a key-protection certificate, and its password (`adopulse/`). Secrets and keys are owner-only files and are never printed. The mock then serves HTTPS with Kestrel's own settings (`ASPNETCORE_HTTPS_PORTS`, `Kestrel__Certificates__Default__Path` and `KeyPath`), so AdoPulse reaches it as a real https server whose CA it trusts for that connection only. See `compose.demo.yaml`.
 
 Collections come from the loaded scenario (since F-012), matched case-insensitively; switching scenarios switches them. Project-scoped routes resolve `{project}` by name (case-insensitive) or id.
 

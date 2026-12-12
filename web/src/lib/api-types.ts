@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The signed-in user, their roles, and whether they must change their password or can sign out.
+         * The signed-in user, their roles, whether they must change their password or can sign out, and whether this is the demo.
          * @description Requires the Viewer role.
          */
         get: operations["GetCurrentUser"];
@@ -2079,6 +2079,7 @@ export interface components {
             roles: string[];
             mustChangePassword: boolean;
             canSignOut: boolean;
+            demo: boolean;
         };
         DeploymentPipelineItem: {
             collection: string;

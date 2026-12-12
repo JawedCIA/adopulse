@@ -12,6 +12,8 @@ export const currentUserSchema = z.object({
   mustChangePassword: z.boolean(),
   /** True for local accounts, which sign in with a form and can sign out. */
   canSignOut: z.boolean(),
+  /** The Docker demo, against the simulated Azure DevOps server (F-075): every page says so. */
+  demo: z.boolean(),
 });
 
 export type CurrentUser = z.infer<typeof currentUserSchema>;

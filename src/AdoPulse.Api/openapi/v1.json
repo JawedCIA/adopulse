@@ -10,7 +10,7 @@
         "tags": [
           "AdoPulse.Api"
         ],
-        "summary": "The signed-in user, their roles, and whether they must change their password or can sign out.",
+        "summary": "The signed-in user, their roles, whether they must change their password or can sign out, and whether this is the demo.",
         "description": "Requires the Viewer role.",
         "operationId": "GetCurrentUser",
         "responses": {
@@ -5370,7 +5370,8 @@
           "name",
           "roles",
           "mustChangePassword",
-          "canSignOut"
+          "canSignOut",
+          "demo"
         ],
         "type": "object",
         "properties": {
@@ -5387,6 +5388,9 @@
             "type": "boolean"
           },
           "canSignOut": {
+            "type": "boolean"
+          },
+          "demo": {
             "type": "boolean"
           }
         }

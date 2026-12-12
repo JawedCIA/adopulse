@@ -77,6 +77,39 @@ public sealed class CreateAdminCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_generated_password_is_printed_once_and_must_be_changed_at_first_sign_in()
+    {
+        Assert.Equal(0, await ApiFactory.MigrateAsync(_database));
+
+        var exit = await RunAsync(null, "--username", "demo-admin", "--generate-password");
+
+        Assert.Equal(0, exit);
+        var user = Assert.Single(Users());
+        Assert.Equal(("demo-admin", "Admin", true, true), (user.Username, user.Role, user.Enabled, user.MustChange));
+        var line = Assert.Single(_output.ToString().Split('\n'), text => text.StartsWith("Password (shown once): ", StringComparison.Ordinal));
+        var password = line["Password (shown once): ".Length..].Trim();
+        Assert.True(password.Length >= 20, password.Length.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var probe = new AppUser { Username = "demo-admin", PasswordHash = user.Hash, Role = "Admin" };
+        Assert.NotEqual(PasswordVerificationResult.Failed, new PasswordHasher<AppUser>().VerifyHashedPassword(probe, user.Hash, password));
+        Assert.Equal(2, Everything.Split(password).Length);
+    }
+
+    [Fact]
+    public async Task With_if_missing_an_existing_account_is_left_unchanged_and_no_password_is_printed()
+    {
+        Assert.Equal(0, await ApiFactory.MigrateAsync(_database));
+        Assert.Equal(0, await RunAsync(Password, "--username", "demo-admin"));
+        var before = Assert.Single(Users()).Hash;
+
+        var exit = await RunAsync(null, "--username", "Demo-Admin", "--generate-password", "--if-missing");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(before, Assert.Single(Users()).Hash);
+        Assert.Contains("already exists", _output.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Password", _output.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Works_whatever_the_auth_mode_is()
     {
         Assert.Equal(0, await ApiFactory.MigrateAsync(_database));

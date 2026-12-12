@@ -7,9 +7,11 @@ using Microsoft.Extensions.Options;
 namespace AdoPulse.Api.Auth.LocalAccounts;
 
 /// <summary>
-/// <c>AdoPulse.Api create-admin --username &lt;name&gt;</c>: creates an enabled local Admin (0 on success,
-/// 1 on any error). The password is read from standard input only, never from an argument or an
-/// environment variable, so it stays out of shell history and process listings. Works in any
+/// <c>AdoPulse.Api create-admin --username &lt;name&gt; [--generate-password] [--if-missing]</c>: creates an enabled
+/// local Admin (0 on success, 1 on any error). The password is read from standard input only, never from an argument
+/// or an environment variable, so it stays out of shell history and process listings. With --generate-password
+/// (F-075, for unattended setups such as the Docker demo) a random password is printed once and must be changed at the
+/// first sign-in; with --if-missing an existing username is left unchanged and is not an error. Works in any
 /// Auth:Mode, so the first Admin can exist before LocalAccounts is switched on.
 /// </summary>
 public static class CreateAdminCommand
@@ -30,6 +32,8 @@ public static class CreateAdminCommand
         // The command's own arguments are read here, not through configuration, so an environment
         // variable such as USERNAME can never fill them in.
         string? username = null;
+        var generate = false;
+        var ifMissing = false;
         var rest = new List<string>();
         for (var index = 0; index < args.Length; index++)
         {
@@ -39,7 +43,15 @@ public static class CreateAdminCommand
                 await errors.WriteLineAsync("Do not pass the password as an argument. Type it when asked, or pipe it to standard input.");
                 return 1;
             }
-            if (arg.StartsWith("--username=", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(arg, "--generate-password", StringComparison.OrdinalIgnoreCase))
+            {
+                generate = true;
+            }
+            else if (string.Equals(arg, "--if-missing", StringComparison.OrdinalIgnoreCase))
+            {
+                ifMissing = true;
+            }
+            else if (arg.StartsWith("--username=", StringComparison.OrdinalIgnoreCase))
             {
                 username = arg["--username=".Length..];
             }
@@ -54,11 +66,12 @@ public static class CreateAdminCommand
         }
         if (string.IsNullOrWhiteSpace(username))
         {
-            await errors.WriteLineAsync("Usage: AdoPulse.Api create-admin --username <name>   (the password is read from standard input)");
+            await errors.WriteLineAsync(
+                "Usage: AdoPulse.Api create-admin --username <name> [--generate-password] [--if-missing]   (otherwise the password is read from standard input)");
             return 1;
         }
 
-        var password = await ReadPasswordAsync(username, input, output, errors, interactive);
+        var password = generate ? GeneratePassword() : await ReadPasswordAsync(username, input, output, errors, interactive);
         if (password is null)
         {
             return 1;
@@ -82,8 +95,16 @@ public static class CreateAdminCommand
                 return 1;
             }
 
+            // Usernames compare ignoring case (NOCASE collation), as the account service does.
+            var name = username.Trim();
+            if (ifMissing && await db.Users.AnyAsync(user => user.Username == name, cancellationToken))
+            {
+                await output.WriteLineAsync($"The account '{name}' already exists; it was left unchanged.");
+                return 0;
+            }
+
             var outcome = await scope.ServiceProvider.GetRequiredService<LocalAccountService>().CreateAsync(
-                username, AppRoles.Admin, password, mustChangePassword: false, Actor, clientIp: null, cancellationToken);
+                username, AppRoles.Admin, password, mustChangePassword: generate, Actor, clientIp: null, cancellationToken);
             if (outcome.Errors is { } problems)
             {
                 foreach (var (field, messages) in problems)
@@ -93,6 +114,11 @@ public static class CreateAdminCommand
                 return 1;
             }
             await output.WriteLineAsync($"Created Admin '{outcome.User!.Username}'. Sign in with Auth:Mode set to LocalAccounts.");
+            if (generate)
+            {
+                await output.WriteLineAsync($"Password (shown once): {password}");
+                await output.WriteLineAsync("Change it when you first sign in.");
+            }
             return 0;
         }
         catch (OptionsValidationException error)
@@ -110,6 +136,10 @@ public static class CreateAdminCommand
             return 1;
         }
     }
+
+    /// <summary>24 random letters and digits (about 142 bits), from the system's cryptographic generator.</summary>
+    private static string GeneratePassword() =>
+        System.Security.Cryptography.RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789", 24);
 
     private static async Task<string?> ReadPasswordAsync(
         string username, TextReader input, TextWriter output, TextWriter errors, bool interactive)

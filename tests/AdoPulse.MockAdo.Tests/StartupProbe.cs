@@ -11,7 +11,7 @@ namespace AdoPulse.MockAdo.Tests;
 /// </summary>
 public static class StartupProbe
 {
-    public static async Task<Exception?> StartAsync(string? pat, string? adminKey)
+    public static async Task<Exception?> StartAsync(string? pat, string? adminKey, string? secretsDirectory = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
@@ -24,6 +24,7 @@ public static class StartupProbe
             ["MockAdo:Pat"] = pat ?? "",
             ["MockAdo:AdminKey"] = adminKey ?? "",
             ["MockAdo:Scenario"] = "default",
+            ["Secrets:Directory"] = secretsDirectory,
         });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
 

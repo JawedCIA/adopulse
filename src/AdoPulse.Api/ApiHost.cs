@@ -13,6 +13,7 @@ using AdoPulse.Api.Live;
 using AdoPulse.Api.Ops;
 using AdoPulse.Api.Security;
 using AdoPulse.Collector;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace AdoPulse.Api;
 
@@ -28,12 +29,17 @@ public static class ApiHost
         ArgumentNullException.ThrowIfNull(builder);
         var services = builder.Services;
         var configuration = builder.Configuration;
+        // F-075: Docker secrets, read before any setting is used.
+        SecretFiles.AddTo(configuration);
 
         // Hosted services start in this order: schema check, then seeding, then background jobs.
         services.AddAdoPulseDatabase(configuration);
         services.AddHostedService<DatabaseStartupCheck>();
         services.AddOptions<ConnectionSeedOptions>().Bind(configuration.GetSection(ConnectionSeedOptions.SectionName));
+        services.AddSingleton<SeededConnections>();
+        services.TryAddSingleton(new SeededConnectionCheck.Settings());
         services.AddHostedService<ConnectionSeeder>();
+        services.AddHostedService<SeededConnectionCheck>();
         services.AddHostedService<RetentionBackgroundService>();
 
         services.AddAdoPulseAuth(configuration, builder.Environment.IsDevelopment());

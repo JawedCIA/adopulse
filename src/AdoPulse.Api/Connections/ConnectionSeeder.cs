@@ -6,10 +6,11 @@ namespace AdoPulse.Api.Connections;
 
 /// <summary>
 /// Creates each Connections:Seed profile whose name does not exist yet; existing profiles are never
-/// changed. An invalid seed stops startup and names the entry and fields, never the secret.
+/// changed. An invalid seed stops startup and names the entry and fields, never the secret. New profiles are handed to
+/// <see cref="SeededConnectionCheck"/>, which checks each once (F-075).
 /// Registered after the database startup check, so it runs on a current schema.
 /// </summary>
-public sealed class ConnectionSeeder(IServiceScopeFactory scopes, IOptions<ConnectionSeedOptions> options) : IHostedService
+public sealed class ConnectionSeeder(IServiceScopeFactory scopes, IOptions<ConnectionSeedOptions> options, SeededConnections created) : IHostedService
 {
     public const string Actor = "configuration";
 
@@ -37,6 +38,8 @@ public sealed class ConnectionSeeder(IServiceScopeFactory scopes, IOptions<Conne
                 var problems = string.Join("; ", errors.Select(error => $"{error.Key}: {string.Join(" ", error.Value)}"));
                 throw new InvalidOperationException($"Connections:Seed:{index} is invalid. {problems}");
             }
+            // F-075: SeededConnectionCheck runs its capability check once, in the background.
+            created.Add(outcome.Profile!.Id);
         }
     }
 

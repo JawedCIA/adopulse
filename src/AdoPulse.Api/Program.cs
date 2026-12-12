@@ -3,7 +3,12 @@ using AdoPulse.Api.Auth.LocalAccounts;
 using AdoPulse.Api.CollectorHosting;
 using AdoPulse.Api.Database;
 using AdoPulse.Api.Documentation;
+using AdoPulse.Api.Health;
 
+if (args is [HealthCommand.Name, ..])
+{
+    return await HealthCommand.RunAsync(args[1..], Environment.GetEnvironmentVariable, Console.Out, Console.Error, CancellationToken.None);
+}
 if (args is [MigrateCommand.Name, ..])
 {
     return await MigrateCommand.RunAsync(args[1..], Console.Out, Console.Error, CancellationToken.None);
