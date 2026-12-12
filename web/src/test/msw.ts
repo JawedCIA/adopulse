@@ -13,13 +13,21 @@ export const adminUser = {
   roles: ['Viewer', 'Operator', 'Admin'],
   mustChangePassword: false,
   canSignOut: false,
+  demo: false,
 };
-export const viewerUser = { name: 'victor', roles: ['Viewer'], mustChangePassword: false, canSignOut: false };
+export const viewerUser = {
+  name: 'victor',
+  roles: ['Viewer'],
+  mustChangePassword: false,
+  canSignOut: false,
+  demo: false,
+};
 export const operatorUser = {
   name: 'olga',
   roles: ['Viewer', 'Operator'],
   mustChangePassword: false,
   canSignOut: false,
+  demo: false,
 };
 
 export function profile(overrides: Partial<ConnectionProfile> = {}): ConnectionProfile {

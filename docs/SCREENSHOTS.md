@@ -61,3 +61,9 @@ The wall, at 1920×1080:
 |---|---|
 | `docs/images/wall.webp` | `/wall` |
 | `docs/images/wall-scene.webp` | `/wall?rotate=15&scenes=pipelines`, taken after the first change of scene (a virtual time budget of about 19 seconds) |
+
+## Other images
+
+| File | How it is made |
+|---|---|
+| `docs/images/architecture-diagram.webp` | The README's architecture diagram, generated with gitdiagram.com from this repository, then saved as WebP at 1600 pixels wide with the headless browser as in step 5 (load the PNG in a page of that size and take a screenshot). It is not retaken with the pages. |

@@ -139,7 +139,7 @@ test_docs_describe_container_workflow() {
 # The gate and the end-to-end check refuse to run on the host, where they would fail for no reason in the code.
 test_container_only_scripts_refuse_the_host() {
   local script out rc
-  for script in ./verify.sh tests/devenv/dev-stack-check.sh; do
+  for script in ./verify.sh tests/devenv/dev-stack-check.sh deploy/container/build.sh; do
     out="$(env -u ADOPULSE_DEV_CONTAINER bash "$script" 2>&1)"; rc=$?
     [[ "$rc" == "2" ]] || fail "$script ran on the host (exit $rc)" || return 1
     grep -q "runs only inside the dev container" <<< "$out" || fail "$script did not say why it stopped" || return 1

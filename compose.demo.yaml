@@ -1,0 +1,96 @@
+# The AdoPulse demo (F-075): AdoPulse against a simulated Azure DevOps Server, to try it without a real one.
+#
+#   docker compose -f compose.demo.yaml up -d
+#   docker compose -f compose.demo.yaml logs demo-admin      (the demo Admin's password, shown once)
+#
+# Then open http://localhost:8080 on this machine and sign in as demo-admin. Every page says the data is simulated.
+# Everything secret is made fresh by demo-init in the demo's own volume: nothing to prepare, nothing to keep.
+# Remove it all with: docker compose -f compose.demo.yaml down --volumes
+name: adopulse-demo
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  # Makes the demo CA, the mock's HTTPS certificate, the PAT, and the key-protection certificate, once.
+  demo-init:
+    <<: *hardening
+    image: ${ADOPULSE_DEMO_MOCK_IMAGE:-ghcr.io/jawedcia/adopulse-demo-mock:latest}
+    command: ["demo-init", "--out", "/demo", "--host", "mock"]
+    volumes:
+      - demo:/demo
+    restart: "no"
+
+  mock:
+    <<: *hardening
+    image: ${ADOPULSE_DEMO_MOCK_IMAGE:-ghcr.io/jawedcia/adopulse-demo-mock:latest}
+    depends_on:
+      demo-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    environment:
+      MockAdo__Scenario: multi
+      Secrets__Directory: /demo/mock/secrets
+      ASPNETCORE_HTTP_PORTS: ""
+      ASPNETCORE_HTTPS_PORTS: "8443"
+      Kestrel__Certificates__Default__Path: /demo/mock/tls.pem
+      Kestrel__Certificates__Default__KeyPath: /demo/mock/tls.key
+    volumes:
+      - demo:/demo:ro
+
+  migrate:
+    <<: *hardening
+    image: ${ADOPULSE_IMAGE:-ghcr.io/jawedcia/adopulse:latest}
+    command: ["migrate"]
+    volumes:
+      - data:/data
+    restart: "no"
+
+  # Creates demo-admin with a random password, shown once in this service's log, the first time only.
+  demo-admin:
+    <<: *hardening
+    image: ${ADOPULSE_IMAGE:-ghcr.io/jawedcia/adopulse:latest}
+    command: ["create-admin", "--username", "demo-admin", "--generate-password", "--if-missing"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - data:/data
+    restart: "no"
+
+  adopulse:
+    <<: *hardening
+    image: ${ADOPULSE_IMAGE:-ghcr.io/jawedcia/adopulse:latest}
+    depends_on:
+      demo-admin:
+        condition: service_completed_successfully
+      mock:
+        condition: service_started
+    restart: unless-stopped
+    environment:
+      Demo__Enabled: "true"
+      Secrets__Directory: /demo/adopulse/secrets
+      DataProtection__CertificatePath: /demo/adopulse/key-protection.pfx
+      # The connection to the simulated server, created at the first start (its PAT is a secret file from demo-init).
+      Connections__Seed__0__Name: Demo server
+      Connections__Seed__0__Kind: Server
+      Connections__Seed__0__BaseUrl: https://mock:8443
+      Connections__Seed__0__Collections__0: DefaultCollection
+      Connections__Seed__0__Collections__1: Archive
+      Connections__Seed__0__AuthMode: Pat
+      Connections__Seed__0__TrustedCaBundlePath: /demo/ca.pem
+    volumes:
+      - data:/data
+      - demo:/demo:ro
+    ports:
+      - "127.0.0.1:${ADOPULSE_HTTP_PORT:-8080}:8080"
+
+volumes:
+  data:
+  demo:

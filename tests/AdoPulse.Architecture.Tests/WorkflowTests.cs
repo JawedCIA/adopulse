@@ -7,7 +7,9 @@ namespace AdoPulse.Architecture.Tests;
 /// the full gate, and writes only to a draft release from its own job. The CI workflow runs the full gate on every push
 /// and on pull requests to main, only reads, and publishes nothing. Every workflow uses only GitHub's own actions,
 /// pinned by commit, no secret but the built-in token, and never puts an expression inside a script (inputs and ref
-/// names reach scripts through env:, so they cannot inject commands). Plain text checks: no YAML library.
+/// names reach scripts through env:, so they cannot inject commands). F-075: the package workflow also builds the
+/// container images behind the gate, checks them on amd64 and on the arm64 runner, and pushes them only from the
+/// release job, with the docker CLI alone. Plain text checks: no YAML library.
 /// </summary>
 public sealed partial class WorkflowTests
 {
@@ -81,10 +83,64 @@ public sealed partial class WorkflowTests
         Assert.Equal(["contents: read"], Children(lines, topIndex).Select(line => line.Text));
 
         var (job, jobIndex) = blocks[1];
-        Assert.Equal(["contents: write"], Children(lines, jobIndex).Select(line => line.Text));
+        Assert.Equal(["contents: write", "packages: write"], Children(lines, jobIndex).Select(line => line.Text));
         var owner = lines.Take(jobIndex).Last(line => line.Indent == 2);
         Assert.Equal("release:", owner.Text);
         Assert.Contains(Children(lines, lines.IndexOf(owner)), line => line.Text == "if: inputs.release");
+    }
+
+    [Fact]
+    public void The_package_workflow_builds_and_checks_the_container_images_behind_the_gate()
+    {
+        var lines = Lines(PackageWorkflow);
+        var build = Children(lines, lines.FindIndex(line => line.Text == "build:" && line.Indent == 2));
+        var steps = RunScripts(build);
+
+        int Step(string text) => steps.FindIndex(script => script.Contains(text, StringComparison.Ordinal));
+        var gate = Step("run --rm -T dev ./verify.sh");
+        var files = Step("./deploy/release-files.sh files");
+        var stage = Step("run --rm -T dev ./deploy/container/build.sh");
+        var images = Step("./deploy/container/images.sh build");
+        var smoke = Step("./deploy/container/images.sh smoke \"$VERSION\" \"$REPOSITORY\" amd64");
+        Assert.True(gate >= 0 && gate < files && files < stage && stage < images && images < smoke,
+            "the gate runs, the packages are named, then the images are staged, built, and smoke tested");
+        Assert.DoesNotContain("--skip-scan", steps[smoke], StringComparison.Ordinal);
+        Assert.DoesNotContain(steps, script => script.Contains("docker push", StringComparison.Ordinal) || script.Contains("images.sh push", StringComparison.Ordinal));
+        Assert.Contains(build, line => line.Text == "name: images-${{ steps.version.outputs.version }}");
+    }
+
+    [Fact]
+    public void The_arm64_images_are_smoke_tested_on_the_arm64_runner_before_the_release()
+    {
+        var lines = Lines(PackageWorkflow);
+        var check = Children(lines, lines.FindIndex(line => line.Text == "check-arm64:" && line.Indent == 2));
+        var release = Children(lines, lines.FindIndex(line => line.Text == "release:" && line.Indent == 2));
+
+        Assert.Contains(check, line => line.Text == "runs-on: ubuntu-24.04-arm");
+        Assert.Contains(check, line => line.Text == "needs: build");
+        var script = Assert.Single(RunScripts(check));
+        Assert.Contains("./deploy/container/images.sh load arm64", script, StringComparison.Ordinal);
+        Assert.Contains("./deploy/container/images.sh smoke \"$VERSION\" \"$REPOSITORY\" arm64", script, StringComparison.Ordinal);
+        Assert.DoesNotContain(check, line => Key(line.Text) == "permissions");
+        Assert.Contains(release, line => line.Text == "needs: [build, check-arm64]");
+    }
+
+    [Fact]
+    public void Only_the_release_job_pushes_images_signing_in_with_the_built_in_token_on_standard_input()
+    {
+        var lines = Lines(PackageWorkflow);
+        var release = Children(lines, lines.FindIndex(line => line.Text == "release:" && line.Indent == 2));
+
+        var pushes = RunScripts(lines).Where(script => script.Contains("images.sh push", StringComparison.Ordinal)).ToList();
+        var push = Assert.Single(pushes);
+        Assert.Contains(push, RunScripts(release));
+        Assert.Contains("docker login ghcr.io -u \"$ACTOR\" --password-stdin", push, StringComparison.Ordinal);
+        Assert.DoesNotContain("-p ", push, StringComparison.Ordinal);
+        Assert.DoesNotContain("--password ", push, StringComparison.Ordinal);
+        Assert.True(push.IndexOf("docker login", StringComparison.Ordinal) < push.IndexOf("images.sh push", StringComparison.Ordinal));
+        Assert.Contains("docker logout ghcr.io", push, StringComparison.Ordinal);
+        Assert.Contains(release, line => line.Text == "GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}");
+        Assert.DoesNotContain(RunScripts(lines), script => script.Contains("docker push", StringComparison.Ordinal));
     }
 
     [Fact]

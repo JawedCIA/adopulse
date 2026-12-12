@@ -23,6 +23,17 @@ public static class MockHost
         ArgumentNullException.ThrowIfNull(builder);
         var services = builder.Services;
 
+        // F-075: the Docker demo hands the PAT and admin key over as secret files (one file per setting, `__` between
+        // sections), so they are never in an environment variable.
+        if (builder.Configuration["Secrets:Directory"] is { Length: > 0 } secrets)
+        {
+            if (!Directory.Exists(secrets))
+            {
+                throw new InvalidOperationException($"Secrets:Directory names a folder that does not exist ({secrets}).");
+            }
+            builder.Configuration.AddKeyPerFile(Path.GetFullPath(secrets), optional: false);
+        }
+
         services.AddOptions<MockAdoOptions>()
             .Bind(builder.Configuration.GetSection(MockAdoOptions.SectionName))
             .ValidateDataAnnotations()

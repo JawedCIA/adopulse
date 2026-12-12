@@ -1,0 +1,60 @@
+# AdoPulse with Docker Compose (F-075). Guide: docs/INSTALL-DOCKER.md.
+#
+#   1. Make the key-protection certificate and its password in ./secrets (see the guide; secrets/ is gitignored).
+#   2. docker compose up -d
+#   3. docker compose run --rm adopulse create-admin --username <name>     (asks for the password)
+#   4. Open http://localhost:8080 on this machine, sign in, and add your Azure DevOps connection in Settings.
+#
+# Plain HTTP is published on 127.0.0.1 only, for this machine. To serve other machines, add HTTPS:
+#   docker compose -f compose.yaml -f compose.https.yaml up -d
+#
+# Settings go in a .env file beside this one (copy .env.example). Secrets never go in .env: they are files in
+# ./secrets, handed over as Docker secrets and read through Secrets__Directory.
+name: adopulse
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  # Brings the database up to date, then exits; AdoPulse starts only after it succeeds.
+  migrate:
+    <<: *hardening
+    image: ${ADOPULSE_IMAGE:-ghcr.io/jawedcia/adopulse:latest}
+    command: ["migrate"]
+    volumes:
+      - data:/data
+    restart: "no"
+
+  adopulse:
+    <<: *hardening
+    image: ${ADOPULSE_IMAGE:-ghcr.io/jawedcia/adopulse:latest}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    environment:
+      Secrets__Directory: /run/secrets
+      DataProtection__CertificatePath: /run/certs/key-protection.pfx
+    secrets:
+      - DataProtection__CertificatePassword
+      - source: key-protection
+        target: /run/certs/key-protection.pfx
+    volumes:
+      - data:/data
+    ports:
+      - "127.0.0.1:${ADOPULSE_HTTP_PORT:-8080}:8080"
+
+secrets:
+  DataProtection__CertificatePassword:
+    file: ./secrets/key-protection-password.txt
+  key-protection:
+    file: ./secrets/key-protection.pfx
+
+volumes:
+  data:

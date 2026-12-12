@@ -160,13 +160,18 @@ The main screen is shown above. With rotation on, the wall moves through focus s
 
 ## Deployment
 
-Runs on Windows or Linux in any of these ways:
+Available today:
 
 | Option | Notes |
 |---|---|
 | **IIS** | Self-contained package with web.config and Windows Integrated authentication; download it from the repository's Releases page or a run of the **Package** workflow (Actions), with a `.sha256` to check it with `Get-FileHash`; see [docs/INSTALL-IIS.md](docs/INSTALL-IIS.md#downloading-the-package) |
-| **Container** | Non-root Linux image with a read-only filesystem, configured through environment variables |
-| **Reverse proxy** | Behind nginx or Apache |
+| **Docker and Docker Compose** | Images for amd64 and arm64 on `ghcr.io/jawedcia/adopulse`, published with each release from the first one after v0.4.0: non-root, read-only filesystem, a `docker compose` setup with HTTPS, a `docker save` archive for networks without internet, and a demo against the simulated Azure DevOps Server; see [docs/INSTALL-DOCKER.md](docs/INSTALL-DOCKER.md) |
+
+Planned, not available yet:
+
+| Option | Notes |
+|---|---|
+| **Reverse proxy** | Behind nginx or Apache on Linux (F-100) |
 
 The API serves the web app itself, so there is a single artifact to deploy. The collector runs in the same process by default, or as a standalone worker for larger installs.
 
@@ -183,6 +188,12 @@ Security is designed in from the start ([docs/SECURITY.md](docs/SECURITY.md)):
 - A strict Content Security Policy and security headers, with no inline scripts
 - Every dependency is pinned, scanned, and license-checked
 
+## How it fits together
+
+The web dashboard calls the API; the collector reads Azure DevOps (or the simulated server) on a schedule and stores what it reads in the database, which the API's queries, alerts, and live updates read. Details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+<a href="docs/images/architecture-diagram.webp"><img alt="AdoPulse architecture: the web dashboard calls the API services; the collector and Azure DevOps client read Azure DevOps or the simulated server and write to the database, which the API reads" src="docs/images/architecture-diagram.webp" width="600"></a>
+
 ## Technology
 
 | Layer | Stack |
@@ -193,14 +204,14 @@ Security is designed in from the start ([docs/SECURITY.md](docs/SECURITY.md)):
 
 ## Roadmap
 
-Built: the mock Azure DevOps Server, the core platform (connections, collector, storage, API, sign-in, live updates), every page above, alerting, wall mode, and the IIS package. Planned next:
+Built: the mock Azure DevOps Server, the core platform (connections, collector, storage, API, sign-in, live updates), every page above, alerting, wall mode, the IIS package, and Docker images with Docker Compose. Planned next:
 
 | Area | Scope |
 |---|---|
 | Connections | Azure DevOps Services support, finding collections automatically, limiting which hosts a connection may reach |
 | Sign-in | A Users page for local accounts, and display accounts so a wall stays signed in |
 | Wall mode | Choosing which parts the wall shows |
-| Hosting | Container images and reverse proxies (nginx, Apache), and install packages built on demand |
+| Hosting | Reverse proxies (nginx, Apache), and the collector as a service |
 | Data | PostgreSQL; SQL Server after a licensing review |
 | Validation | A local lab Azure DevOps Server with seeded data |
 
@@ -208,7 +219,17 @@ The detailed acceptance criteria are in [FEATURES.md](FEATURES.md).
 
 ## Getting started
 
-A one-command local environment for running the product is coming in F-003.
+**Try the demo with Docker** (from the first release after v0.4.0). It runs AdoPulse against a simulated Azure DevOps Server, with nothing to prepare:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/JawedCIA/adopulse/main/compose.demo.yaml
+docker compose -f compose.demo.yaml up -d
+docker compose -f compose.demo.yaml logs demo-admin   # the demo Admin's one-time password
+```
+
+Then open http://localhost:8080 and sign in as `demo-admin`. To install it for real with Docker Compose, follow [docs/INSTALL-DOCKER.md](docs/INSTALL-DOCKER.md).
+
+**On Windows Server with IIS:** download the package from the [Releases](https://github.com/JawedCIA/adopulse/releases) page and follow [docs/INSTALL-IIS.md](docs/INSTALL-IIS.md).
 
 To build from source, you need only Docker and git. The .NET SDK, Node, and gitleaks are pinned in a dev container:
 

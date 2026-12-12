@@ -81,6 +81,7 @@ Roles map from AD or OIDC groups in configuration. Every endpoint and hub method
 - Write-only through the API: responses return `"hasSecret": true`, never the value.
 - Never logged. The Azure DevOps client (F-021) writes no logs and does not use IHttpClientFactory, so no HTTP logging sees its headers; its error messages are written by the client and never contain a secret, a header, or a response body. Log-capture tests (F-020, F-021, F-027) run sentinel tokens and passwords through every path and prove they never reach a log, a response, or the audit log.
 - No secrets in appsettings committed to the repo. Use environment variables, user secrets in development, or the encrypted store.
+- F-075: in containers, secrets are Docker secret files, never environment variables. With `Secrets:Directory` set, each file in that folder is one setting (`DataProtection__CertificatePassword` sets `DataProtection:CertificatePassword`), read by the app and its command-line tools (`Hosting/SecretFiles.cs`); a folder that does not exist stops startup. A Data Protection certificate that will not open names `DataProtection:CertificatePassword`, never the password. `create-admin --generate-password` (for unattended setups such as the demo) prints a 24-character random password once and makes the account change it at the first sign-in.
 - `verify.sh` scans for secrets with gitleaks twice: the committed history (`gitleaks detect`), and the working tree as it would be committed (tracked files plus new files that are not ignored, `gitleaks dir`), so a secret is caught before it is committed, not after. Ignored local files such as `data/keys` are not scanned.
 - Prefer credential-free options: Windows Integrated auth with a gMSA on-prem, managed identity or federated credentials in the cloud.
 
@@ -230,7 +231,8 @@ The Access page shows who can reach which project and through which group. It is
 
 - Run as a dedicated low-privilege identity (gMSA or app pool identity on IIS, non-root user in containers).
 - App folder is read-only for the runtime identity; only the data protection key folder and logs are writable.
-- Containers: chiseled or distroless base, read-only root filesystem, no shell needed.
+- Containers (F-075): the chiseled ASP.NET runtime (no shell, no package manager), pinned by digest, as uid 1654; the app's files belong to root, and only `/data` and `/tmp` are writable. The compose files run every service with a read-only filesystem, all Linux capabilities dropped, and `no-new-privileges`, publish plain HTTP on 127.0.0.1 only (the sign-in cookie is HTTPS-only, and browsers excuse `localhost` alone), and serve HTTPS with a mounted certificate. The mock is never in AdoPulse's image. tests/AdoPulse.Architecture.Tests/ContainerTests.cs checks these rules, and tests/container/smoke.sh checks the running images.
+- Docker demo (F-075): `demo-init` makes a throwaway CA and certificates, the PAT, and a key-protection certificate in the demo's own volume. AdoPulse trusts the demo CA for the seeded demo connection only, so TLS validation stays on and plain http is still refused outside Development. `Demo:Enabled` makes every page say the data is simulated.
 - Database login has only the rights it needs (no `db_owner` at runtime; migrations use a separate identity through `ConnectionStrings:AdoPulseMigrations` and `AdoPulse.Api migrate`).
 - Connection strings never appear in logs, validation messages, or migrate output (tested with a sentinel password); EF sensitive data logging is never enabled.
 

@@ -1,0 +1,25 @@
+# HTTPS for AdoPulse (F-075), on top of compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.https.yaml up -d
+#
+# Needs ./secrets/tls.pem (the certificate, with any intermediate certificates after it) and ./secrets/tls.key (its
+# private key, unencrypted PEM), for the name people use to reach AdoPulse. See docs/INSTALL-DOCKER.md.
+services:
+  adopulse:
+    environment:
+      ASPNETCORE_HTTPS_PORTS: "8443"
+      Kestrel__Certificates__Default__Path: /run/certs/tls.pem
+      Kestrel__Certificates__Default__KeyPath: /run/certs/tls.key
+    secrets:
+      - source: tls-certificate
+        target: /run/certs/tls.pem
+      - source: tls-key
+        target: /run/certs/tls.key
+    ports:
+      - "${ADOPULSE_HTTPS_BIND:-0.0.0.0}:${ADOPULSE_HTTPS_PORT:-443}:8443"
+
+secrets:
+  tls-certificate:
+    file: ./secrets/tls.pem
+  tls-key:
+    file: ./secrets/tls.key

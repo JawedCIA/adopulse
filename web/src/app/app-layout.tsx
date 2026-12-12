@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router';
 
 import { AmbientLight } from '@/components/ambient-light';
 import { ConnectionSelector } from '@/components/connection-selector';
+import { DemoBand } from '@/components/demo-band';
 import { AlertBell } from '@/features/alerts/alert-bell';
 import { LiveStatus } from '@/features/live/live-status';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -36,6 +37,7 @@ export function AppLayout() {
         </a>
         <Sidebar />
         <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+          <DemoBand />
           <header className="relative z-20 flex h-16 items-center justify-between gap-3 border-b border-glass-border px-6 backdrop-blur-md lg:px-10">
             {/* The header is its own layer (its blur), so it sits above the page: its panels (the status details) open in
                 front of the page's glass cards, not behind them. */}

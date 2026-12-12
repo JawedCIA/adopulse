@@ -1,11 +1,14 @@
 # Builds the install packages on demand (F-082). Start it by hand: Actions > Package > Run workflow, and pick the
 # branch or tag in "Use workflow from". It builds in the dev container (deploy/dev/Dockerfile) behind the full gate,
-# then uploads AdoPulse-<version>-<target>.zip and its .sha256 as a workflow artifact kept 30 days. With "release"
-# on a tag, it also attaches them to a draft GitHub Release that the owner publishes by hand.
+# then uploads AdoPulse-<version>-<target>.zip and its .sha256 as a workflow artifact kept 30 days. It also builds the
+# container images for amd64 and arm64 (F-075) with their docker save archives, runs the container smoke tests on the
+# amd64 images, and on GitHub's arm64 runner on the arm64 images. With "release" on a tag, it attaches the packages
+# and archives to a draft GitHub Release that the owner publishes by hand, and pushes the images to ghcr.io.
 #
 # Rules (checked by tests/AdoPulse.Architecture.Tests/WorkflowTests.cs): started only by hand; read-only except the
-# release job; only GitHub's own actions, pinned by full commit SHA; no secret but GITHUB_TOKEN; no expression
-# inside a script (inputs and ref names reach scripts through env:). The targets come from deploy/package-targets.
+# release job; only GitHub's own actions, pinned by full commit SHA, and the docker CLI; no secret but GITHUB_TOKEN;
+# no expression inside a script (inputs and ref names reach scripts through env:). The targets come from
+# deploy/package-targets.
 name: Package
 
 on:
@@ -66,11 +69,34 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: docker compose -f compose.dev.yaml run --rm -T -e VERSION dev bash -c './deploy/release-files.sh files "$VERSION"'
 
+      - name: Stage the container images' contents
+        run: docker compose -f compose.dev.yaml run --rm -T dev ./deploy/container/build.sh
+
+      - name: Build the container images (amd64 and arm64) and their archives
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPOSITORY: ghcr.io/${{ github.repository_owner }}
+          IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: ./deploy/container/images.sh build "$VERSION" "$REPOSITORY"
+
+      - name: Run the container smoke tests on the amd64 images
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPOSITORY: ghcr.io/${{ github.repository_owner }}
+        run: ./deploy/container/images.sh smoke "$VERSION" "$REPOSITORY" amd64
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: AdoPulse-${{ steps.version.outputs.version }}
           path: artifacts/release/
           retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images-${{ steps.version.outputs.version }}
+          path: artifacts/images/
+          retention-days: 7
           if-no-files-found: error
 
       - name: Say why nothing was published
@@ -79,18 +105,52 @@ jobs:
           echo "::error::The run failed before the packages were uploaded, so nothing was published. See the failed step above."
           echo "Nothing was published: see the failed step." >> "$GITHUB_STEP_SUMMARY"
 
-  release:
+  check-arm64:
+    # The arm64 images, built on the amd64 runner without emulation (their Dockerfiles only copy files), run here
+    # natively before anything is published. The secret scan ran in the build job: the files are the same.
     needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images-${{ needs.build.outputs.version }}
+          path: artifacts/images
+
+      - name: Run the container smoke tests on the arm64 images
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          REPOSITORY: ghcr.io/${{ github.repository_owner }}
+        run: |
+          ./deploy/container/images.sh load arm64
+          ./deploy/container/images.sh smoke "$VERSION" "$REPOSITORY" arm64 --skip-scan
+
+  release:
+    needs: [build, check-arm64]
     if: inputs.release
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: write
+      packages: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: AdoPulse-${{ needs.build.outputs.version }}
           path: release
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images-${{ needs.build.outputs.version }}
+          path: artifacts/images
 
       - name: Attach the packages to a draft release
         env:
@@ -100,7 +160,7 @@ jobs:
         run: |
           if ! draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             gh release create "$TAG" release/* --draft --verify-tag --title "AdoPulse $TAG" \
-              --notes "Install packages built from $TAG. Check each zip against its .sha256 file before installing (see INSTALL-IIS.md)."
+              --notes "Install packages built from $TAG. Check each zip or archive against its .sha256 file before installing (see INSTALL-IIS.md and INSTALL-DOCKER.md)."
             echo "Created a draft release for $TAG. Publish it by hand." >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$draft" == "true" ]]; then
             gh release upload "$TAG" release/* --clobber
@@ -109,3 +169,16 @@ jobs:
             echo "::error::The release for $TAG is already published. It was not changed."
             exit 1
           fi
+
+      - name: Push the images to ghcr.io
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          VERSION: ${{ needs.build.outputs.version }}
+          REPOSITORY: ghcr.io/${{ github.repository_owner }}
+        run: |
+          ./deploy/container/images.sh load all
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          ./deploy/container/images.sh push "$VERSION" "$REPOSITORY"
+          docker logout ghcr.io
+          echo "Pushed the images for $VERSION to $REPOSITORY." >> "$GITHUB_STEP_SUMMARY"

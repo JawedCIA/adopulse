@@ -26,8 +26,18 @@ public static class DataProtectionRegistration
 
         if (!string.IsNullOrWhiteSpace(settings.CertificatePath) && File.Exists(settings.CertificatePath))
         {
-            builder.ProtectKeysWithCertificate(
-                X509CertificateLoader.LoadPkcs12FromFile(settings.CertificatePath, settings.CertificatePassword));
+            X509Certificate2 certificate;
+            try
+            {
+                certificate = X509CertificateLoader.LoadPkcs12FromFile(settings.CertificatePath, settings.CertificatePassword);
+            }
+            catch (System.Security.Cryptography.CryptographicException)
+            {
+                // F-075: name the setting, never the password, and not the provider's message.
+                throw new InvalidOperationException(
+                    "The certificate at DataProtection:CertificatePath could not be opened: DataProtection:CertificatePassword is missing or wrong, or the file is not a PFX.");
+            }
+            builder.ProtectKeysWithCertificate(certificate);
         }
         else if (OperatingSystem.IsWindows())
         {
@@ -46,7 +56,10 @@ public static class DataProtectionRegistration
         {
             if (!string.IsNullOrWhiteSpace(options.CertificatePath) && !File.Exists(options.CertificatePath))
             {
-                return ValidateOptionsResult.Fail("DataProtection:CertificatePath points to a file that does not exist.");
+                // The path is not a secret; it shows where the certificate was expected (with Docker Compose, a missing
+                // secrets/key-protection.pfx arrives as an empty mount).
+                return ValidateOptionsResult.Fail(
+                    $"DataProtection:CertificatePath points to a file that does not exist ({options.CertificatePath}).");
             }
             if (string.IsNullOrWhiteSpace(options.CertificatePath) && !OperatingSystem.IsWindows() && !environment.IsDevelopment())
             {
