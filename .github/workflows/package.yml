@@ -72,6 +72,11 @@ jobs:
       - name: Stage the container images' contents
         run: docker compose -f compose.dev.yaml run --rm -T dev ./deploy/container/build.sh
 
+      - name: Let the runner write the artifacts folder
+        # The dev container's user made artifacts/ (the gate, the packages, the staged images); the next steps run as
+        # the runner's user and write artifacts/images and the archives in artifacts/release.
+        run: docker compose -f compose.dev.yaml run --rm -T dev chmod -R a+rwX artifacts
+
       - name: Build the container images (amd64 and arm64) and their archives
         env:
           VERSION: ${{ steps.version.outputs.version }}
