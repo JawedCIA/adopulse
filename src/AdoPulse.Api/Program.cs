@@ -25,24 +25,39 @@ if (args is [CreateAdminCommand.Name, ..])
     return await CreateAdminCommand.RunAsync(args[1..], input, Console.Out, Console.Error, CancellationToken.None, interactive);
 }
 
-var generatingDocument = OpenApiDocumentGeneration.IsRunning;
-var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+// A startup failure (a missing setting, a certificate that will not open) ends the process with exit code 1. Returning
+// it, rather than letting the exception escape Main, matters in a container: there the app is process 1, and on arm64
+// an unhandled exception's abort left it running, so Docker never saw it stop or restarted it (F-075).
+// Only when AdoPulse is the program the process started: hosted by a test (WebApplicationFactory, which also stops
+// Program on purpose with HostAbortedException) or by the OpenAPI tool, the exception still reaches the host.
+try
 {
-    Args = args,
-    // Build-time OpenAPI generation runs in Development with a throwaway setup (see OpenApiDocumentGeneration).
-    EnvironmentName = generatingDocument ? Environments.Development : null,
-});
-if (generatingDocument)
-{
-    builder.Configuration.AddInMemoryCollection(OpenApiDocumentGeneration.Settings);
+    var generatingDocument = OpenApiDocumentGeneration.IsRunning;
+    var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+    {
+        Args = args,
+        // Build-time OpenAPI generation runs in Development with a throwaway setup (see OpenApiDocumentGeneration).
+        EnvironmentName = generatingDocument ? Environments.Development : null,
+    });
+    if (generatingDocument)
+    {
+        builder.Configuration.AddInMemoryCollection(OpenApiDocumentGeneration.Settings);
+    }
+    ApiHost.ConfigureServices(builder);
+
+    var app = builder.Build();
+    ApiHost.ConfigurePipeline(app);
+
+    await app.RunAsync();
+    return 0;
 }
-ApiHost.ConfigureServices(builder);
-
-var app = builder.Build();
-ApiHost.ConfigurePipeline(app);
-
-await app.RunAsync();
-return 0;
+catch (Exception error) when (error is not HostAbortedException
+    && System.Reflection.Assembly.GetEntryAssembly() == typeof(Program).Assembly)
+{
+    // The message names the setting at fault and never holds a secret; the host has already logged the details.
+    await Console.Error.WriteLineAsync($"AdoPulse could not start: {error.Message}");
+    return 1;
+}
 
 /// <summary>Entry point, public so integration tests can host the API with WebApplicationFactory.</summary>
 public partial class Program;
