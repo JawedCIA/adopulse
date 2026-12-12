@@ -110,6 +110,13 @@ public sealed class ContainerImagesScriptTests : IDisposable
             Assert.True(File.Exists(archive));
             Assert.EndsWith($"  AdoPulse-1.2.3-docker-{arch}.tar.gz", File.ReadAllText(archive + ".sha256").TrimEnd(), StringComparison.Ordinal);
         }
+        // Plain images without attestations: an attestation's blobs did not survive docker save and load, so the release
+        // job's push failed with "unknown blob".
+        Assert.All(calls.Where(call => call.StartsWith("build ", StringComparison.Ordinal)), call =>
+        {
+            Assert.Contains("--provenance=false", call, StringComparison.Ordinal);
+            Assert.Contains("--sbom=false", call, StringComparison.Ordinal);
+        });
         // The archive holds the image under the name compose uses, and only the AdoPulse image.
         Assert.Equal(2, calls.Count(call => call == "save ghcr.io/owner/adopulse:1.2.3"));
         Assert.DoesNotContain(calls, call => call.StartsWith("push", StringComparison.Ordinal));

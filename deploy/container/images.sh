@@ -5,7 +5,9 @@
 #   deploy/container/images.sh build <version> <repository>
 #       Builds AdoPulse and the demo mock for amd64 and arm64 as <repository>/adopulse:<version>-<arch> and
 #       <repository>/adopulse-demo-mock:<version>-<arch>. The Dockerfiles only copy files onto a multi-arch base image,
-#       so both architectures build on one machine without emulation. Saves every image to
+#       so both architectures build on one machine without emulation. They are built without attestations (provenance,
+#       SBOM), as plain images: an attestation's blobs do not survive docker save and load, and the push then fails with
+#       "unknown blob". Saves every image to
 #       artifacts/images/<image>-<arch>.tar (for the arm64 check and the release job), and the AdoPulse image of each
 #       architecture, tagged <repository>/adopulse:<version>, to artifacts/release/AdoPulse-<version>-docker-<arch>.tar.gz
 #       with its .sha256, for networks without internet (docker load).
@@ -64,7 +66,7 @@ build() {
       read -r name dockerfile folder <<<"$entry"
       folder="$artifacts/$folder"
       [[ -d "$folder/app" ]] || die "$folder/app is missing: stage it first with deploy/container/build.sh (in the dev container)"
-      docker build -q --platform "linux/$arch" "${labels[@]}" -f "$dockerfile" -t "$repository/$name:$version-$arch" "$folder" >/dev/null
+      docker build -q --platform "linux/$arch" --provenance=false --sbom=false "${labels[@]}" -f "$dockerfile" -t "$repository/$name:$version-$arch" "$folder" >/dev/null
       docker save -o "$out/$name-$arch.tar" "$repository/$name:$version-$arch"
       echo "$repository/$name:$version-$arch"
     done
