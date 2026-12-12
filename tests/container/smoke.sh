@@ -26,6 +26,7 @@ PROJECT="adopulse-smoke"
 BASE="http://localhost:$ADOPULSE_HTTP_PORT"
 DEMO=(docker compose -p "$PROJECT" -f compose.demo.yaml)
 APP="$PROJECT-adopulse-1"
+NOCERT="$PROJECT-nocert"
 MOCK="$PROJECT-mock-1"
 JAR="$(mktemp)"
 TMP="$(mktemp -d)"
@@ -121,9 +122,20 @@ test_data_and_saved_tokens_survive_down_and_up() {
 }
 
 test_without_its_certificate_adopulse_stops_and_says_why() {
-  local out
-  out="$(docker run --rm --read-only --tmpfs /tmp --cap-drop ALL "$ADOPULSE_IMAGE" 2>&1)" && { fail "it started without a certificate"; return 1; }
-  grep -q "DataProtection:CertificatePath is required" <<<"$out" || fail "no clear reason: ${out:0:300}" || return 1
+  local out code
+  docker rm -f "$NOCERT" >/dev/null 2>&1
+  # It must stop at once; a run still going after 2 minutes fails with its last log lines, rather than hanging the job.
+  out="$(timeout 120 docker run --name "$NOCERT" --read-only --tmpfs /tmp --cap-drop ALL "$ADOPULSE_IMAGE" 2>&1)"
+  code=$?
+  if (( code == 124 )); then
+    out="$(docker logs --tail 30 "$NOCERT" 2>&1)"
+    docker rm -f "$NOCERT" >/dev/null 2>&1
+    fail "still running after 2 minutes without a certificate; last log lines: ${out:0:1500}"
+    return 1
+  fi
+  docker rm -f "$NOCERT" >/dev/null 2>&1
+  (( code != 0 )) || fail "it started without a certificate" || return 1
+  grep -q "DataProtection:CertificatePath is required" <<<"$out" || fail "no clear reason (exit $code): ${out:0:600}" || return 1
 }
 
 # The real install, as docs/INSTALL-DOCKER.md describes it: compose.yaml with compose.https.yaml in a folder of their
@@ -209,6 +221,7 @@ fi
 INSTALL=()
 cleanup() {
   "${DEMO[@]}" down --volumes >/dev/null 2>&1 || true
+  docker rm -f "$NOCERT" >/dev/null 2>&1 || true
   (( ${#INSTALL[@]} )) && { "${INSTALL[@]}" down --volumes >/dev/null 2>&1 || true; }
   rm -rf "$TMP" "$JAR"
 }
