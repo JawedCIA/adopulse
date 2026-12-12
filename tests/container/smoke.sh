@@ -134,7 +134,8 @@ test_without_its_certificate_adopulse_stops_and_says_why() {
     return 1
   fi
   docker rm -f "$NOCERT" >/dev/null 2>&1
-  (( code != 0 )) || fail "it started without a certificate" || return 1
+  # Exit code 1, a normal exit: an unhandled exception's abort (134) did not end process 1 on arm64.
+  (( code == 1 )) || fail "it should exit with code 1, not $code: ${out:0:600}" || return 1
   grep -q "DataProtection:CertificatePath is required" <<<"$out" || fail "no clear reason (exit $code): ${out:0:600}" || return 1
 }
 
